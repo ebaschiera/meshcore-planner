@@ -70,9 +70,9 @@ def _kind(t: dict) -> str | None:
     return None
 
 
-def _protected_polys(bbox):
+def _protected_polys(bbox, log=None):
     out = []
-    for e in osm.protected_areas(bbox):
+    for e in osm.protected_areas(bbox, log=log):
         name = e.get("tags", {}).get("name", "area protetta")
         rings = []
         if e["type"] == "way" and "geometry" in e:
@@ -112,10 +112,10 @@ def dem_points(bbox, step_m=100.0, window_m=900.0, min_relief_m=40.0) -> list[Si
 def build(bbox, max_sac="mountain_hiking", dedup_m=120.0, with_dem_points=False, log=None) -> list[Site]:
     log = log or (lambda m: None)
     log("siti candidati da OSM (cime, rifugi, tralicci, impianti)...")
-    feats = osm.candidate_features(bbox)
+    feats = osm.candidate_features(bbox, log=log)
     am = access.build(bbox, max_sac, log=log)
     log("aree protette...")
-    prot = _protected_polys(bbox)
+    prot = _protected_polys(bbox, log=log)
     lifts = [(e.get("lat") or e["center"]["lat"], e.get("lon") or e["center"]["lon"])
              for e in feats if "aerialway" in e.get("tags", {})]
     lift_xy = np.array([access._xy(np.array([a]), np.array([b])) for a, b in lifts]).reshape(-1, 2)
