@@ -1,5 +1,12 @@
 # Come scenario_santa_fosca, ma solo siti "non popolati": cime e dossi senza strutture,
 # fuori da parchi/Natura 2000, lontani da rifugi/impianti/tralicci, non nel bosco.
+title = "Mirano → Santa Fosca, siti discreti"
+
+[home]
+name = "Mirano"
+lat = 45.48926
+lon = 12.11748
+
 [target]
 name = "Thule (terrazzo ovest)"
 lat = 46.44574

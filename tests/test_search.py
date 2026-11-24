@@ -93,3 +93,42 @@ def test_predicted_hops_to_proven_counts_only_model_edges():
     nodes = {n.key: n for n in (seed, observed, predicted, predicted2)}
     assert search.predicted_hops_to_proven(observed, nodes) == 0
     assert search.predicted_hops_to_proven(predicted2, nodes) == 2
+
+
+def test_explicit_source_uses_active_repeater_as_a_relay(monkeypatch):
+    from types import SimpleNamespace
+    from mcplan import dem, search
+
+    hw = {"h_agl": 3, "tx_dbm": 22, "ant_dbi": 2, "loss_db": 0.5}
+    cfg = {
+        "source": {"name": "Partenza", "lat": 46, "lon": 12, "h_agl": 5, "hardware": "local"},
+        "target": {"name": "Arrivo", "lat": 46, "lon": 12.2, "h_agl": 3, "hardware": "local"},
+        "hardware": {"local": hw, "existing": hw},
+        "gap": {"bbox": [45.9, 11.9, 46.1, 12.3]},
+        "constraints": {"max_link_km": 60, "max_new_nodes": 2, "max_sac": "hiking",
+                        "max_walk_min": 120, "max_offtrail_m": 150},
+    }
+    repeater = {"public_key": "abcdefgh1234", "adv_name": "Relay", "adv_lat": 46,
+                "adv_lon": 12.1, "freshness": "active"}
+    monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [repeater])
+    monkeypatch.setattr(search.cand_mod, "build", lambda *a, **kw: [])
+    monkeypatch.setattr(dem, "elevation", lambda *a: [])
+
+    def fake_links(pairs, workers):
+        out = {}
+        for a, b in pairs:
+            margin = 15 if "existing" in (a.role, b.role) else 5
+            out[(a.key, b.key)] = out[(b.key, a.key)] = SimpleNamespace(
+                margin_db={"bull": margin}, dist_km=search._km(a, b))
+        return out
+
+    monkeypatch.setattr(search, "compute_links", fake_links)
+    best, _, _ = search.run(cfg, log=lambda _: None)
+    score, _, chain = best[0]
+    assert [n.role for n in chain] == ["source", "existing", "target"]
+    assert chain[0].station.h_agl == 5
+    assert score[0] == 0
+
+    cfg["source"]["sector_deg"] = [180, 360]
+    best, _, _ = search.run(cfg, log=lambda _: None)
+    assert best == []

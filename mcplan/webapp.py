@@ -34,7 +34,17 @@ _q: "queue.Queue[str]" = queue.Queue()
 _lock = threading.Lock()
 
 
+class SourceParams(BaseModel):
+    name: str = Field("Partenza", max_length=60)
+    lat: float = Field(..., ge=35, le=48)
+    lon: float = Field(..., ge=6, le=19)
+    h_agl: float = Field(3.0, ge=0.5, le=30)
+    ant_dbi: float = Field(2.0, ge=-5, le=15)
+    loss_db: float = Field(0.5, ge=0, le=10)
+
+
 class JobParams(BaseModel):
+    source: SourceParams | None = None
     name: str = Field("Arrivo", max_length=60)
     lat: float = Field(..., ge=35, le=48)
     lon: float = Field(..., ge=6, le=19)
@@ -63,9 +73,11 @@ class JobParams(BaseModel):
     dormant_days: int = Field(180, ge=2, le=730)
 
     @model_validator(mode="after")
-    def validate_freshness_windows(self):
+    def validate_job(self):
         if self.active_days > self.dormant_days:
             raise ValueError("active_days non può superare dormant_days")
+        if self.source and (self.source.lat, self.source.lon) == (self.lat, self.lon):
+            raise ValueError("Partenza e arrivo devono avere coordinate diverse")
         return self
 
 
@@ -110,6 +122,19 @@ def make_cfg(p: JobParams) -> dict:
     if p.discreet:
         cfg["discreet"] = {"enabled": True, "dem_points": True, "kinds": ["peak", "dem_point"],
                            "exclude_protected": True, "min_infra_m": 300}
+    if p.source:
+        source = p.source
+        cfg["title"] = f"{source.name} → {p.name}"
+        cfg["source"] = {"name": source.name, "lat": source.lat, "lon": source.lon,
+                         "h_agl": source.h_agl, "hardware": "source"}
+        cfg["hardware"]["source"] = {
+            "tx_dbm": 22.0, "h_agl": source.h_agl, "clutter_r_m": 15.0,
+            "position_uncertainty_m": 15.0,
+            **resolve_antenna("custom", source.ant_dbi, source.loss_db),
+        }
+        cfg["gap"]["bbox"] = [min(gap[0], _snap(source.lat)), min(gap[1], _snap(source.lon)),
+                              max(gap[2], _snap(source.lat, up=True)), max(gap[3], _snap(source.lon, up=True))]
+        del cfg["backbone"]
     return cfg
 
 

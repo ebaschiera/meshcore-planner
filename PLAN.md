@@ -217,6 +217,13 @@ dedup 120 m; aree protette con shapely), `mcplan/search.py`, `config/scenario_sa
 Tile DEM convertite in `.npy` mappate in memoria (RAM di mussu2: 4 worker condividono la page cache).
 
 Uso: `.venv/bin/python -m mcplan.search config/scenario_santa_fosca.toml [--top N]` → `out/*.txt`, `out/*.geojson`
+
+Per pianificare tra due punti, aggiungere una sezione `[source]` al TOML con gli stessi campi
+obbligatori di `[target]`: `name`, `lat`, `lon`, `h_agl` e `hardware`. Ogni punto può
+indicare un profilo hardware distinto e un proprio `sector_deg`. Impostare `[gap].bbox` per
+includere i siti intermedi da valutare. La ricerca parte dalle coordinate indicate e può
+riutilizzare repeater esistenti nell'area come intermedi. Il limite attuale è di due intermedi.
+Nella web app la stessa modalità si seleziona con **Partenza → Punto sulla mappa**.
 (~20 s: 690 siti accessibili, ~18k link).
 
 Risultato:
@@ -287,7 +294,7 @@ file per aggiornarlo).
 
 Prossimi passi possibili:
 - negativi deboli dal bot dopo ~1 settimana (chiudere la riserva di Fase 1);
-- prova sul campo: nodo portatile a Fertazza ↔ Thule, poi Col Mat ↔ Fertazza;
+- prova sul campo quando i siti torneranno accessibili: nodo portatile a Fertazza ↔ Thule, poi Col Mat ↔ Fertazza;
 - verificare a mano accesso reale (strade chiuse) e permessi di Col Mat e del traliccio di Fertazza.
 
 ## Modalità "discreta" (2026-11-23)

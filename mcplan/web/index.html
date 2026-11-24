@@ -38,6 +38,8 @@ h1 { font-size: 1.7rem; font-weight: 700 } h2 { font-size: 1.15rem; font-weight:
 .blaze { display: inline-block; width: 20px; height: 13px; border-radius: 2px; vertical-align: -1px; margin-right: 6px;
   background: linear-gradient(var(--accent) 0 33%, #fff 33% 67%, var(--accent) 67%); box-shadow: 0 0 0 1px rgba(0,0,0,.25) }
 form { display: grid; gap: 10px }
+fieldset { margin: 0; border: 1px solid var(--line); border-radius: 5px; min-width: 0 }
+fieldset:not([hidden]) { display: grid; gap: 8px }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
 label { display: grid; gap: 3px; font-size: .8rem; color: var(--muted) }
 input, select { font: 14px var(--f-body); color: var(--fg); background: var(--bg); border: 1px solid var(--line);
@@ -76,11 +78,29 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
   <aside>
     <div style="display:grid;gap:6px">
       <h1><span class="blaze"></span>MeshCore planner</h1>
-      <p class="muted" style="margin:0">Clicca sulla mappa il punto da collegare. Lo strumento cerca la catena di repeater solari più corta che lo aggancia alla rete MeshCore esistente.</p>
+      <p class="muted" style="margin:0">Scegli il punto d’arrivo sulla mappa e parti dalla rete MeshCore esistente o da una posizione precisa.</p>
     </div>
 
     <form id="f">
-      <label>Nome del punto<input id="name" name="name" value="Arrivo" maxlength="60" required></label>
+      <label>Partenza<select id="origin">
+        <option value="network">Rete MeshCore esistente</option>
+        <option value="point">Punto sulla mappa</option>
+      </select></label>
+      <fieldset id="source-fields" hidden disabled>
+        <legend>Punto di partenza</legend>
+        <label>Nome<input id="source_name" value="Partenza" maxlength="60" required></label>
+        <div class="row">
+          <label>Latitudine<input id="source_lat" type="number" step="any" min="35" max="48" required></label>
+          <label>Longitudine<input id="source_lon" type="number" step="any" min="6" max="19" required></label>
+        </div>
+        <button id="pick-source" type="button" aria-pressed="false">Scegli la partenza sulla mappa</button>
+        <div class="row">
+          <label>Altezza antenna (m)<input id="source_h_agl" type="number" step="0.5" min="0.5" max="30" value="3" required></label>
+          <label>Guadagno (dBi)<input id="source_ant_dbi" type="number" step="0.5" min="-5" max="15" value="2" required></label>
+          <label>Perdite (dB)<input id="source_loss_db" type="number" step="0.1" min="0" max="10" value="0.5" required></label>
+        </div>
+      </fieldset>
+      <label>Nome dell’arrivo<input id="name" name="name" value="Arrivo" maxlength="60" required></label>
       <div class="row">
         <label>Latitudine<input id="lat" name="lat" type="number" step="0.00001" required></label>
         <label>Longitudine<input id="lon" name="lon" type="number" step="0.00001" required></label>
@@ -199,6 +219,32 @@ loadRepeaters();
 // target
 const icon = L.divIcon({className: "", html: '<div class="pin-target"></div>', iconSize: [18, 18], iconAnchor: [9, 9]});
 let target = null, ring = null, wedge = null;
+let source = null, pickingSource = false;
+const sourceFields = ["name", "lat", "lon", "h_agl", "ant_dbi", "loss_db"];
+function pickSource(enabled) {
+  pickingSource = enabled;
+  $("#pick-source").setAttribute("aria-pressed", String(enabled));
+  $("#pick-source").textContent = enabled ? "Clicca sulla mappa per fissare la partenza" : "Scegli la partenza sulla mappa";
+}
+function showSource() {
+  const lat = $("#source_lat").valueAsNumber, lon = $("#source_lon").valueAsNumber;
+  if ($("#origin").value !== "point" || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+    if (source) source.remove();
+    source = null;
+    return;
+  }
+  if (source) source.setLatLng([lat, lon]);
+  else source = L.marker([lat, lon], {icon}).addTo(map).bindTooltip("Partenza", {permanent: true});
+}
+function setOrigin() {
+  const isPoint = $("#origin").value === "point";
+  $("#source-fields").hidden = $("#source-fields").disabled = !isPoint;
+  pickSource(false);
+  showSource();
+}
+$("#origin").addEventListener("change", setOrigin);
+$("#pick-source").addEventListener("click", () => pickSource(!pickingSource));
+for (const id of ["source_lat", "source_lon"]) $("#" + id).addEventListener("input", showSource);
 function setTarget(lat, lon, pan = false) {
   $("#lat").value = lat.toFixed(5); $("#lon").value = lon.toFixed(5);
   if (!target) {
@@ -228,7 +274,15 @@ function drawArea() {
     wedge = L.polygon(pts, {color: css("--accent"), weight: 1, fillOpacity: .12}).addTo(map);
   }
 }
-map.on("click", e => setTarget(e.latlng.lat, e.latlng.lng));
+map.on("click", e => {
+  const {lat, lng} = e.latlng;
+  if (pickingSource) {
+    $("#source_lat").value = lat.toFixed(5);
+    $("#source_lon").value = lng.toFixed(5);
+    pickSource(false);
+    showSource();
+  } else setTarget(lat, lng);
+});
 for (const id of ["radius_km", "sector_from", "sector_to"]) $("#" + id).addEventListener("input", drawArea);
 for (const prefix of ["target", "repeater"]) {
   const preset = $("#" + prefix + "_ant_preset");
@@ -258,6 +312,12 @@ $("#f").addEventListener("submit", async ev => {
   if (!$("#lat").value) { $("#formmsg").textContent = "Clicca sulla mappa il punto da collegare."; return; }
   const body = {};
   for (const el of $("#f").elements) if (el.name) body[el.name] = el.type === "checkbox" ? el.checked : el.type === "number" ? +el.value : el.value;
+  if ($("#origin").value === "point") {
+    body.source = Object.fromEntries(sourceFields.map(k => {
+      const el = $("#source_" + k);
+      return [k, el.type === "number" ? el.valueAsNumber : el.value];
+    }));
+  }
   body.max_new_nodes = +body.max_new_nodes;
   $("#go").disabled = true; $("#formmsg").textContent = "";
   try {
@@ -311,7 +371,14 @@ $("#jobs").addEventListener("click", async ev => {
   if (b.dataset.load) {
     const p = await api(`/api/jobs/${b.dataset.load}/params`);
     for (const [k, v] of Object.entries(p)) { const el = $("#" + k); if (!el) continue; if (el.type === "checkbox") el.checked = v; else el.value = v; }
+    $("#origin").value = p.source ? "point" : "network";
+    for (const k of sourceFields) {
+      const el = $("#source_" + k);
+      el.value = p.source?.[k] ?? el.defaultValue;
+    }
+    setOrigin();
     setTarget(p.lat, p.lon, true);
+    if (source) map.fitBounds([source.getLatLng(), target.getLatLng()], {padding: [24, 24], maxZoom: 13});
   }
 });
 loadJobs().then(async () => {

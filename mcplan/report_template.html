@@ -112,7 +112,7 @@ td.z { color: var(--muted) } td.h1 { color: var(--warn) } td.h2 { color: var(--b
 <div class="wrap">
   <header>
     <div class="eyebrow">Pianificazione repeater MeshCore · <span id="gen"></span></div>
-    <h1>Mirano → Santa Fosca</h1>
+    <h1></h1>
     <p id="lede" class="muted"></p>
     <div class="facts" id="facts"></div>
   </header>
@@ -121,11 +121,11 @@ td.z { color: var(--muted) } td.h1 { color: var(--warn) } td.h2 { color: var(--b
     <div id="map" role="region" aria-label="Mappa del rilievo con catene di repeater"></div>
     <div class="legend">
       <span><i class="blaze"></i>sito nuovo</span>
-      <span><i class="dot" style="background:var(--exist)"></i>repeater esistente, aggancio verificato</span>
-      <span><i class="dot" style="border:2px solid var(--exist)"></i>esistente, collegato solo per previsione</span>
+      <span><i class="dot" style="background:var(--exist)"></i><span id="lg-active">repeater esistente, aggancio verificato</span></span>
+      <span id="lg-predicted"><i class="dot" style="border:2px solid var(--exist)"></i>esistente, collegato solo per previsione</span>
       <span><i class="dot" style="background:var(--dorm)"></i>dormiente</span>
       <span id="lg-iso" hidden><i class="dot" style="border:1.5px dashed var(--dorm)"></i>non collegato alla rete verificata, escluso</span>
-      <span><i class="dot" style="background:var(--fg)"></i>Thule / Mirano</span>
+      <span><i class="dot" style="background:var(--fg)"></i>partenza / arrivo</span>
     </div>
   </section>
 
@@ -186,11 +186,16 @@ const name = k => D.sites[k]?.name ?? k;
 const short = s => s.replace(/\s*\[[^\]]*\]$/, "").replace(/^\(senza nome\)$/, "senza nome");
 
 $("#gen").textContent = (D.discreet ? "solo siti senza strutture · " : "") + "calcolato il " + D.generated;
-if (D.discreet) document.querySelector("h1").textContent = "Mirano → Santa Fosca, siti discreti";
+$("h1").textContent = D.title;
 const c1 = D.chains[0];
-$("#lede").textContent = D.discreet
-  ? `Solo cime e dossi senza strutture, fuori da parchi e aree protette mappate, almeno 300 m da rifugi, impianti e tralicci e non nel bosco. Servono ${c1.new} nodi nuovi; la rete da Mirano a Belluno esiste già ed è verificata.`
-  : `Dal terrazzo ovest del Centro Thule nessun sito vede direttamente la rete esistente: servono ${c1.new} nodi nuovi, uno sopra Santa Fosca e uno sulla tratta lunga verso la Valbelluna. La rete da Mirano a Belluno esiste già ed è stata verificata dai percorsi reali dei pacchetti.`;
+$("#lede").textContent = D.source
+  ? "Tutte le tratte dalla partenza all’arrivo sono stimate dal modello radio."
+  : "Le catene collegano l’arrivo alla rete MeshCore esistente.";
+if (D.source) {
+  $("#lg-active").textContent = "repeater attivo";
+  $("#lg-predicted").hidden = true;
+  $("#note-reach").textContent = "I repeater esistenti possono essere usati come nodi intermedi. Antenne e altezze sono stimate.";
+}
 $("#facts").innerHTML = [
   [c1.new, "nodi nuovi necessari"],
   [c1.worst.toFixed(1) + " dB", "margine del link peggiore, catena 1"],
@@ -201,7 +206,7 @@ $("#facts").innerHTML = [
 const R = D.radio;
 const radioItem = (label, x) => `<div><b class="num">${x.ant_dbi} dBi · −${x.loss_db} dB</b><span>${label} · TX ${x.tx_dbm} dBm${x.tx_limited ? `, limitata a ${x.effective_tx_dbm}` : ""} · ERP ${x.erp_dbm} dBm · altezza ${x.h_agl} m${x.beamwidth_deg ? ` · HPBW ${x.beamwidth_deg}° tilt ${x.tilt_deg}°` : " · diagramma non applicato"}</span></div>`;
 $("#radiofacts").innerHTML = radioItem("punto d'arrivo", R.target) + radioItem("nuovi repeater", R.new) +
-  radioItem("repeater esistenti (assunti)", R.existing) +
+  (R.source ? radioItem("punto di partenza", R.source) : "") + radioItem("repeater esistenti (assunti)", R.existing) +
   `<div><b class="num">−${R.system_loss_db} dB</b><span>perdita di sistema empirica</span></div>` +
   `<div><b class="num">${R.regulatory.max_erp_mw} mW ERP</b><span>limite ${R.regulatory.band} · duty cycle ≤ ${R.regulatory.duty_cycle_pct}%</span></div>`;
 
@@ -213,7 +218,7 @@ map.fitBounds(D.bounds);
 
 function existStyle(n) {
   const c = n.role === "dormant" ? css("--dorm") : css("--exist");
-  return {radius: 5, color: c, weight: 2, fillColor: c, fillOpacity: n.role === "dormant" || n.proven ? .95 : 0};
+  return {radius: 5, color: c, weight: 2, fillColor: c, fillOpacity: n.role !== "backbone" || n.proven ? .95 : 0};
 }
 // ---------- reach: how each existing repeater is tied to the proven network ----------
 const BYKEY = {};
@@ -228,6 +233,7 @@ function reachPath(n) {            // [n, via, via-of-via, ..., proven node]
 }
 function reachStep(n) {            // one line: how n is tied to the previous node towards the network
   const r = n.reach;
+  if (n.role === "existing") return "repeater attivo: collegamento da verificare";
   if (!r) return n.role === "dormant" ? "dormiente: usato solo come relay, collegamento da verificare" : "collegamento non registrato";
   if (r.how === "proven") return "verificato: " + (r.src?.length ? r.src.map(x => SRC[x] || x).join(" e ") : "nodo di partenza");
   if (r.how === "observed") return `link con ${esc(r.via_name)} visto dal bot · <span class="num">${r.km} km</span>`;
@@ -260,13 +266,14 @@ if (D.isolated?.length) {
   $("#lg-iso").hidden = false;
   for (const n of D.isolated)
     L.circleMarker([n.lat, n.lon], {radius: 4, color: css("--dorm"), weight: 1.5, dashArray: "2 2", fillOpacity: 0}).addTo(map)
-      .bindPopup(`<b>${esc(n.name)}</b><br>Non collegato alla rete verificata: nessun link osservato né previsto verso i repeater raggiungibili da Mirano. Escluso dalla ricerca.<br><span class="muted">ultimo advert ${esc(n.last)}</span>`);
+      .bindPopup(`<b>${esc(n.name)}</b><br>Non collegato alla rete verificata: nessun link osservato né previsto verso i repeater della rete di partenza. Escluso dalla ricerca.<br><span class="muted">ultimo advert ${esc(n.last)}</span>`);
 }
 const icon = cls => L.divIcon({className: "", html: `<div class="${cls}"></div>`, iconSize: [18, 18], iconAnchor: [9, 9]});
 L.marker([D.target.lat, D.target.lon], {icon: icon("pin-target"), zIndexOffset: 1000}).addTo(map)
-  .bindTooltip("Thule, terrazzo ovest", {permanent: true, direction: "right", offset: [10, 0]});
-L.marker([D.mirano.lat, D.mirano.lon], {icon: icon("pin-target")}).addTo(map)
-  .bindTooltip("Mirano", {permanent: true, direction: "right", offset: [10, 0]});
+  .bindTooltip(esc(D.target.name), {permanent: true, direction: "right", offset: [10, 0]});
+const origin = D.source || D.home;
+if (origin) L.marker([origin.lat, origin.lon], {icon: icon("pin-target")}).addTo(map)
+  .bindTooltip(esc(origin.name), {permanent: true, direction: "right", offset: [10, 0]});
 
 let layer = L.layerGroup().addTo(map), others = L.layerGroup().addTo(map);
 function drawOthers(sel) {
@@ -286,11 +293,11 @@ function drawChain(c) {
     const s = D.sites[k];
     if (s.role === "new") {
       L.marker([s.lat, s.lon], {icon: icon("pin-new"), zIndexOffset: 900}).addTo(layer)
-        .bindTooltip(short(s.name), {permanent: true, direction: i % 2 ? "left" : "right", offset: [i % 2 ? -10 : 10, 0]})
+        .bindTooltip(esc(short(s.name)), {permanent: true, direction: i % 2 ? "left" : "right", offset: [i % 2 ? -10 : 10, 0]})
         .bindPopup(`<b>${esc(s.name)}</b><br>${s.ele} m · a piedi ${s.walk} min, D+ ${s.climb} m<br><span class="mono">${s.lat}, ${s.lon}</span>`);
-    } else if (s.role === "backbone" || s.role === "dormant") {
+    } else if (["backbone", "existing", "dormant"].includes(s.role)) {
       L.circleMarker([s.lat, s.lon], {...existStyle(s), radius: 7}).addTo(layer)
-        .bindTooltip(s.name, {permanent: true, direction: "left", offset: [-10, 0]});
+        .bindTooltip(esc(s.name), {permanent: true, direction: "left", offset: [-10, 0]});
     }
   });
 }
@@ -333,12 +340,12 @@ function hookLabel(c) {
 function renderList(sel) {
   $("#chains").innerHTML = `<h2>Catene</h2><p class="muted" style="font-size:.85rem">Ordinate per nodi nuovi, qualità del link peggiore, aggancio verificato e tempo d'accesso.</p>` +
     D.chains.map((c, i) => {
-      const relays = c.nodes.slice(1, -1).map(k => short(name(k))).join(" → ");
+      const route = c.nodes.map(k => short(name(k))).join(" → ");
       return `<button class="chain" data-i="${i}" aria-pressed="${c === sel}">
         <span class="eyebrow">Catena ${c.rank}</span>
-        <span class="route">${esc(short(c.hook))} → ${esc(relays)} → Thule</span>
+        <span class="route">${esc(route)}</span>
         <span class="meta">${pill(c.worstVerdict)}<span class="pill neutral num">peggiore ${c.worst.toFixed(1)} dB</span>
-          <span class="pill ${c.proven ? "ok" : "warn"}">${c.proven ? "aggancio verificato" : hookLabel(c)}</span>
+          ${D.source ? "" : `<span class="pill ${c.proven ? "ok" : "warn"}">${c.proven ? "aggancio verificato" : hookLabel(c)}</span>`}
           <span class="pill ${c.robust ? "ok" : "bad"}">${c.robust ? "supera scenario pessimistico" : "sperimentale: fallisce scenario pessimistico"}</span></span>
       </button>`;
     }).join("");
@@ -347,7 +354,7 @@ function renderList(sel) {
 function renderDetail(c) {
   const hook = D.sites[c.nodes[0]];
   const predicted = hook.reach && reachPath(hook).some(x => x.reach?.how === "predicted");
-  const reachBox = `<div class="reach"><span class="eyebrow">Aggancio alla rete</span>
+  const reachBox = D.source ? "" : `<div class="reach"><span class="eyebrow">Aggancio alla rete</span>
     <h3>${esc(short(hook.name))}</h3>
     ${hook.reach ? (hook.reach.depth > 0 ? reachListHTML(hook) : `<p>${reachStep(hook)}</p>`) : `<p class="muted">${reachStep(hook)}</p>`}
     ${predicted ? `<p class="muted" style="font-size:.82rem">I salti “solo previsti” fra repeater esistenti non sono mai stati osservati. Prima di contarci, verificarli: vicini del repeater d'aggancio, oppure un trace dalla rete verificata.</p>` : ""}
@@ -364,7 +371,7 @@ function renderDetail(c) {
         <li>${esc(short(name(h.to)))}: posizione ${esc(D.sites[h.to].inputEvidence.position)} (±${D.sites[h.to].inputEvidence.positionUncertaintyM} m); altezza ${esc(D.sites[h.to].inputEvidence.height)}; antenna ${esc(D.sites[h.to].inputEvidence.antenna)}; micro-siting ${D.sites[h.to].inputEvidence.micrositingRadiusM} m</li></ul>
       </details>
     </div>`).join("") +
-    `<p class="muted" style="font-size:.82rem">Terreno con curvatura terrestre (k = 4/3), linea di vista in rosso, prima zona di Fresnel in trasparenza. Antenne 3 m sopra il rilievo.</p>`;
+    `<p class="muted" style="font-size:.82rem">Terreno con curvatura terrestre (k = 4/3), linea di vista in rosso, prima zona di Fresnel in trasparenza.</p>`;
 }
 const MESI = ["G","F","M","A","M","G","L","A","S","O","N","D"];
 function cellCls(v) { return v === 0 ? "z" : v < 50 ? "h1" : "h2"; }
@@ -373,7 +380,7 @@ function renderSites(c) {
   $("#sites").innerHTML = keys.map(k => {
     const s = D.sites[k], sol = D.solar[k];
     const isT = k === "target";
-    const head = isT ? `<h3>Thule, terrazzo ovest</h3><p class="muted" style="font-size:.85rem">Punto d'arrivo. In conca e rivolto a ovest: a dicembre il pannello verticale raccoglie poco. Se possibile alimentare da rete o USB.</p>`
+    const head = isT ? `<h3>${esc(s.name)}</h3><p class="muted" style="font-size:.85rem">Punto d’arrivo</p>`
       : `<div><span class="eyebrow"><span class="blaze"></span> ${esc(KIND[s.kind] || s.kind)}</span><h3 style="margin-top:6px">${esc(short(s.name))}</h3></div>
          <div class="kv">
            <div><b class="num">${s.ele} m</b><span>quota</span></div>

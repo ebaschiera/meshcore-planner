@@ -54,3 +54,24 @@ def test_invalid_freshness_window_is_rejected():
 
     with pytest.raises(ValueError, match="active_days"):
         JobParams(lat=46.0, lon=12.0, active_days=30, dormant_days=20)
+
+
+def test_explicit_source_survives_job_parameter_roundtrip():
+    p = JobParams(lat=46.0, lon=12.0, radius_km=10, source={
+        "name": "Partenza", "lat": 45.8, "lon": 11.8, "h_agl": 5, "ant_dbi": 4,
+    })
+    saved = JobParams.model_validate_json(p.model_dump_json())
+    cfg = make_cfg(saved)
+    assert "backbone" not in cfg
+    assert cfg["source"] == {"name": "Partenza", "lat": 45.8, "lon": 11.8,
+                             "h_agl": 5, "hardware": "source"}
+    assert cfg["hardware"]["source"]["ant_dbi"] == 4
+    south, west, north, east = cfg["gap"]["bbox"]
+    assert south <= 45.8 < 46.0 < north and west <= 11.8 < 12.0 < east
+
+
+def test_job_rejects_coincident_endpoints():
+    import pytest
+
+    with pytest.raises(ValueError, match="coordinate diverse"):
+        JobParams(lat=46.0, lon=12.0, source={"lat": 46.0, "lon": 12.0})

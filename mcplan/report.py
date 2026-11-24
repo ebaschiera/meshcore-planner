@@ -220,7 +220,7 @@ def _antenna_scenarios(ch, hops, current_gain: float, gains=(2.0, 4.0, 6.0)) -> 
 
 def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     cfg = search_mod.load_cfg(cfg_path)
-    best, L, (target, backbone, dormant, new, dropped) = search_mod.run(cfg, log=log)
+    best, L, (target, backbone, reusable, new, dropped) = search_mod.run(cfg, log=log)
     if not best:
         raise NoChain(f"Nessuna catena trovata con al massimo {cfg['constraints']['max_new_nodes']} nodi "
                       f"nuovi ({len(new)} siti accessibili valutati). Prova ad allargare il settore "
@@ -253,7 +253,8 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
         robust = next(s["pass"] for s in uncertainty if s["key"] == "pessimistic")
         chains.append({"rank": rank, "new": n_new, "worst": round(-negworst, 1),
                        "worstVerdict": ["reliable", "marginal", "no"][cls],
-                       "proven": predicted_hops == 0, "predictedHops": predicted_hops,
+                       "proven": ch[0].role != "source" and predicted_hops == 0,
+                       "predictedHops": predicted_hops,
                        "robust": robust, "hook": ch[0].name,
                        "nodes": [n.key for n in ch], "hops": hj,
                        "antennaScenarios": _antenna_scenarios(ch, hops, new_hw["ant_dbi"]),
@@ -268,7 +269,8 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     log(f"verifica solare di {min(len(order), solar_top_sites) + 1} siti...")
     for k in order[:solar_top_sites] + ["target"]:
         st = sites[k]
-        ov = {"tilt_deg": 90.0, "aspect_deg": 90.0} if k == "target" else {}
+        west = k == "target" and cfg["target"].get("solar_west_wall", "source" not in cfg)
+        ov = {"tilt_deg": 90.0, "aspect_deg": 90.0} if west else {}
         res = {}
         for vname, v in solar_mod.VARIANTS.items():
             r = solar_mod.simulate(st["name"], st["lat"], st["lon"], solar_mod.SolarSystem(**{**ov, **v}))
@@ -276,12 +278,14 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                              "off_total": round(sum(r.downtime_h_by_month)),
                              "worst": r.worst_outage_h, "blocked": r.blocked_frac_by_month,
                              "pv": r.pv_wh_day_by_month, "t": r.t_mean_by_month}
-        solar[k] = {"orient": "verticale, rivolto a ovest" if k == "target" else "70°, rivolto a sud",
+        solar[k] = {"orient": "verticale, rivolto a ovest" if west else "70°, rivolto a sud",
                     "variants": res}
-    existing = [_node_json(n) for n in backbone + dormant]
+    source = sites.get("source")
+    existing = [_node_json(n) for n in backbone + reusable if n.role != "source"]
     pts = [(n["lat"], n["lon"]) for n in list(sites.values()) + existing]
-    mirano = cfg.get("home", {"name": "Mirano (casa)", "lat": 45.48926, "lon": 12.11748})
-    pts.append((mirano["lat"], mirano["lon"]))
+    home = cfg.get("home") if source is None else None
+    if home:
+        pts.append((home["lat"], home["lon"]))
     la = [p[0] for p in pts]
     lo = [p[1] for p in pts]
     bbox = (min(la) - 0.06, min(lo) - 0.08, max(la) + 0.06, max(lo) + 0.08)
@@ -309,13 +313,19 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                        "max_erp_dbm": round(EU_869_MAX_ERP_DBM, 2), "source": EU_869_SOURCE,
                        "duty_cycle_pct": 10},
     }
-    return {"generated": date.today().isoformat(), "target": sites["target"], "mirano": mirano,
+    if source:
+        spec = cfg["source"]
+        radio["source"] = hw_json(cfg["hardware"][spec["hardware"]], spec["h_agl"])
+    origin = source or home
+    title = cfg.get("title") or f"{origin['name'] if origin else 'Rete MeshCore'} → {target.name}"
+    return {"generated": date.today().isoformat(), "target": sites["target"], "source": source, "home": home,
             "discreet": bool(cfg.get("discreet", {}).get("enabled")),
-            "title": cfg.get("title"),
+            "title": title,
             "chains": chains, "sites": sites, "existing": existing, "solar": solar, "radio": radio,
             "isolated": [_node_json(n) for n in dropped],
             "img": img, "bounds": bounds,
-            "stats": {"new_candidates": len(new), "backbone": len(backbone), "dormant": len(dormant),
+            "stats": {"new_candidates": len(new), "backbone": 0 if source else len(backbone),
+                      "dormant": sum(n.role == "dormant" for n in reusable),
                       "isolated": len(dropped),
                       "links": len(L) // 2}}
 
@@ -324,7 +334,7 @@ def render(data: dict, out: Path):
     css = (ROOT / "cache/web/leaflet-1.9.4.css").read_text()
     html = TEMPLATE.read_text()
     html = html.replace("/*__LEAFLET_CSS__*/", css)
-    title = data.get("title") or ("Santa Fosca nodi discreti" if data.get("discreet") else "Catena Santa Fosca")
+    title = data.get("title") or "MeshCore Planner"
     html = html.replace("__TITLE__", title.replace("<", "").replace(">", ""))
     # JSON is embedded in a classic <script> element. Escape HTML-significant characters so a
     # user/OSM name containing </script> cannot terminate it and inject markup or JavaScript.

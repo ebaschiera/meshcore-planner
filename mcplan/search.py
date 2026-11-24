@@ -1,4 +1,4 @@
-"""Phase 2: find chains backbone -> (new / dormant nodes) -> target.
+"""Find chains from a configured source or the backbone to a target.
 
 Ranking (lexicographic):
   1. number of NEW nodes (dormant existing repeaters count as 0 but are reported)
@@ -14,7 +14,7 @@ import math
 import time
 import tomllib
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from . import candidates as cand_mod
@@ -31,7 +31,7 @@ class Node:
     name: str
     lat: float
     lon: float
-    role: str                 # backbone / dormant / new / target
+    role: str                 # backbone / existing / dormant / new / source / target
     station: Station
     site: object = None       # candidates.Site for new nodes
     info: dict = None
@@ -77,22 +77,33 @@ def _analyze_pair(args):
     return a.key, b.key, r
 
 
+def _endpoint(cfg, role):
+    spec = cfg[role]
+    name, lat, lon = spec["name"], spec["lat"], spec["lon"]
+    hw = cfg["hardware"][spec["hardware"]]
+    station = _station(
+        name, lat, lon, hw, h_agl=spec["h_agl"],
+        clutter_r_m=spec.get("clutter_r_m", hw.get("clutter_r_m") if role == "source" else None),
+        position_uncertainty_m=spec.get("position_uncertainty_m", hw.get("position_uncertainty_m", 0)),
+        extra={"position_source": "coordinate inserite dall'utente",
+               "position_source_type": "declared",
+               "height_source": "altezza inserita dall'utente",
+               "height_source_type": "declared"},
+    )
+    return Node(role, name, lat, lon, role, station)
+
+
 def load_nodes(cfg, log=None):
     hw = cfg["hardware"]
-    t = cfg["target"]
-    target = Node("target", t["name"], t["lat"], t["lon"], "target",
-                  _station(t["name"], t["lat"], t["lon"], hw[t["hardware"]], h_agl=t["h_agl"],
-                           clutter_r_m=t.get("clutter_r_m"),
-                           position_uncertainty_m=t.get(
-                               "position_uncertainty_m", hw[t["hardware"]].get("position_uncertainty_m", 0)),
-                           extra={"position_source": "coordinate inserite dall'utente",
-                                  "position_source_type": "declared",
-                                  "height_source": "altezza inserita dall'utente",
-                                  "height_source_type": "declared"}))
-    bb = cfg["backbone"]
+    target = _endpoint(cfg, "target")
+    source = _endpoint(cfg, "source") if "source" in cfg else None
+    if source and _km(source, target) == 0:
+        raise ValueError("Partenza e arrivo devono avere coordinate diverse")
+    bb = {} if source else cfg["backbone"]
     freshness_window = cfg.get("freshness", {})
     backbone = []
-    for n in nodes_mod.repeaters(tuple(bb["bbox"]), window=freshness_window):
+    repeaters = nodes_mod.repeaters(tuple(bb["bbox"]), window=freshness_window) if bb else ()
+    for n in repeaters:
         if n["freshness"] in bb["freshness"]:
             backbone.append(Node(n["public_key"][:8], n["adv_name"], n["adv_lat"], n["adv_lon"],
                                  "backbone", _station(n["adv_name"], n["adv_lat"], n["adv_lon"],
@@ -103,7 +114,7 @@ def load_nodes(cfg, log=None):
                                                              "height_source_type": "assumed"}), info=n))
     proven = [p.lower() for p in bb.get("proven", [])]
     seen_keys = set()
-    if bb.get("proven_from_bot", True):
+    if bb and bb.get("proven_from_bot", True):
         for pair in observed_pairs():
             seen_keys |= pair
     for n in backbone:
@@ -113,12 +124,15 @@ def load_nodes(cfg, log=None):
         n.info["proven_src"] = src
     bbk = {n.key for n in backbone}
     gap = cfg["gap"]["bbox"]
-    dormant = []
+    reusable = []
+    endpoints = {(n.lat, n.lon) for n in (source, target) if n is not None}
     for n in nodes_mod.repeaters(tuple(gap), window=freshness_window):
-        if n["public_key"][:8] in bbk:
+        if n["public_key"][:8] in bbk or (source and (n["adv_lat"], n["adv_lon"]) in endpoints):
             continue
         if n["freshness"] in ("active", "dormant", "unknown"):
-            role = "backbone" if n["freshness"] == "active" else "dormant"
+            role = "dormant"
+            if n["freshness"] == "active":
+                role = "existing" if source else "backbone"
             node = Node(n["public_key"][:8], n["adv_name"], n["adv_lat"], n["adv_lon"], role,
                         _station(n["adv_name"], n["adv_lat"], n["adv_lon"], hw["existing"],
                                  extra={"position_source": "mappa pubblica MeshCore",
@@ -126,12 +140,14 @@ def load_nodes(cfg, log=None):
                                         "height_source": "altezza standard del modello",
                                         "height_source_type": "assumed"}),
                         info=dict(n, proven=False))
-            (backbone if role == "backbone" else dormant).append(node)
+            (backbone if role == "backbone" else reusable).append(node)
     c = cfg["constraints"]
     disc = cfg.get("discreet", {})
     sites = cand_mod.build(tuple(gap), c["max_sac"], with_dem_points=disc.get("dem_points", False), log=log)
     new = []
     for s in sites:
+        if source and (s.lat, s.lon) in endpoints:
+            continue
         if s.walk_min > c["max_walk_min"] or s.offtrail_m > c["max_offtrail_m"]:
             continue
         if s.tree_frac > c.get("max_tree_frac", 1.0) and s.kind not in ("comm_tower", "mast"):
@@ -150,7 +166,7 @@ def load_nodes(cfg, log=None):
                                         "position_source_type": "dataset",
                                         "height_source": "altezza hardware configurata",
                                         "height_source_type": "assumed"}), site=s))
-    return target, backbone, dormant, new
+    return target, [source] if source else backbone, reusable, new
 
 
 def observed_pairs() -> set[frozenset]:
@@ -236,7 +252,16 @@ def compute_links(pairs, workers=4):
     # spawn: safe when called from a web server thread (fork + threads can deadlock)
     with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn")) as ex:
         for ka, kb, r in ex.map(_analyze_pair, pairs, chunksize=16):
-            out[(ka, kb)] = out[(kb, ka)] = r
+            out[(ka, kb)] = r
+            out[(kb, ka)] = replace(
+                r, a=r.b, b=r.a, z_a=r.z_b, z_b=r.z_a,
+                obstacle_km=r.dist_km - r.obstacle_km,
+                elev_angle_a_deg=r.elev_angle_b_deg, elev_angle_b_deg=r.elev_angle_a_deg,
+                gain_a_eff_dbi=r.gain_b_eff_dbi, gain_b_eff_dbi=r.gain_a_eff_dbi,
+                erp_a_dbm=r.erp_b_dbm, erp_b_dbm=r.erp_a_dbm,
+                prx_ab_dbm=r.prx_ba_dbm, prx_ba_dbm=r.prx_ab_dbm,
+                snr_ab_db=r.snr_ba_db, snr_ba_db=r.snr_ab_db,
+            )
     return out
 
 
@@ -253,14 +278,15 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     min_margin = float(c.get("min_margin_db", Radio().reliable_margin_db))
     t0 = time.time()
     print("repeater esistenti dalla mappa MeshCore...")
-    target, backbone, dormant, new = load_nodes(cfg, log=print)
-    print(f"backbone attivi {len(backbone)}, esistenti dormienti {len(dormant)}, "
+    target, backbone, reusable, new = load_nodes(cfg, log=print)
+    explicit_source = "source" in cfg
+    print(f"punti di partenza {len(backbone)}, repeater riutilizzabili {len(reusable)}, "
           f"siti nuovi accessibili {len(new)}  ({time.time()-t0:.0f}s)")
     from . import dem  # pre-convert every tile in the parent (avoids .npy races in workers)
-    alln = [target] + backbone + dormant + new
+    alln = [target] + backbone + reusable + new
     dem.elevation([n.lat for n in alln], [n.lon for n in alln])
     dropped = []
-    if cfg["backbone"].get("require_connected", True):
+    if not explicit_source and cfg["backbone"].get("require_connected", True):
         backbone, dropped = connected_backbone(backbone, c["max_link_km"], workers, log=print,
                                                min_margin_db=min_margin)
         print(f"backbone collegato ai nodi verificati: {len(backbone)}; scartati {len(dropped)} "
@@ -268,14 +294,18 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
         if dropped:
             print("  scartati: " + ", ".join(sorted(b.name for b in dropped)[:40]))
     sector = cfg["target"].get("sector_deg", [0, 360])
-    relay = dormant + new
+    source_sector = cfg.get("source", {}).get("sector_deg", [0, 360])
+    relay = reusable + new
     maxkm = c["max_link_km"]
 
     # 1) target links (sector-filtered)
     tl_pairs = [(target, n) for n in backbone + relay
-                if _km(target, n) <= maxkm and _in_sector(bearing(target, n), sector)]
+                if _km(target, n) <= maxkm and _in_sector(bearing(target, n), sector)
+                and (n.role != "source" or _in_sector(bearing(n, target), source_sector))]
     # 2) backbone links to relays
-    bl_pairs = [(b, n) for b in backbone for n in relay if _km(b, n) <= maxkm]
+    bl_pairs = [(b, n) for b in backbone for n in relay
+                if _km(b, n) <= maxkm
+                and (not explicit_source or _in_sector(bearing(b, n), source_sector))]
     print(f"link da calcolare: target {len(tl_pairs)}, backbone {len(bl_pairs)}")
     print(f"margine minimo richiesto per i link previsti: {min_margin:.1f} dB")
     L = compute_links(tl_pairs + bl_pairs, workers)
@@ -297,13 +327,16 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
             chains.append([b, target])
     # 1 relay
     for n in t_ok:
+        if explicit_source and c["max_new_nodes"] == 0 and n.role == "new":
+            continue
         for b in b_ok[n.key]:
             chains.append([b, n, target])
     # 2 relays: n1 hooked to backbone, n2 sees target
-    if c["max_new_nodes"] >= 2:
+    if explicit_source or c["max_new_nodes"] >= 2:
         hooked = [n for n in relay if b_ok[n.key]]
         cc_pairs = [(n1, n2) for n1 in hooked for n2 in t_ok
-                    if n1.key != n2.key and _km(n1, n2) <= maxkm]
+                    if n1.key != n2.key and 0 < _km(n1, n2) <= maxkm
+                    and (int(n1.role == "new") + int(n2.role == "new") <= c["max_new_nodes"])]
         print(f"link relay-relay da calcolare: {len(cc_pairs)}")
         L.update(compute_links(cc_pairs, workers))
         for n1, n2 in cc_pairs:
@@ -345,12 +378,12 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
         hb = sorted(b_ok[n.key], key=lambda b: -L[(b.key, n.key)].margin_db["bull"])[:2]
         print(f"  {n.name[:40]:40s} {r.dist_km:5.1f} km {r.margin_db['bull']:5.1f} dB  "
               f"agganci diretti al backbone: {[b.name for b in hb] or '-'}")
-    for n in dormant:
+    for n in reusable:
         r = L.get((target.key, n.key))
-        print(f"  dormiente {n.name}: verso target "
+        print(f"  {n.name}: verso target "
               f"{'fuori settore/distanza' if r is None else f'{r.margin_db[chr(98)+chr(117)+chr(108)+chr(108)]:.1f} dB'}; "
               f"agganci backbone: {[b.name for b in b_ok[n.key]][:3] or '-'}")
-    return best, L, (target, backbone, dormant, new, dropped)
+    return best, L, (target, backbone, reusable, new, dropped)
 
 
 def describe(best, top=15):
@@ -358,10 +391,11 @@ def describe(best, top=15):
     lines = []
     for i, (s, hops, ch) in enumerate(best[:top], 1):
         n_new, cls, n_dorm, predicted, _, negworst = s
+        origin = ("partenza configurata" if ch[0].role == "source" else
+                  f"aggancio: {'PRESUNTO' if predicted else 'osservato/verificato'} ({predicted} salti previsti)")
         lines.append(f"\n#{i}  nuovi nodi: {n_new}  dormienti: {n_dorm}  "
                      f"link peggiore: {-negworst:.1f} dB ({class_label[cls]})  "
-                     f"aggancio: {'PRESUNTO' if predicted else 'osservato/verificato'} "
-                     f"({predicted} salti previsti, {ch[0].name})")
+                     f"{origin}: {ch[0].name}")
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
             lines.append(f"    {a.name[:34]:34s} -> {b.name[:34]:34s} {h.dist_km:5.1f} km  "
                          f"F1 {h.min_fresnel_ratio:5.2f}  margine {h.margin_db['bull']:5.1f} dB")

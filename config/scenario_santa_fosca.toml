@@ -1,4 +1,11 @@
 # Mirano -> Santa Fosca (Centro Turistico Thule, terrazzo ovest)
+title = "Mirano → Santa Fosca"
+
+[home]
+name = "Mirano"
+lat = 45.48926
+lon = 12.11748
+
 [target]
 name = "Thule (terrazzo ovest)"
 lat = 46.44574

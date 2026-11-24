@@ -48,6 +48,11 @@ soglia prudente predefinita di 10 dB la proposta torna a due nodi e ogni salto p
 
 ## Fase 2 — validazione radio nelle Dolomiti
 
+Le misure in quota sono sospese per la stagione invernale e riprenderanno quando i siti saranno
+accessibili. È stato anticipato il primo lavoro della Fase 3: sorgente e destinazione configurabili.
+Si può collaudare il protocollo su tratte accessibili, con ricezioni riuscite e mancate, per
+verificare la raccolta e la validazione dei dati.
+
 - [ ] Aggiungere preset basati su diagrammi realmente misurati a 869,6 MHz quando saranno disponibili file di misura del produttore o di laboratorio.
 - [x] Definire un protocollo di misura ripetibile: hardware, potenza, antenna, quota, orientamento,
   meteo, RSSI/SNR e risultato positivo/negativo.
@@ -61,7 +66,7 @@ corrispondono a prestazioni misurate.
 
 ## Fase 3 — ottimizzazione generale
 
-- [ ] Modellare sorgente e destinazione come due endpoint configurabili.
+- [x] Modellare sorgente e destinazione come due endpoint configurabili.
 - [ ] Generare candidati DEM anche nella modalità normale, con pruning progressivo.
 - [ ] Sostituire i casi speciali 0/1/2 relay con una ricerca multi-hop lazy sul grafo.
 - [ ] Produrre alternative Pareto: minimo numero di nodi, massimo margine, accessibilità e resilienza.
