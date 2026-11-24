@@ -1,0 +1,420 @@
+"""Phase 2: find chains backbone -> (new / dormant nodes) -> target.
+
+Ranking (lexicographic):
+  1. number of NEW nodes (dormant existing repeaters count as 0 but are reported)
+  2. worst-link class (reliable > marginal)
+  3. accessibility: max walking time among new nodes (bucketed by 15 min)
+  4. worst-link margin
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import time
+import tomllib
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import candidates as cand_mod
+from . import nodes as nodes_mod
+from .link import Radio, Station, analyze, verdict
+
+ROOT = Path(__file__).resolve().parent.parent
+CLASS_RANK = {"reliable": 0, "marginal": 1, "no": 2}
+
+
+@dataclass
+class Node:
+    key: str
+    name: str
+    lat: float
+    lon: float
+    role: str                 # backbone / dormant / new / target
+    station: Station
+    site: object = None       # candidates.Site for new nodes
+    info: dict = None
+
+
+def _km(a, b):
+    p1, p2 = math.radians(a.lat), math.radians(b.lat)
+    dl = math.radians(b.lon - a.lon)
+    return 6371 * 2 * math.asin(math.sqrt(math.sin((p2 - p1) / 2) ** 2
+                                          + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2))
+
+
+def bearing(a, b) -> float:
+    p1, p2 = math.radians(a.lat), math.radians(b.lat)
+    dl = math.radians(b.lon - a.lon)
+    y = math.sin(dl) * math.cos(p2)
+    x = math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl)
+    return (math.degrees(math.atan2(y, x)) + 360) % 360
+
+
+def _in_sector(brg, sector):
+    lo, hi = sector
+    return lo <= brg <= hi if lo <= hi else (brg >= lo or brg <= hi)
+
+
+def _station(name, lat, lon, hw: dict, **kw) -> Station:
+    extra = {"antenna_source_type": hw.get("ant_source_type", "assumed"),
+             "antenna_source": hw.get("ant_source", "non specificata"),
+             "antenna_preset": hw.get("ant_preset", "custom"),
+             "antenna_note": hw.get("ant_note", "")}
+    extra.update(kw.pop("extra", {}))
+    for key in ("clutter_r_m", "ant_beamwidth_deg", "ant_tilt_deg", "position_uncertainty_m",
+                "micrositing_radius_m"):
+        if key in hw:
+            kw.setdefault(key, hw[key])
+    return Station(name, lat, lon, kw.pop("h_agl", hw["h_agl"]), hw["tx_dbm"], hw["ant_dbi"],
+                   hw["loss_db"], extra=extra, **kw)
+
+
+def _analyze_pair(args):
+    a, b = args
+    r = analyze(a.station, b.station, Radio(), with_itm=False)
+    return a.key, b.key, r
+
+
+def load_nodes(cfg, log=None):
+    hw = cfg["hardware"]
+    t = cfg["target"]
+    target = Node("target", t["name"], t["lat"], t["lon"], "target",
+                  _station(t["name"], t["lat"], t["lon"], hw[t["hardware"]], h_agl=t["h_agl"],
+                           clutter_r_m=t.get("clutter_r_m"),
+                           position_uncertainty_m=t.get(
+                               "position_uncertainty_m", hw[t["hardware"]].get("position_uncertainty_m", 0)),
+                           extra={"position_source": "coordinate inserite dall'utente",
+                                  "position_source_type": "declared",
+                                  "height_source": "altezza inserita dall'utente",
+                                  "height_source_type": "declared"}))
+    bb = cfg["backbone"]
+    backbone = []
+    for n in nodes_mod.repeaters(tuple(bb["bbox"])):
+        if n["freshness"] in bb["freshness"]:
+            backbone.append(Node(n["public_key"][:8], n["adv_name"], n["adv_lat"], n["adv_lon"],
+                                 "backbone", _station(n["adv_name"], n["adv_lat"], n["adv_lon"],
+                                                      hw["existing"],
+                                                      extra={"position_source": "mappa pubblica MeshCore",
+                                                             "position_source_type": "declared",
+                                                             "height_source": "altezza standard del modello",
+                                                             "height_source_type": "assumed"}), info=n))
+    proven = [p.lower() for p in bb.get("proven", [])]
+    seen_keys = set()
+    if bb.get("proven_from_bot", True):
+        for pair in observed_pairs():
+            seen_keys |= pair
+    for n in backbone:
+        src = [lab for lab, ok in (("lista", any(n.name.lower().startswith(p) for p in proven)),
+                                   ("bot", n.key in seen_keys)) if ok]
+        n.info["proven"] = bool(src)
+        n.info["proven_src"] = src
+    bbk = {n.key for n in backbone}
+    gap = cfg["gap"]["bbox"]
+    dormant = []
+    for n in nodes_mod.repeaters(tuple(gap)):
+        if n["public_key"][:8] in bbk:
+            continue
+        if n["freshness"] in ("active", "dormant", "unknown"):
+            role = "backbone" if n["freshness"] == "active" else "dormant"
+            node = Node(n["public_key"][:8], n["adv_name"], n["adv_lat"], n["adv_lon"], role,
+                        _station(n["adv_name"], n["adv_lat"], n["adv_lon"], hw["existing"],
+                                 extra={"position_source": "mappa pubblica MeshCore",
+                                        "position_source_type": "declared",
+                                        "height_source": "altezza standard del modello",
+                                        "height_source_type": "assumed"}),
+                        info=dict(n, proven=False))
+            (backbone if role == "backbone" else dormant).append(node)
+    c = cfg["constraints"]
+    disc = cfg.get("discreet", {})
+    sites = cand_mod.build(tuple(gap), c["max_sac"], with_dem_points=disc.get("dem_points", False), log=log)
+    new = []
+    for s in sites:
+        if s.walk_min > c["max_walk_min"] or s.offtrail_m > c["max_offtrail_m"]:
+            continue
+        if s.tree_frac > c.get("max_tree_frac", 1.0) and s.kind not in ("comm_tower", "mast"):
+            continue   # antenna cannot clear the canopy
+        if disc.get("enabled"):
+            if s.kind not in disc.get("kinds", ["peak", "dem_point"]):
+                continue
+            if disc.get("exclude_protected", True) and s.protected:
+                continue
+            if s.infra_m < disc.get("min_infra_m", 300):
+                continue
+        pos_source = "massimo locale Copernicus GLO-30" if s.kind == "dem_point" else "feature OpenStreetMap"
+        new.append(Node(s.id, s.label(), s.lat, s.lon, "new",
+                        _station(s.label(), s.lat, s.lon, hw["p1pro"],
+                                 extra={"position_source": pos_source,
+                                        "position_source_type": "dataset",
+                                        "height_source": "altezza hardware configurata",
+                                        "height_source_type": "assumed"}), site=s))
+    return target, backbone, dormant, new
+
+
+def observed_pairs() -> set[frozenset]:
+    """Repeater pairs (8-char key prefixes) seen adjacent in real packet paths by the bot."""
+    try:
+        from .observed import edges
+        es, _ = edges()
+    except Exception:
+        return set()
+    return {frozenset((e["a"]["public_key"][:8], e["b"]["public_key"][:8])) for e in es}
+
+
+def connected_backbone(backbone, maxkm, workers=4, log=print, min_margin_db=10.0):
+    """Keep only backbone repeaters reachable from the proven ones.
+
+    An active repeater on the map is not necessarily part of *our* network (e.g. a separate
+    South Tyrol cluster). BFS from the proven nodes over observed edges + predicted links
+    (verdict != "no", same criterion as the chains). Returns (kept, dropped).
+    """
+    seeds = [b for b in backbone if b.info.get("proven")]
+    if not seeds:
+        log("ATTENZIONE: nessun repeater verificato nel backbone, connettività non controllata")
+        return backbone, []
+    obs = observed_pairs()
+    # reach: how the node is tied to the proven network (shown in the report)
+    for b in backbone:
+        b.info["reach"] = ({"how": "proven", "src": b.info.get("proven_src"), "depth": 0}
+                           if b.info.get("proven") else None)
+    reached = {b.key for b in seeds}
+    frontier = seeds
+    depth = 0
+    while frontier:
+        depth += 1
+        rest = [b for b in backbone if b.key not in reached]
+        if not rest:
+            break
+        nxt = []
+        pairs = []
+        for b in rest:
+            f = next((f for f in frontier if frozenset((b.key, f.key)) in obs), None)
+            if f is not None:
+                b.info["reach"] = {"how": "observed", "via": f.key, "via_name": f.name,
+                                   "km": round(_km(f, b), 1), "depth": depth}
+                nxt.append(b)
+            else:
+                pairs += [(f, b) for f in frontier if _km(f, b) <= maxkm]
+        L = compute_links(pairs, workers)
+        best: dict[str, tuple] = {}            # strongest predicted link from the frontier
+        for f, b in pairs:
+            m = L[(f.key, b.key)].margin_db["bull"]
+            if m >= min_margin_db and (b.key not in best or m > best[b.key][1]):
+                best[b.key] = (f, m, b)
+        for f, m, b in best.values():
+            b.info["reach"] = {"how": "predicted", "via": f.key, "via_name": f.name,
+                               "km": round(_km(f, b), 1), "margin": round(float(m), 1),
+                               "verdict": verdict(m), "depth": depth}
+            nxt.append(b)
+        reached |= {b.key for b in nxt}
+        frontier = nxt
+    kept = [b for b in backbone if b.key in reached]
+    dropped = [b for b in backbone if b.key not in reached]
+    return kept, dropped
+
+
+def predicted_hops_to_proven(node, by_key: dict[str, Node]) -> int:
+    """Count model-only edges in the recorded path from a backbone node to a proven seed."""
+    count, seen, cur = 0, set(), node
+    while cur and cur.key not in seen:
+        seen.add(cur.key)
+        reach = (cur.info or {}).get("reach") or {}
+        if reach.get("how") == "predicted":
+            count += 1
+        via = reach.get("via")
+        cur = by_key.get(via) if via else None
+    return count
+
+
+def compute_links(pairs, workers=4):
+    import multiprocessing as mp
+    out = {}
+    if not pairs:
+        return out
+    # spawn: safe when called from a web server thread (fork + threads can deadlock)
+    with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn")) as ex:
+        for ka, kb, r in ex.map(_analyze_pair, pairs, chunksize=16):
+            out[(ka, kb)] = out[(kb, ka)] = r
+    return out
+
+
+def load_cfg(cfg) -> dict:
+    if isinstance(cfg, dict):
+        return cfg
+    return tomllib.loads(Path(cfg).read_text())
+
+
+def run(cfg_path, top: int = 15, workers: int = 4, log=print):
+    cfg = load_cfg(cfg_path)
+    print = log  # noqa: A001 - progress goes to the caller's logger
+    c = cfg["constraints"]
+    min_margin = float(c.get("min_margin_db", Radio().reliable_margin_db))
+    t0 = time.time()
+    print("repeater esistenti dalla mappa MeshCore...")
+    target, backbone, dormant, new = load_nodes(cfg, log=print)
+    print(f"backbone attivi {len(backbone)}, esistenti dormienti {len(dormant)}, "
+          f"siti nuovi accessibili {len(new)}  ({time.time()-t0:.0f}s)")
+    from . import dem  # pre-convert every tile in the parent (avoids .npy races in workers)
+    alln = [target] + backbone + dormant + new
+    dem.elevation([n.lat for n in alln], [n.lon for n in alln])
+    dropped = []
+    if cfg["backbone"].get("require_connected", True):
+        backbone, dropped = connected_backbone(backbone, c["max_link_km"], workers, log=print,
+                                               min_margin_db=min_margin)
+        print(f"backbone collegato ai nodi verificati: {len(backbone)}; scartati {len(dropped)} "
+              f"non raggiungibili ({time.time()-t0:.0f}s)")
+        if dropped:
+            print("  scartati: " + ", ".join(sorted(b.name for b in dropped)[:40]))
+    sector = cfg["target"].get("sector_deg", [0, 360])
+    relay = dormant + new
+    maxkm = c["max_link_km"]
+
+    # 1) target links (sector-filtered)
+    tl_pairs = [(target, n) for n in backbone + relay
+                if _km(target, n) <= maxkm and _in_sector(bearing(target, n), sector)]
+    # 2) backbone links to relays
+    bl_pairs = [(b, n) for b in backbone for n in relay if _km(b, n) <= maxkm]
+    print(f"link da calcolare: target {len(tl_pairs)}, backbone {len(bl_pairs)}")
+    print(f"margine minimo richiesto per i link previsti: {min_margin:.1f} dB")
+    L = compute_links(tl_pairs + bl_pairs, workers)
+    print(f"  fatto ({time.time()-t0:.0f}s)")
+
+    def ok(a, b):
+        r = L.get((a.key, b.key))
+        return r is not None and r.margin_db["bull"] >= min_margin
+
+    t_ok = [n for n in relay if ok(target, n)]
+    b_ok = {n.key: [b for b in backbone if ok(b, n)] for n in relay}
+    print(f"relay che vedono il target: {len(t_ok)}; relay agganciati al backbone: "
+          f"{sum(1 for v in b_ok.values() if v)}")
+
+    chains = []
+    # 0 new: target <-> backbone directly
+    for b in backbone:
+        if ok(target, b):
+            chains.append([b, target])
+    # 1 relay
+    for n in t_ok:
+        for b in b_ok[n.key]:
+            chains.append([b, n, target])
+    # 2 relays: n1 hooked to backbone, n2 sees target
+    if c["max_new_nodes"] >= 2:
+        hooked = [n for n in relay if b_ok[n.key]]
+        cc_pairs = [(n1, n2) for n1 in hooked for n2 in t_ok
+                    if n1.key != n2.key and _km(n1, n2) <= maxkm]
+        print(f"link relay-relay da calcolare: {len(cc_pairs)}")
+        L.update(compute_links(cc_pairs, workers))
+        for n1, n2 in cc_pairs:
+            if ok(n1, n2):
+                for b in b_ok[n1.key]:
+                    chains.append([b, n1, n2, target])
+    print(f"catene trovate: {len(chains)}  ({time.time()-t0:.0f}s)")
+    backbone_by_key = {n.key: n for n in backbone}
+
+    def score(ch):
+        hops = [L[(a.key, b.key)] for a, b in zip(ch, ch[1:])]
+        margins = [h.margin_db["bull"] for h in hops]
+        worst = min(margins)
+        news = [n for n in ch if n.role == "new"]
+        dorm = [n for n in ch if n.role == "dormant"]
+        maxwalk = max((n.site.walk_min for n in news), default=0)
+        predicted = predicted_hops_to_proven(ch[0], backbone_by_key)
+        return (len(news), CLASS_RANK[verdict(worst)], len(dorm), predicted, round(maxwalk / 15),
+                -worst), hops
+
+    scored = sorted(((score(ch), ch) for ch in chains), key=lambda x: x[0][0])
+    # diversity: best chain per set of relay nodes, keep first per relay set
+    seen, best, per_site = set(), [], {}
+    for (s, hops), ch in scored:
+        relays = tuple(n.key for n in ch[1:-1])
+        if relays in seen:
+            continue
+        seen.add(relays)
+        # diversity: at most 2 chains sharing the same relay node
+        if any(per_site.get(k, 0) >= 2 for k in relays):
+            continue
+        for k in relays:
+            per_site[k] = per_site.get(k, 0) + 1
+        best.append((s, hops, ch))
+    # diagnostics
+    print("\nrelay che vedono il target (margine verso il target):")
+    for n in sorted(t_ok, key=lambda n: -L[(target.key, n.key)].margin_db["bull"]):
+        r = L[(target.key, n.key)]
+        hb = sorted(b_ok[n.key], key=lambda b: -L[(b.key, n.key)].margin_db["bull"])[:2]
+        print(f"  {n.name[:40]:40s} {r.dist_km:5.1f} km {r.margin_db['bull']:5.1f} dB  "
+              f"agganci diretti al backbone: {[b.name for b in hb] or '-'}")
+    for n in dormant:
+        r = L.get((target.key, n.key))
+        print(f"  dormiente {n.name}: verso target "
+              f"{'fuori settore/distanza' if r is None else f'{r.margin_db[chr(98)+chr(117)+chr(108)+chr(108)]:.1f} dB'}; "
+              f"agganci backbone: {[b.name for b in b_ok[n.key]][:3] or '-'}")
+    return best, L, (target, backbone, dormant, new, dropped)
+
+
+def describe(best, top=15):
+    class_label = ["promettente (modello)", "marginale", "non idoneo"]
+    lines = []
+    for i, (s, hops, ch) in enumerate(best[:top], 1):
+        n_new, cls, n_dorm, predicted, _, negworst = s
+        lines.append(f"\n#{i}  nuovi nodi: {n_new}  dormienti: {n_dorm}  "
+                     f"link peggiore: {-negworst:.1f} dB ({class_label[cls]})  "
+                     f"aggancio: {'PRESUNTO' if predicted else 'osservato/verificato'} "
+                     f"({predicted} salti previsti, {ch[0].name})")
+        for (a, b), h in zip(zip(ch, ch[1:]), hops):
+            lines.append(f"    {a.name[:34]:34s} -> {b.name[:34]:34s} {h.dist_km:5.1f} km  "
+                         f"F1 {h.min_fresnel_ratio:5.2f}  margine {h.margin_db['bull']:5.1f} dB")
+        for n in ch:
+            if n.role == "new":
+                st = n.site
+                lines.append(f"      sito {st.label()}: {st.lat:.5f},{st.lon:.5f}  {st.ele:.0f} m  "
+                             f"a piedi {st.walk_min:.0f} min D+{st.climb_m:.0f} m  fuori sentiero "
+                             f"{st.offtrail_m:.0f} m  impianto a {st.winter_lift_km:.1f} km  "
+                             f"suolo {st.landcover}  strutture a {st.infra_m:.0f} m"
+                             + ("  CROCE DI VETTA" if st.summit_cross else "")
+                             + (f"  AREA PROTETTA: {', '.join(st.protected)}" if st.protected else ""))
+            if n.role == "dormant":
+                lines.append(f"      DIPENDE DA nodo dormiente {n.name} (ultimo advert "
+                             f"{n.info.get('last_advert','?')[:10]})")
+    return "\n".join(lines)
+
+
+def to_geojson(best, top=15) -> dict:
+    feats = []
+    for i, (s, hops, ch) in enumerate(best[:top], 1):
+        for (a, b), h in zip(zip(ch, ch[1:]), hops):
+            feats.append({"type": "Feature", "geometry": {"type": "LineString",
+                          "coordinates": [[a.lon, a.lat], [b.lon, b.lat]]},
+                          "properties": {"rank": i, "from": a.name, "to": b.name,
+                                         "km": round(h.dist_km, 1),
+                                         "margin_db": round(h.margin_db["bull"], 1)}})
+        for n in ch:
+            p = {"rank": i, "name": n.name, "role": n.role}
+            if n.site:
+                p.update(walk_min=round(n.site.walk_min), climb_m=round(n.site.climb_m),
+                     landcover=n.site.landcover, infra_m=round(n.site.infra_m),
+                         ele=round(n.site.ele), protected=n.site.protected)
+            feats.append({"type": "Feature", "geometry": {"type": "Point",
+                          "coordinates": [n.lon, n.lat]}, "properties": p})
+    return {"type": "FeatureCollection", "features": feats}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("config", type=Path)
+    ap.add_argument("--top", type=int, default=15)
+    ap.add_argument("--workers", type=int, default=4)
+    a = ap.parse_args()
+    best, L, _ = run(a.config, a.top, a.workers)
+    txt = describe(best, a.top)
+    print(txt)
+    out = ROOT / "out"
+    out.mkdir(exist_ok=True)
+    stem = a.config.stem
+    (out / f"{stem}.txt").write_text(txt)
+    (out / f"{stem}.geojson").write_text(json.dumps(to_geojson(best, a.top)))
+    print(f"\nsalvati out/{stem}.txt e out/{stem}.geojson")
+
+
+if __name__ == "__main__":
+    main()

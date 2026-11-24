@@ -1,0 +1,58 @@
+# Come scenario_santa_fosca, ma solo siti "non popolati": cime e dossi senza strutture,
+# fuori da parchi/Natura 2000, lontani da rifugi/impianti/tralicci, non nel bosco.
+[target]
+name = "Thule (terrazzo ovest)"
+lat = 46.44574
+lon = 12.06120
+h_agl = 3.0
+clutter_r_m = 15.0
+position_uncertainty_m = 15.0
+sector_deg = [180, 360]
+hardware = "p1pro"
+
+[backbone]
+bbox = [45.85, 11.70, 46.30, 12.60]
+freshness = ["active"]
+proven = ["IT-VEN-Sospirolo-L", "IT-VEN-Sommaval_BL", "APOLLO 26", "QDP RPT 1 Cesen TV",
+          "MEANO_OSSERVATORE", "Feltre Repeater", "Argo", "Greyhound", "Labrador", "3QFH"]
+
+[gap]
+bbox = [46.05, 11.80, 46.60, 12.40]
+
+[constraints]
+max_walk_min = 120
+max_offtrail_m = 150
+max_sac = "mountain_hiking"
+max_link_km = 60
+max_new_nodes = 2
+min_margin_db = 10       # ogni link previsto deve conservare almeno questo margine
+max_tree_frac = 0.3
+
+[discreet]
+enabled = true
+dem_points = true          # anche dossi e spalle di cresta senza nome dal DSM
+kinds = ["peak", "dem_point"]
+exclude_protected = true
+min_infra_m = 300
+
+[hardware.p1pro]
+tx_dbm = 22.0
+ant_dbi = 2.0
+loss_db = 0.5
+h_agl = 3.0
+clutter_r_m = 0.0
+micrositing_radius_m = 30.0
+ant_preset = "p1pro_stock"
+ant_source_type = "manufacturer_nominal"
+ant_source = "https://wiki.seeedstudio.com/meshtastic_solar_node/"
+
+[hardware.existing]
+tx_dbm = 22.0
+ant_dbi = 3.0
+loss_db = 1.0
+h_agl = 3.0
+clutter_r_m = 60.0
+position_uncertainty_m = 60.0
+ant_preset = "unknown"
+ant_source_type = "assumed"
+ant_source = "hardware remoto ignoto"

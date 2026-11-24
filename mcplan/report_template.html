@@ -1,0 +1,422 @@
+<title>__TITLE__</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/*__LEAFLET_CSS__*/
+/* Layout: sentiero di montagna — testata, mappa del rilievo, catene a sinistra e dettaglio tratte a destra, schede siti, limiti */
+:root {
+  --bg: #f2f3ee; --surface: #fbfbf8; --fg: #1c241f; --muted: #5b675f; --line: #d3d9d0;
+  --accent: #c41e2a; --accent-ink: #ffffff; --exist: #34558a; --dorm: #8b9099;
+  --ok: #2c7a4b; --warn: #a86a12; --bad: #b42318;
+  --terrain: #b9c4ae; --terrain-line: #6f7d68; --fresnel: rgba(196, 30, 42, .10);
+  --img-filter: none;
+  --f-display: "Barlow Semi Condensed", "Arial Narrow", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111613; --surface: #171d19; --fg: #e3e9e4; --muted: #98a59c; --line: #2a332d;
+  --accent: #ff5b61; --accent-ink: #1a0506; --exist: #8db0ea; --dorm: #7d838c;
+  --ok: #5cc48a; --warn: #e0a643; --bad: #ff7b6e;
+  --terrain: #3a4636; --terrain-line: #8d9c86; --fresnel: rgba(255, 91, 97, .14);
+  --img-filter: brightness(.62) contrast(1.08) saturate(.8); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111613; --surface: #171d19; --fg: #e3e9e4; --muted: #98a59c; --line: #2a332d;
+  --accent: #ff5b61; --accent-ink: #1a0506; --exist: #8db0ea; --dorm: #7d838c;
+  --ok: #5cc48a; --warn: #e0a643; --bad: #ff7b6e;
+  --terrain: #3a4636; --terrain-line: #8d9c86; --fresnel: rgba(255, 91, 97, .14);
+  --img-filter: brightness(.62) contrast(1.08) saturate(.8); color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px }
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; gap: 28px }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; line-height: 1.1 }
+h1 { font-size: clamp(2rem, 5vw, 3rem); font-weight: 700; letter-spacing: -.01em }
+h2 { font-size: 1.55rem; font-weight: 600 }
+h3 { font-size: 1.15rem; font-weight: 600 }
+p { margin: 0; max-width: 68ch }
+.muted { color: var(--muted) }
+.mono, .num { font-family: var(--f-mono); font-variant-numeric: tabular-nums }
+.eyebrow { font: 600 .72rem/1 var(--f-body); letter-spacing: .12em; text-transform: uppercase; color: var(--muted) }
+
+/* segnavia CAI: bianco-rosso-bianco */
+.blaze { display: inline-block; width: 22px; height: 14px; border-radius: 2px; vertical-align: -2px;
+  background: linear-gradient(var(--accent) 0 33%, #fff 33% 67%, var(--accent) 67%); box-shadow: 0 0 0 1px rgba(0,0,0,.25) }
+
+header { display: grid; gap: 12px }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 6px }
+.fact { display: grid; gap: 2px }
+.fact b { font: 600 1.6rem/1 var(--f-display) }
+.fact span { font-size: .8rem; color: var(--muted) }
+
+#map { height: min(68vh, 620px); min-height: 380px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg) }
+.leaflet-container { font-family: var(--f-body); background: var(--bg) }
+.leaflet-image-layer { filter: var(--img-filter) }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--surface); color: var(--fg) }
+.leaflet-popup-content { margin: 10px 14px; font-size: 13px; line-height: 1.45 }
+.leaflet-tooltip { background: var(--surface); color: var(--fg); border-color: var(--line); font: 500 12px var(--f-body) }
+.leaflet-tooltip-left:before { border-left-color: var(--surface) } .leaflet-tooltip-right:before { border-right-color: var(--surface) }
+.leaflet-bar a { background: var(--surface); color: var(--fg); border-color: var(--line) }
+.pin-new { width: 16px; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1.5px rgba(0,0,0,.45);
+  background: linear-gradient(var(--accent) 0 33%, #fff 33% 67%, var(--accent) 67%) }
+.pin-target { width: 18px; height: 18px; border-radius: 50%; background: var(--fg); border: 3px solid var(--bg); box-shadow: 0 0 0 2px var(--fg) }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: .82rem; color: var(--muted); margin-top: 8px }
+.legend i { display: inline-block; vertical-align: -1px; margin-right: 6px }
+.dot { width: 10px; height: 10px; border-radius: 50% }
+
+.cols { display: grid; grid-template-columns: minmax(0, 330px) minmax(0, 1fr); gap: 24px; align-items: start }
+@media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr) } }
+.chains { display: grid; gap: 8px }
+.chain { all: unset; cursor: pointer; display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line);
+  border-radius: 6px; background: var(--surface) }
+.chain:hover { border-color: var(--muted) }
+.chain:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.chain[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent) }
+.chain .route { font-weight: 600; font-size: .92rem }
+.chain .meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: .78rem }
+.pill { font: 500 .72rem/1 var(--f-body); padding: 4px 7px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap }
+.pill.ok { color: var(--ok) } .pill.warn { color: var(--warn) } .pill.bad { color: var(--bad) } .pill.neutral { color: var(--muted) }
+
+.detail { display: grid; gap: 18px; min-width: 0 }
+.hop { display: grid; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var(--line) }
+.hop:last-child { border-bottom: 0 }
+.hop-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; align-items: baseline }
+.hop-head .mono { font-size: .82rem; color: var(--muted) }
+.prof { width: 100%; height: auto; display: block }
+.prof text { fill: var(--muted); font: 10px var(--f-mono) }
+
+.sites { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 18px }
+.site { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 16px; display: grid; gap: 12px; min-width: 0 }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px 16px }
+.kv div { display: grid; gap: 1px } .kv b { font: 600 1.05rem var(--f-display) } .kv span { font-size: .75rem; color: var(--muted) }
+.tbl { overflow-x: auto }
+table { border-collapse: collapse; font: 12px var(--f-mono); font-variant-numeric: tabular-nums; width: 100% }
+th, td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap }
+th:first-child, td:first-child { text-align: left; font-family: var(--f-body) }
+thead th { color: var(--muted); font-weight: 500 }
+td.z { color: var(--muted) } td.h1 { color: var(--warn) } td.h2 { color: var(--bad); font-weight: 600 }
+.notes { display: grid; gap: 10px; font-size: .92rem }
+.reach { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface) }
+.reach ol { margin: 0; padding-left: 1.2em; display: grid; gap: 3px; font-size: .88rem }
+.reach li::marker { color: var(--muted); font-family: var(--f-mono) }
+.reach .mono { font-size: .8rem; color: var(--muted) }
+.leaflet-popup-content ol { margin: 4px 0 0; padding-left: 1.2em }
+.notes li { max-width: 80ch }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Pianificazione repeater MeshCore · <span id="gen"></span></div>
+    <h1>Mirano → Santa Fosca</h1>
+    <p id="lede" class="muted"></p>
+    <div class="facts" id="facts"></div>
+  </header>
+
+  <section>
+    <div id="map" role="region" aria-label="Mappa del rilievo con catene di repeater"></div>
+    <div class="legend">
+      <span><i class="blaze"></i>sito nuovo</span>
+      <span><i class="dot" style="background:var(--exist)"></i>repeater esistente, aggancio verificato</span>
+      <span><i class="dot" style="border:2px solid var(--exist)"></i>esistente, collegato solo per previsione</span>
+      <span><i class="dot" style="background:var(--dorm)"></i>dormiente</span>
+      <span id="lg-iso" hidden><i class="dot" style="border:1.5px dashed var(--dorm)"></i>non collegato alla rete verificata, escluso</span>
+      <span><i class="dot" style="background:var(--fg)"></i>Thule / Mirano</span>
+    </div>
+  </section>
+
+  <section class="reach" aria-labelledby="radio-title">
+    <span class="eyebrow">Parametri del link budget</span>
+    <h2 id="radio-title">Antenne e perdite</h2>
+    <div class="kv" id="radiofacts"></div>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Guadagno di tutti i nuovi repeater</th><th>Margine peggiore</th><th>Variazione</th><th>Valutazione</th></tr></thead>
+        <tbody id="antrows"></tbody>
+      </table>
+    </div>
+    <h3>Robustezza rispetto alle incertezze</h3>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Scenario</th><th>Margine peggiore</th><th>Esito gate</th><th>Assunzioni</th></tr></thead>
+        <tbody id="uncrows"></tbody>
+      </table>
+    </div>
+    <p class="muted" style="font-size:.82rem">Confronto a antenne degli altri nodi e perdite di cavo invariati. Se è indicata una HPBW, il diagramma verticale è un'approssimazione simmetrica e include l'inclinazione; HPBW 0 usa il solo guadagno nominale. La potenza TX viene ridotta automaticamente se supererebbe 500 mW ERP. Disadattamento e diagramma reale misurato restano da fornire.</p>
+  </section>
+
+  <section class="cols">
+    <div class="chains" id="chains" aria-label="Catene trovate"></div>
+    <div class="detail" id="detail"></div>
+  </section>
+
+  <section style="display:grid;gap:14px">
+    <h2>Siti della catena selezionata</h2>
+    <p class="muted">Ore all'anno con batteria scarica, media su 8 inverni (2016–2023). Pannello 5 W, batteria P1-Pro 49.6 Wh, consumo 1 Wh al giorno salvo dove indicato.</p>
+    <div class="sites" id="sites"></div>
+  </section>
+
+  <section class="notes">
+    <h2>Come leggere i numeri</h2>
+    <ul>
+      <li>Margine = SNR previsto nel verso peggiore meno la soglia di demodulazione SF8 (−10 dB), dopo una perdita di sistema di 15 dB tarata sui link reali visti da Mirano. Sopra 10 dB il link è <b>promettente secondo il modello</b>, tra 0 e 10 <b>marginale</b>. Non è una garanzia di funzionamento sul campo.</li>
+      <li>Il modello è stato tarato tra pianura e Prealpi: in Dolomiti non ci sono ancora misure. Prima di comprare tutto, provare sul posto la tratta più lunga.</li>
+      <li>I tempi a piedi sono calcolati sui sentieri OpenStreetMap con la funzione di Tobler. Le strade senza divieti segnati contano come carrozzabili: rivedere a mano l'accesso dei siti scelti.</li>
+      <li id="note-reach">Come repeater esistenti contano solo quelli <b>collegati alla rete verificata</b>: nodi della catena controllata a mano o visti nei percorsi reali dei pacchetti (meshcore-bot), più quelli che il modello prevede raggiungibili da questi, salto dopo salto. Un collegamento previsto fra due repeater esistenti resta un'ipotesi, perché antenne e altezze sono stimate (3 dBi, 3 m). Clic su un repeater per vedere il percorso.</li>
+      <li>Le 18650 del P1-Pro non si caricano sotto 0 °C. Le varianti solari mostrano il P1-Pro nudo, in un box isolato al sole (ipotesi termica non misurata) e un nodo autocostruito con celle LTO.</li>
+    </ul>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const D = __DATA_JSON__;
+const $ = s => document.querySelector(s);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const VERD = {reliable: ["ok", "promettente (modello)"], marginal: ["warn", "marginale"], no: ["bad", "non idoneo"]};
+const KIND = {aerialway: "stazione impianto", comm_tower: "traliccio telecom", mast: "palo/antenna", alpine_hut: "rifugio",
+  wilderness_hut: "bivacco", shelter: "riparo", hut: "baita", peak: "cima", observation_tower: "torre panoramica",
+  dem_point: "dosso senza nome"};
+const name = k => D.sites[k]?.name ?? k;
+const short = s => s.replace(/\s*\[[^\]]*\]$/, "").replace(/^\(senza nome\)$/, "senza nome");
+
+$("#gen").textContent = (D.discreet ? "solo siti senza strutture · " : "") + "calcolato il " + D.generated;
+if (D.discreet) document.querySelector("h1").textContent = "Mirano → Santa Fosca, siti discreti";
+const c1 = D.chains[0];
+$("#lede").textContent = D.discreet
+  ? `Solo cime e dossi senza strutture, fuori da parchi e aree protette mappate, almeno 300 m da rifugi, impianti e tralicci e non nel bosco. Servono ${c1.new} nodi nuovi; la rete da Mirano a Belluno esiste già ed è verificata.`
+  : `Dal terrazzo ovest del Centro Thule nessun sito vede direttamente la rete esistente: servono ${c1.new} nodi nuovi, uno sopra Santa Fosca e uno sulla tratta lunga verso la Valbelluna. La rete da Mirano a Belluno esiste già ed è stata verificata dai percorsi reali dei pacchetti.`;
+$("#facts").innerHTML = [
+  [c1.new, "nodi nuovi necessari"],
+  [c1.worst.toFixed(1) + " dB", "margine del link peggiore, catena 1"],
+  [D.stats.new_candidates, "siti candidati accessibili valutati"],
+  [D.stats.links.toLocaleString("it-IT"), "link calcolati sul terreno"],
+].map(([b, s]) => `<div class="fact"><b class="num">${b}</b><span>${s}</span></div>`).join("");
+
+const R = D.radio;
+const radioItem = (label, x) => `<div><b class="num">${x.ant_dbi} dBi · −${x.loss_db} dB</b><span>${label} · TX ${x.tx_dbm} dBm${x.tx_limited ? `, limitata a ${x.effective_tx_dbm}` : ""} · ERP ${x.erp_dbm} dBm · altezza ${x.h_agl} m${x.beamwidth_deg ? ` · HPBW ${x.beamwidth_deg}° tilt ${x.tilt_deg}°` : " · diagramma non applicato"}</span></div>`;
+$("#radiofacts").innerHTML = radioItem("punto d'arrivo", R.target) + radioItem("nuovi repeater", R.new) +
+  radioItem("repeater esistenti (assunti)", R.existing) +
+  `<div><b class="num">−${R.system_loss_db} dB</b><span>perdita di sistema empirica</span></div>` +
+  `<div><b class="num">${R.regulatory.max_erp_mw} mW ERP</b><span>limite ${R.regulatory.band} · duty cycle ≤ ${R.regulatory.duty_cycle_pct}%</span></div>`;
+
+// ---------- map ----------
+const map = L.map("map", {zoomSnap: .25, attributionControl: true, maxBounds: D.bounds, maxBoundsViscosity: .8});
+L.imageOverlay(D.img, D.bounds, {interactive: false}).addTo(map);
+map.attributionControl.setPrefix(false).addAttribution("Rilievo: Copernicus GLO-30 · OSM · map.meshcore.io");
+map.fitBounds(D.bounds);
+
+function existStyle(n) {
+  const c = n.role === "dormant" ? css("--dorm") : css("--exist");
+  return {radius: 5, color: c, weight: 2, fillColor: c, fillOpacity: n.role === "dormant" || n.proven ? .95 : 0};
+}
+// ---------- reach: how each existing repeater is tied to the proven network ----------
+const BYKEY = {};
+for (const n of [...D.existing, ...Object.values(D.sites)]) BYKEY[n.key] ??= n;
+const SRC = {lista: "nella catena verificata a mano", bot: "visto nei percorsi reali dei pacchetti (meshcore-bot)"};
+function reachPath(n) {            // [n, via, via-of-via, ..., proven node]
+  const out = [n], seen = new Set([n.key]);
+  while (out.at(-1).reach?.via && BYKEY[out.at(-1).reach.via] && !seen.has(out.at(-1).reach.via)) {
+    const nx = BYKEY[out.at(-1).reach.via]; seen.add(nx.key); out.push(nx);
+  }
+  return out;
+}
+function reachStep(n) {            // one line: how n is tied to the previous node towards the network
+  const r = n.reach;
+  if (!r) return n.role === "dormant" ? "dormiente: usato solo come relay, collegamento da verificare" : "collegamento non registrato";
+  if (r.how === "proven") return "verificato: " + (r.src?.length ? r.src.map(x => SRC[x] || x).join(" e ") : "nodo di partenza");
+  if (r.how === "observed") return `link con ${esc(r.via_name)} visto dal bot · <span class="num">${r.km} km</span>`;
+  return `solo previsto da ${esc(r.via_name)} · <span class="num">${r.km} km, margine ${r.margin} dB</span> (${VERD[r.verdict]?.[1] ?? r.verdict})`;
+}
+function reachSummary(n) {
+  const r = n.reach;
+  if (!r) return reachStep(n);
+  if (r.how === "proven") return reachStep(n);
+  const pred = reachPath(n).filter(x => x.reach?.how === "predicted").length;
+  return pred ? `collegato alla rete verificata con ${r.depth} ${r.depth === 1 ? "salto" : "salti"}, ${pred} solo ${pred === 1 ? "previsto" : "previsti"}`
+              : `collegato alla rete verificata da link osservati (${r.depth} ${r.depth === 1 ? "salto" : "salti"})`;
+}
+function reachListHTML(n) {        // from the proven node down to n
+  return `<ol>${reachPath(n).reverse().map(x => `<li><b>${esc(short(x.name))}</b> — ${reachStep(x)}</li>`).join("")}</ol>`;
+}
+const reachLayer = L.layerGroup().addTo(map);
+function drawReach(n, group, opts = {}) {
+  const ll = reachPath(n).map(x => [x.lat, x.lon]);
+  if (ll.length > 1) L.polyline(ll, {color: css("--exist"), weight: 2.5, dashArray: "6 5", opacity: .95, ...opts}).addTo(group);
+}
+for (const n of D.existing) {
+  const m = L.circleMarker([n.lat, n.lon], existStyle(n)).addTo(map).bindPopup(
+    `<b>${esc(n.name)}</b><br>${reachSummary(n)}${n.reach && n.reach.depth > 0 ? reachListHTML(n) : ""}<span class="muted">ultimo advert ${esc(n.last)}</span>`,
+    {maxWidth: 340});
+  m.on("popupopen", () => { reachLayer.clearLayers(); drawReach(n, reachLayer); });
+  m.on("popupclose", () => reachLayer.clearLayers());
+}
+if (D.isolated?.length) {
+  $("#lg-iso").hidden = false;
+  for (const n of D.isolated)
+    L.circleMarker([n.lat, n.lon], {radius: 4, color: css("--dorm"), weight: 1.5, dashArray: "2 2", fillOpacity: 0}).addTo(map)
+      .bindPopup(`<b>${esc(n.name)}</b><br>Non collegato alla rete verificata: nessun link osservato né previsto verso i repeater raggiungibili da Mirano. Escluso dalla ricerca.<br><span class="muted">ultimo advert ${esc(n.last)}</span>`);
+}
+const icon = cls => L.divIcon({className: "", html: `<div class="${cls}"></div>`, iconSize: [18, 18], iconAnchor: [9, 9]});
+L.marker([D.target.lat, D.target.lon], {icon: icon("pin-target"), zIndexOffset: 1000}).addTo(map)
+  .bindTooltip("Thule, terrazzo ovest", {permanent: true, direction: "right", offset: [10, 0]});
+L.marker([D.mirano.lat, D.mirano.lon], {icon: icon("pin-target")}).addTo(map)
+  .bindTooltip("Mirano", {permanent: true, direction: "right", offset: [10, 0]});
+
+let layer = L.layerGroup().addTo(map), others = L.layerGroup().addTo(map);
+function drawOthers(sel) {
+  others.clearLayers();
+  for (const c of D.chains) if (c !== sel) {
+    const ll = c.nodes.map(k => [D.sites[k].lat, D.sites[k].lon]);
+    L.polyline(ll, {color: css("--muted"), weight: 1.5, dashArray: "4 5", opacity: .8}).addTo(others);
+  }
+}
+function drawChain(c) {
+  layer.clearLayers();
+  drawReach(D.sites[c.nodes[0]], layer);
+  const ll = c.nodes.map(k => [D.sites[k].lat, D.sites[k].lon]);
+  L.polyline(ll, {color: "#fff", weight: 7, opacity: .9}).addTo(layer);
+  L.polyline(ll, {color: css("--accent"), weight: 3.5}).addTo(layer);
+  c.nodes.forEach((k, i) => {
+    const s = D.sites[k];
+    if (s.role === "new") {
+      L.marker([s.lat, s.lon], {icon: icon("pin-new"), zIndexOffset: 900}).addTo(layer)
+        .bindTooltip(short(s.name), {permanent: true, direction: i % 2 ? "left" : "right", offset: [i % 2 ? -10 : 10, 0]})
+        .bindPopup(`<b>${esc(s.name)}</b><br>${s.ele} m · a piedi ${s.walk} min, D+ ${s.climb} m<br><span class="mono">${s.lat}, ${s.lon}</span>`);
+    } else if (s.role === "backbone" || s.role === "dormant") {
+      L.circleMarker([s.lat, s.lon], {...existStyle(s), radius: 7}).addTo(layer)
+        .bindTooltip(s.name, {permanent: true, direction: "left", offset: [-10, 0]});
+    }
+  });
+}
+
+// ---------- profiles ----------
+function profileSVG(p, fromName, toName) {
+  const W = 760, H = 210, ml = 44, mr = 10, mt = 14, mb = 24;
+  const losAt = d => p.hA + (p.hB - p.hA) * d / p.D;
+  const fr = d => Math.sqrt(Math.max(d * (p.D - d), 0) / (p.D * p.D)) * 2 * p.f1max;
+  const zmin = Math.min(...p.z), zmax = Math.max(...p.z, p.hA, p.hB) + p.f1max;
+  const lo = Math.max(0, Math.floor((zmin - 50) / 100) * 100), hi = Math.ceil(zmax / 100) * 100 + 50;
+  const x = d => ml + (W - ml - mr) * d / p.D, y = z => mt + (H - mt - mb) * (1 - (z - lo) / (hi - lo));
+  const terr = `M${x(0)},${y(lo)} ` + p.d.map((d, i) => `L${x(d).toFixed(1)},${y(p.z[i]).toFixed(1)}`).join(" ") + ` L${x(p.D)},${y(lo)} Z`;
+  const N = 60, up = [], dn = [];
+  for (let i = 0; i <= N; i++) { const d = p.D * i / N; up.push(`${x(d).toFixed(1)},${y(losAt(d) + fr(d)).toFixed(1)}`); dn.push(`${x(d).toFixed(1)},${y(losAt(d) - fr(d)).toFixed(1)}`); }
+  const fres = `M${up.join(" L")} L${dn.reverse().join(" L")} Z`;
+  const step = (hi - lo) > 1600 ? 500 : (hi - lo) > 700 ? 200 : 100;
+  let grid = "";
+  for (let z = Math.ceil(lo / step) * step; z <= hi; z += step)
+    grid += `<line x1="${ml}" x2="${W - mr}" y1="${y(z)}" y2="${y(z)}" stroke="var(--line)"/><text x="${ml - 6}" y="${y(z) + 3}" text-anchor="end">${z}</text>`;
+  const kstep = p.D > 40 ? 10 : p.D > 15 ? 5 : p.D > 6 ? 2 : 1;
+  for (let k = 0; k <= p.D; k += kstep) grid += `<text x="${x(k)}" y="${H - 6}" text-anchor="middle">${k} km</text>`;
+  return `<svg class="prof" viewBox="0 0 ${W} ${H}" role="img" aria-label="Profilo ${esc(fromName)} – ${esc(toName)}">
+    ${grid}
+    <path d="${fres}" fill="var(--fresnel)" stroke="none"/>
+    <path d="${terr}" fill="var(--terrain)" stroke="var(--terrain-line)" stroke-width="1"/>
+    <line x1="${x(0)}" y1="${y(p.hA)}" x2="${x(p.D)}" y2="${y(p.hB)}" stroke="var(--accent)" stroke-width="1.6"/>
+    <circle cx="${x(0)}" cy="${y(p.hA)}" r="3.5" fill="var(--accent)"/><circle cx="${x(p.D)}" cy="${y(p.hB)}" r="3.5" fill="var(--accent)"/>
+  </svg>`;
+}
+
+// ---------- chains ----------
+function pill(v) { const [c, t] = VERD[v]; return `<span class="pill ${c}">${t}</span>`; }
+function hookLabel(c) {
+  const h = D.sites[c.nodes[0]];
+  if (!h.reach || h.reach.how === "proven") return "aggancio presunto";
+  const pred = reachPath(h).filter(x => x.reach?.how === "predicted").length;
+  return pred ? `aggancio presunto · ${pred} ${pred === 1 ? "salto previsto" : "salti previsti"}` : "aggancio osservato";
+}
+function renderList(sel) {
+  $("#chains").innerHTML = `<h2>Catene</h2><p class="muted" style="font-size:.85rem">Ordinate per nodi nuovi, qualità del link peggiore, aggancio verificato e tempo d'accesso.</p>` +
+    D.chains.map((c, i) => {
+      const relays = c.nodes.slice(1, -1).map(k => short(name(k))).join(" → ");
+      return `<button class="chain" data-i="${i}" aria-pressed="${c === sel}">
+        <span class="eyebrow">Catena ${c.rank}</span>
+        <span class="route">${esc(short(c.hook))} → ${esc(relays)} → Thule</span>
+        <span class="meta">${pill(c.worstVerdict)}<span class="pill neutral num">peggiore ${c.worst.toFixed(1)} dB</span>
+          <span class="pill ${c.proven ? "ok" : "warn"}">${c.proven ? "aggancio verificato" : hookLabel(c)}</span>
+          <span class="pill ${c.robust ? "ok" : "bad"}">${c.robust ? "supera scenario pessimistico" : "sperimentale: fallisce scenario pessimistico"}</span></span>
+      </button>`;
+    }).join("");
+  document.querySelectorAll(".chain").forEach(b => b.addEventListener("click", () => select(D.chains[+b.dataset.i])));
+}
+function renderDetail(c) {
+  const hook = D.sites[c.nodes[0]];
+  const predicted = hook.reach && reachPath(hook).some(x => x.reach?.how === "predicted");
+  const reachBox = `<div class="reach"><span class="eyebrow">Aggancio alla rete</span>
+    <h3>${esc(short(hook.name))}</h3>
+    ${hook.reach ? (hook.reach.depth > 0 ? reachListHTML(hook) : `<p>${reachStep(hook)}</p>`) : `<p class="muted">${reachStep(hook)}</p>`}
+    ${predicted ? `<p class="muted" style="font-size:.82rem">I salti “solo previsti” fra repeater esistenti non sono mai stati osservati. Prima di contarci, verificarli: vicini del repeater d'aggancio, oppure un trace dalla rete verificata.</p>` : ""}
+  </div>`;
+  $("#detail").innerHTML = reachBox + `<h2>Tratte della catena ${c.rank}</h2>` + c.hops.map(h => `
+    <div class="hop">
+      <div class="hop-head"><h3>${esc(short(name(h.from)))} → ${esc(short(name(h.to)))}</h3>
+        <span>${pill(h.verdict)} <span class="mono">${h.km} km · margine ${h.margin} dB · Fresnel min ${h.f1}</span></span></div>
+      <p class="muted" style="font-size:.78rem">Guadagno effettivo ${h.radio.gainFrom} / ${h.radio.gainTo} dBi · angoli verticali ${h.radio.angleFrom}° / ${h.radio.angleTo}° · ERP ${h.radio.erpFrom} / ${h.radio.erpTo} dBm</p>
+      ${profileSVG(h.profile, name(h.from), name(h.to))}
+      <details><summary class="muted">Provenienza degli input</summary>
+        <ul style="font-size:.82rem"><li>Terreno: ${esc(h.evidence.terrain)}</li><li>Propagazione: ${esc(h.evidence.propagation)}</li>
+        <li>${esc(short(name(h.from)))}: posizione ${esc(D.sites[h.from].inputEvidence.position)} (±${D.sites[h.from].inputEvidence.positionUncertaintyM} m); altezza ${esc(D.sites[h.from].inputEvidence.height)}; antenna ${esc(D.sites[h.from].inputEvidence.antenna)}; micro-siting ${D.sites[h.from].inputEvidence.micrositingRadiusM} m</li>
+        <li>${esc(short(name(h.to)))}: posizione ${esc(D.sites[h.to].inputEvidence.position)} (±${D.sites[h.to].inputEvidence.positionUncertaintyM} m); altezza ${esc(D.sites[h.to].inputEvidence.height)}; antenna ${esc(D.sites[h.to].inputEvidence.antenna)}; micro-siting ${D.sites[h.to].inputEvidence.micrositingRadiusM} m</li></ul>
+      </details>
+    </div>`).join("") +
+    `<p class="muted" style="font-size:.82rem">Terreno con curvatura terrestre (k = 4/3), linea di vista in rosso, prima zona di Fresnel in trasparenza. Antenne 3 m sopra il rilievo.</p>`;
+}
+const MESI = ["G","F","M","A","M","G","L","A","S","O","N","D"];
+function cellCls(v) { return v === 0 ? "z" : v < 50 ? "h1" : "h2"; }
+function renderSites(c) {
+  const keys = c.nodes.filter(k => D.sites[k].role === "new").concat(["target"]);
+  $("#sites").innerHTML = keys.map(k => {
+    const s = D.sites[k], sol = D.solar[k];
+    const isT = k === "target";
+    const head = isT ? `<h3>Thule, terrazzo ovest</h3><p class="muted" style="font-size:.85rem">Punto d'arrivo. In conca e rivolto a ovest: a dicembre il pannello verticale raccoglie poco. Se possibile alimentare da rete o USB.</p>`
+      : `<div><span class="eyebrow"><span class="blaze"></span> ${esc(KIND[s.kind] || s.kind)}</span><h3 style="margin-top:6px">${esc(short(s.name))}</h3></div>
+         <div class="kv">
+           <div><b class="num">${s.ele} m</b><span>quota</span></div>
+           <div><b class="num">${s.walk} min</b><span>a piedi dalla strada</span></div>
+           <div><b class="num">${s.climb} m</b><span>dislivello in salita</span></div>
+           <div><b class="num">${s.off} m</b><span>fuori sentiero</span></div>
+           <div><b class="num">${s.lift} km</b><span>dall'impianto più vicino</span></div>
+           <div><b>${esc(s.cover)}</b><span>suolo entro 30 m</span></div>
+           <div><b class="num">${s.infra == null ? "–" : s.infra + " m"}</b><span>da rifugi, impianti, tralicci</span></div>
+           <div><b class="mono" style="font-size:.85rem">${s.lat}, ${s.lon}</b><span>coordinate</span></div>
+         </div>${s.cross ? `<p class="pill warn" style="justify-self:start">Croce di vetta: cima frequentata, meglio qualche decina di metri sotto, fuori vista</p>` : ""}${s.protected?.length ? `<p class="pill warn" style="justify-self:start">Area protetta: ${esc(s.protected.join(", "))}</p>` : ""}`;
+    if (!sol) return `<article class="site">${head}<p class="muted">Verifica solare non calcolata.</p></article>`;
+    const V = sol.variants, A = V.A;
+    const row = (lab, arr, fmt = v => v.toFixed(0), cls = () => "") => `<tr><td>${lab}</td>${arr.map(v => `<td class="${cls(v)}">${fmt(v)}</td>`).join("")}</tr>`;
+    return `<article class="site">${head}
+      <div class="tbl"><table>
+        <thead><tr><th>pannello ${esc(sol.orient)}</th>${MESI.map(m => `<th>${m}</th>`).join("")}</tr></thead>
+        <tbody>
+          ${row("T media °C", A.t, v => v.toFixed(1))}
+          ${row("PV Wh/giorno", A.pv, v => v.toFixed(1))}
+          ${row("PV persa sotto 0 °C", A.blocked, v => Math.round(v * 100) + "%")}
+          ${["A","B","C","D"].map(x => row(`ore spento · ${V[x].label}`, V[x].off_h, v => v.toFixed(0), cellCls)).join("")}
+        </tbody></table></div>
+      <p class="muted" style="font-size:.82rem">Totale anno: ${["A","B","C","D"].map(x => `${V[x].label.split(",")[0].split(" (")[0]} <b class="num">${V[x].off_total} h</b>`).join(" · ")}</p>
+    </article>`;
+  }).join("");
+}
+function renderAntenna(c) {
+  $("#antrows").innerHTML = c.antennaScenarios.map(s => {
+    const delta = `${s.delta > 0 ? "+" : ""}${s.delta.toFixed(1)} dB`;
+    return `<tr${s.base ? ' style="font-weight:600"' : ""}><td>${s.gain.toFixed(1)} dBi${s.base ? " · configurazione" : ""}</td>
+      <td>${s.worst.toFixed(1)} dB</td><td>${delta}</td><td>${pill(s.verdict)}</td></tr>`;
+  }).join("");
+}
+function renderUncertainty(c) {
+  const pos = {worst: "peggior posizione entro l'incertezza", nominal: "coordinate nominali", best: "miglior micro-siting campionato"};
+  $("#uncrows").innerHTML = c.uncertaintyScenarios.map(s => `<tr>
+    <td>${esc(s.label)}</td><td>${s.worst.toFixed(1)} dB</td>
+    <td>${s.pass ? '<span class="pill ok">superato</span>' : '<span class="pill bad">non superato</span>'}</td>
+    <td>k=${s.k} · altezza ${s.heightDelta >= 0 ? "+" : ""}${s.heightDelta} m · perdita sistema ${s.systemLossDelta >= 0 ? "+" : ""}${s.systemLossDelta} dB · ${pos[s.positionMode]}</td></tr>`).join("");
+}
+function select(c) {
+  renderList(c); renderDetail(c); renderSites(c); renderAntenna(c); renderUncertainty(c); drawChain(c); drawOthers(c);
+}
+select(D.chains[0]);
+</script>

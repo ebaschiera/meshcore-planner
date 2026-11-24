@@ -1,0 +1,88 @@
+# MeshCore Planner — roadmap verso una web application affidabile
+
+Questa roadmap separa tre livelli che non vanno confusi:
+
+1. **preselezione**: ridurre molti siti possibili a poche alternative sensate;
+2. **validazione tecnica**: quantificare l'incertezza radio, energetica e logistica;
+3. **produzione**: rendere il servizio generale, sicuro e operabile.
+
+Il planner, finché non completa la Fase 2, va presentato come strumento di preselezione. Una tratta
+"promettente" richiede sempre una prova radio sul posto.
+
+## Fase 0 — correttezza immediata
+
+- [x] Correggere il filtro OSM delle strade con accesso veicolare vietato.
+- [x] Imporre 10 dB di margine minimo per default, evitando che una catena marginale vinca solo perché usa meno nodi.
+- [x] Versionare la cache di accessibilità quando cambiano le regole di calcolo.
+- [x] Aggiungere test per strade private, `motor_vehicle=no`, parcheggi e track.
+- [x] Rigenerare gli scenari Santa Fosca e confrontare siti, tempi e graduatoria con i risultati precedenti.
+- [x] Rendere sicuro l'inserimento dei dati JSON nel report HTML.
+- [ ] Eliminare date di cutoff assolute e introdurre finestre temporali relative/configurabili.
+
+**Gate:** suite automatica verde e nessun sito favorito da una strada esplicitamente privata o vietata.
+
+Risultato del primo riesame (2026-11-24): nello scenario normale i candidati accessibili scendono da
+circa 690 a 408, ma la prima catena resta Sospirolo–Col Mat–Fertazza–Thule con gli stessi tempi e un
+margine minimo previsto di 18,1 dB. Anche la variante discreta resta APOLLO 26–Col Mat–Monte Pore–Thule.
+
+## Fase 1 — linguaggio e incertezza esplicita — completata 2026-11-24
+
+- [x] Evitare che il report presenti una previsione non validata come garanzia di affidabilità.
+- [x] Esporre in web app guadagno e perdite d'antenna separati per endpoint e nuovi repeater.
+- [x] Mostrare nel report la sensibilità del margine con antenne da 2, 4 e 6 dBi.
+- [x] Aggiungere preset con provenienza ufficiale e controllo automatico del limite ERP.
+- [x] Modellare un diagramma verticale parametrico (HPBW + tilt) quando disponibile.
+- [x] Mostrare per ogni tratta quali input sono misurati, dichiarati, stimati o assunti.
+- [x] Separare quota nominale, incertezza di posizione e micro-siting entro un raggio configurabile.
+- [x] Calcolare scenari pessimistico, nominale e favorevole per altezza antenna e fattore `k`.
+- [x] Penalizzare l'accumulo di salti soltanto previsti nel backbone.
+
+**Gate:** ogni catena espone chiaramente il proprio livello di evidenza e resta valida nello scenario
+pessimistico configurato, oppure viene marcata come sperimentale.
+
+Verifica end-to-end (2026-11-24): con nuovi repeater configurati a 6 dBi e soglia esplorativa 0 dB,
+il minimo assoluto era APOLLO 26–Monte Pore–Thule con un solo nodo ma appena 2,3 dB di margine. Con la
+soglia prudente predefinita di 10 dB la proposta torna a due nodi e ogni salto previsto supera il gate.
+
+## Fase 2 — validazione radio nelle Dolomiti
+
+- [ ] Aggiungere preset basati su diagrammi realmente misurati a 869,6 MHz quando saranno disponibili file di misura del produttore o di laboratorio.
+- [ ] Definire un protocollo di misura ripetibile: hardware, potenza, antenna, quota, orientamento,
+  meteo, RSSI/SNR e risultato positivo/negativo.
+- [ ] Provare prima Fertazza–Thule, poi Col Mat–Fertazza.
+- [ ] Raccogliere anche coppie negative, non soltanto link osservati.
+- [ ] Stimare errore, falsi positivi e falsi negativi per classe LOS/Fresnel/diffrazione.
+- [ ] Calibrare soglie probabilistiche, senza usare una sola perdita empirica globale come garanzia.
+
+**Gate:** dataset montano con positivi e negativi e metriche pubblicate; le etichette di confidenza
+corrispondono a prestazioni misurate.
+
+## Fase 3 — ottimizzazione generale
+
+- [ ] Modellare sorgente e destinazione come due endpoint configurabili.
+- [ ] Generare candidati DEM anche nella modalità normale, con pruning progressivo.
+- [ ] Sostituire i casi speciali 0/1/2 relay con una ricerca multi-hop lazy sul grafo.
+- [ ] Produrre alternative Pareto: minimo numero di nodi, massimo margine, accessibilità e resilienza.
+- [ ] Offrire una soluzione minima e una ridondata, evitando un singolo punto di guasto.
+
+**Gate:** il risultato è il minimo rispetto all'insieme di candidati e vincoli dichiarati, senza un limite
+strutturale fisso a due relay.
+
+## Fase 4 — energia e installabilità
+
+- [ ] Validare temperatura del box, consumo reale e tensione batteria con telemetria invernale.
+- [ ] Correggere il modello della capacità recuperabile dopo il riscaldamento della batteria.
+- [ ] Aggiungere scenari neve/galaverna, degrado, orientamento e indisponibilità stagionale degli accessi.
+- [ ] Trattare permessi, proprietà, aree protette e manutenzione come vincoli verificabili/manuali.
+
+**Gate:** ogni sito ha una distinta hardware e una scheda di installabilità, con ipotesi e verifiche residue.
+
+## Fase 5 — web application di produzione
+
+- [ ] Generalizzare testi, sorgente, target, orientamento e hardware nel report.
+- [ ] Coda persistente con recupero, cancellazione e limiti di concorrenza/risorse.
+- [ ] Autenticazione, autorizzazione, quote e protezione da input HTML/JavaScript.
+- [ ] Versionare cache, dataset e parametri del modello per rendere riproducibile ogni risultato.
+- [ ] Aggiungere CI, copertura test, health check, logging strutturato e documentazione operativa.
+
+**Gate:** deployment riproducibile, aggiornabile e sicuro anche fuori dalla LAN.

@@ -1,0 +1,41 @@
+from mcplan.webapp import JobParams, make_cfg
+
+
+def test_make_cfg_bbox_and_sector():
+    cfg = make_cfg(JobParams(name="Thule", lat=46.44574, lon=12.0612, sector_from=180, sector_to=360,
+                             target_ant_preset="custom", repeater_ant_preset="custom",
+                             target_ant_dbi=4, target_loss_db=1.2,
+                             target_beamwidth_deg=60, target_tilt_deg=3,
+                             repeater_ant_dbi=6, repeater_loss_db=0.8,
+                             repeater_beamwidth_deg=35, min_link_margin_db=12,
+                             target_position_uncertainty_m=25, repeater_micrositing_radius_m=45))
+    s, w, n, e = cfg["gap"]["bbox"]
+    assert s < 46.44574 < n and w < 12.0612 < e
+    assert all(round(v / 0.05, 6) == round(v / 0.05) for v in cfg["gap"]["bbox"])   # snapped -> cache hits
+    assert cfg["target"]["sector_deg"] == [180, 360]
+    assert cfg["target"]["hardware"] == "target"
+    assert cfg["hardware"]["target"]["ant_dbi"] == 4
+    assert cfg["hardware"]["target"]["loss_db"] == 1.2
+    assert cfg["hardware"]["p1pro"]["ant_dbi"] == 6
+    assert cfg["hardware"]["p1pro"]["loss_db"] == 0.8
+    assert cfg["hardware"]["target"]["ant_beamwidth_deg"] == 60
+    assert cfg["hardware"]["target"]["ant_tilt_deg"] == 3
+    assert cfg["hardware"]["p1pro"]["ant_beamwidth_deg"] == 35
+    assert cfg["target"]["position_uncertainty_m"] == 25
+    assert cfg["hardware"]["p1pro"]["micrositing_radius_m"] == 45
+    assert cfg["constraints"]["min_margin_db"] == 12
+    assert "discreet" not in cfg
+
+
+def test_full_circle_and_discreet():
+    cfg = make_cfg(JobParams(lat=46.0, lon=12.0, sector_from=0, sector_to=360, discreet=True))
+    assert cfg["target"]["sector_deg"] == [0, 360]
+    assert cfg["discreet"]["enabled"] is True
+
+
+def test_stock_antenna_preset_uses_manufacturer_gain():
+    cfg = make_cfg(JobParams(lat=46.0, lon=12.0, repeater_ant_preset="p1pro_stock",
+                             repeater_ant_dbi=9, repeater_loss_db=4))
+    hw = cfg["hardware"]["p1pro"]
+    assert hw["ant_dbi"] == 2 and hw["loss_db"] == 0.5
+    assert hw["ant_source_type"] == "manufacturer_nominal"

@@ -1,0 +1,16 @@
+.venv/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+
+# Downloaded/generated working data
+cache/
+out/
+
+# Local tooling and OS metadata
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/

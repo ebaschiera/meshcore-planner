@@ -1,0 +1,352 @@
+"""Phase 4: self-contained HTML report (relief map from the DSM, chains, hop profiles, site cards).
+
+No external tiles (artifact CSP): the basemap is a hillshade rendered from Copernicus GLO-30 in Web Mercator,
+embedded as a JPEG data URI and shown with Leaflet's imageOverlay.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+import io
+import json
+import math
+from dataclasses import replace
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+
+from . import dem, landcover
+from . import search as search_mod
+from . import solar as solar_mod
+from .antennas import EU_869_MAX_ERP_DBM, EU_869_MAX_ERP_MW, EU_869_SOURCE, compliant_tx_dbm, erp_dbm
+from .link import Radio, analyze, local_max, verdict
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE = Path(__file__).with_name("report_template.html")
+
+
+# ---------- basemap ----------
+def _merc_y(lat):
+    return np.log(np.tan(np.pi / 4 + np.radians(lat) / 2))
+
+
+def hillshade_datauri(bbox, width=1300, quality=78) -> tuple[str, list]:
+    s, w, n, e = bbox
+    y0, y1 = _merc_y(s), _merc_y(n)
+    height = int(width * (y1 - y0) / np.radians(e - w))
+    ys = np.linspace(y1, y0, height)
+    lats = np.degrees(2 * np.arctan(np.exp(ys)) - np.pi / 2)
+    lons = np.linspace(w, e, width)
+    LON, LAT = np.meshgrid(lons, lats)
+    z = dem.elevation(LAT.ravel(), LON.ravel()).reshape(LAT.shape)
+    z = np.nan_to_num(z, nan=0.0)
+    # pixel size in metres (varies with latitude in Mercator; per-row dx)
+    dx = (np.radians(lons[1] - lons[0]) * dem.R_EARTH * np.cos(np.radians(lats)))[:, None]
+    dy = np.abs(np.gradient(lats)) [:, None] * 111_320
+    gy, gx = np.gradient(z)
+    sx, sy = gx / dx, -gy / dy
+    az, alt = math.radians(315), math.radians(42)
+    slope = np.arctan(1.6 * np.hypot(sx, sy))
+    aspect = np.arctan2(sy, -sx)
+    shade = (np.sin(alt) * np.cos(slope) + np.cos(alt) * np.sin(slope) * np.cos(az - aspect))
+    shade = np.clip(shade, 0, 1)
+    # hypsometric tint: plain -> pre-alps -> rock -> high
+    stops = np.array([0, 300, 900, 1600, 2300, 3200])
+    cols = np.array([[214, 222, 206], [205, 214, 192], [196, 204, 180],
+                     [212, 206, 190], [226, 222, 214], [244, 244, 246]], float)
+    rgb = np.stack([np.interp(z, stops, cols[:, i]) for i in range(3)], -1)
+    lit = (0.45 + 0.75 * shade)[..., None]
+    img = np.clip(rgb * lit, 0, 255).astype(np.uint8)
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.fromarray(img).save(buf, "JPEG", quality=quality, optimize=True, progressive=True)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode(), [[s, w], [n, e]]
+
+
+# ---------- profiles ----------
+def hop_profile(a, b, npts=360, k=4 / 3, clutter=60.0):
+    d, z, _, _ = dem.profile(a.lat, a.lon, b.lat, b.lon, 30.0)
+    ra = a.station.clutter_r_m if a.station.clutter_r_m is not None else clutter
+    rb = b.station.clutter_r_m if b.station.clutter_r_m is not None else clutter
+    dist = d[-1]
+    za, zb = local_max(a.lat, a.lon, ra), local_max(b.lat, b.lon, rb)
+    z = z.copy()
+    z[d <= ra] = np.minimum(z[d <= ra], za)
+    z[d >= dist - rb] = np.minimum(z[d >= dist - rb], zb)
+    z[0], z[-1] = za, zb
+    bulge = d * (dist - d) / (2 * k * dem.R_EARTH)
+    ze = z + bulge
+    # max-pool to npts so ridges survive downsampling
+    edges = np.linspace(0, len(d), npts + 1).astype(int)
+    dd = [float(d[i:j].mean()) for i, j in zip(edges[:-1], edges[1:]) if j > i]
+    zz = [float(ze[i:j].max()) for i, j in zip(edges[:-1], edges[1:]) if j > i]
+    hA, hB = za + a.station.h_agl, zb + b.station.h_agl
+    lam = 299_792_458.0 / (Radio().freq_mhz * 1e6)
+    return {"d": [round(x / 1000, 3) for x in dd], "z": [round(x, 1) for x in zz],
+            "hA": round(hA, 1), "hB": round(hB, 1), "D": round(dist / 1000, 3),
+            "f1max": round(0.5 * math.sqrt(lam * dist), 1)}
+
+
+# ---------- assembly ----------
+def _node_json(n):
+    o = {"key": n.key, "name": n.name, "lat": round(n.lat, 5), "lon": round(n.lon, 5), "role": n.role}
+    st = n.station
+    o["inputEvidence"] = {
+        "position": st.extra.get("position_source", "non specificata"),
+        "positionType": st.extra.get("position_source_type", "assumed"),
+        "height": st.extra.get("height_source", "non specificata"),
+        "heightType": st.extra.get("height_source_type", "assumed"),
+        "antenna": st.extra.get("antenna_source", "non specificata"),
+        "antennaType": st.extra.get("antenna_source_type", "assumed"),
+        "antennaNote": st.extra.get("antenna_note", ""),
+        "positionUncertaintyM": st.position_uncertainty_m,
+        "micrositingRadiusM": st.micrositing_radius_m,
+    }
+    if n.info:
+        o["proven"] = bool(n.info.get("proven"))
+        o["last"] = (n.info.get("last_advert") or "")[:10]
+        o["freshness"] = n.info.get("freshness")
+        if n.info.get("reach"):
+            o["reach"] = n.info["reach"]
+    if n.site:
+        s = n.site
+        o.update(kind=s.kind, ele=round(s.ele), walk=round(s.walk_min), climb=round(s.climb_m),
+                 off=round(s.offtrail_m), lift=round(s.winter_lift_km, 1), protected=s.protected,
+                 osm=s.id, cover=landcover.NAMES.get(s.landcover, "n.d."),
+                 infra=None if not math.isfinite(s.infra_m) else round(s.infra_m),
+                 cross=bool(s.summit_cross))
+    return o
+
+
+class NoChain(RuntimeError):
+    pass
+
+
+UNCERTAINTY_SCENARIOS = {
+    "pessimistic": {"label": "pessimistico", "k": 1.0, "height_delta_m": -1.0,
+                    "system_loss_delta_db": 3.0, "position_mode": "worst"},
+    "nominal": {"label": "nominale", "k": 4 / 3, "height_delta_m": 0.0,
+                "system_loss_delta_db": 0.0, "position_mode": "nominal"},
+    "favorable": {"label": "favorevole", "k": 1.6, "height_delta_m": 2.0,
+                  "system_loss_delta_db": -3.0, "position_mode": "best"},
+}
+
+
+def _offset_station(st, north_m: float, east_m: float):
+    return replace(st, lat=st.lat + north_m / 111_320.0,
+                   lon=st.lon + east_m / (111_320.0 * math.cos(math.radians(st.lat))))
+
+
+def _station_positions(st, radius_m: float):
+    if radius_m <= 0:
+        return [st]
+    return [st, _offset_station(st, radius_m, 0), _offset_station(st, -radius_m, 0),
+            _offset_station(st, 0, radius_m), _offset_station(st, 0, -radius_m)]
+
+
+def _scenario_hop(a, b, spec: dict):
+    """Evaluate one hop under an uncertainty scenario, including endpoint position sampling."""
+    sa = replace(a.station, h_agl=max(0.5, a.station.h_agl + spec["height_delta_m"]), clutter_r_m=0.0)
+    sb = replace(b.station, h_agl=max(0.5, b.station.h_agl + spec["height_delta_m"]), clutter_r_m=0.0)
+    if spec["position_mode"] == "worst":
+        pa = _station_positions(sa, sa.position_uncertainty_m)
+        pb = _station_positions(sb, sb.position_uncertainty_m)
+    elif spec["position_mode"] == "best":
+        pa = _station_positions(sa, sa.micrositing_radius_m)
+        pb = _station_positions(sb, sb.micrositing_radius_m)
+    else:
+        pa, pb = [sa], [sb]
+    radio = replace(Radio(), system_loss_db=Radio().system_loss_db + spec["system_loss_delta_db"])
+    results = [analyze(x, y, radio, k=spec["k"], with_itm=False, clutter_r_m=0.0)
+               for x in pa for y in pb]
+    pick = min if spec["position_mode"] == "worst" else max
+    return pick(results, key=lambda r: r.margin_db["bull"])
+
+
+def _uncertainty_scenarios(ch, nominal_hops, min_margin_db: float) -> list[dict]:
+    out = []
+    for key, spec in UNCERTAINTY_SCENARIOS.items():
+        if key == "nominal":
+            hops = nominal_hops
+        else:
+            hops = [_scenario_hop(a, b, spec) for a, b in zip(ch, ch[1:])]
+        margins = [float(h.margin_db["bull"]) for h in hops]
+        out.append({"key": key, "label": spec["label"], "worst": round(min(margins), 1),
+                    "pass": min(margins) >= min_margin_db,
+                    "hops": [round(m, 1) for m in margins],
+                    "k": round(spec["k"], 3), "heightDelta": spec["height_delta_m"],
+                    "systemLossDelta": spec["system_loss_delta_db"],
+                    "positionMode": spec["position_mode"]})
+    return out
+
+
+def _antenna_scenarios(ch, hops, current_gain: float, gains=(2.0, 4.0, 6.0)) -> list[dict]:
+    """Sensitivity of the chain to new-repeater antenna gain.
+
+    Path loss, TX power, target/existing antennas and cable losses stay fixed. A new repeater
+    contributes its gain once to an edge endpoint, so an edge between two new repeaters gets
+    twice the gain delta. This remains a scalar-gain comparison, not a radiation-pattern model.
+    """
+    out = []
+    floor = Radio().snr_floor_db()
+    for gain in sorted(set(float(g) for g in (*gains, current_gain))):
+        margins = []
+        for (a, b), hop in zip(zip(ch, ch[1:]), hops):
+            dab = dba = 0.0
+            for node, is_tx_ab in ((a, True), (b, False)):
+                if node.role != "new":
+                    continue
+                st = node.station
+                dg = gain - st.ant_dbi
+                old_tx = compliant_tx_dbm(st.tx_dbm, st.ant_dbi, st.loss_db, Radio().max_erp_dbm)
+                new_tx = compliant_tx_dbm(st.tx_dbm, gain, st.loss_db, Radio().max_erp_dbm)
+                dtx = new_tx - old_tx
+                # The station antenna contributes dg on receive and dg+dtx on transmit.
+                if is_tx_ab:
+                    dab += dg + dtx
+                    dba += dg
+                else:
+                    dab += dg
+                    dba += dg + dtx
+            margins.append(min(hop.snr_ab_db["bull"] + dab,
+                               hop.snr_ba_db["bull"] + dba) - floor)
+        worst = min(margins)
+        out.append({"gain": gain, "worst": round(worst, 1), "delta": round(worst - min(
+                    float(h.margin_db["bull"]) for h in hops), 1), "verdict": verdict(worst),
+                    "base": gain == float(current_gain)})
+    return out
+
+
+def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
+    cfg = search_mod.load_cfg(cfg_path)
+    best, L, (target, backbone, dormant, new, dropped) = search_mod.run(cfg, log=log)
+    if not best:
+        raise NoChain(f"Nessuna catena trovata con al massimo {cfg['constraints']['max_new_nodes']} nodi "
+                      f"nuovi ({len(new)} siti accessibili valutati). Prova ad allargare il settore "
+                      f"dell'antenna, il tempo a piedi massimo o a togliere la modalità discreta.")
+    chains = []
+    sites = {}
+    new_hw = cfg["hardware"]["p1pro"]
+    min_margin_db = float(cfg["constraints"].get("min_margin_db", Radio().reliable_margin_db))
+    log("scenari di incertezza per le catene migliori...")
+    for rank, (s, hops, ch) in enumerate(best[:top], 1):
+        n_new, cls, n_dorm, predicted_hops, _, negworst = s
+        hj = []
+        for (a, b), h in zip(zip(ch, ch[1:]), hops):
+            hj.append({"from": a.key, "to": b.key, "km": round(h.dist_km, 1),
+                       "f1": round(h.min_fresnel_ratio, 2), "cls": h.los_class,
+                       "margin": round(h.margin_db["bull"], 1),
+                       "verdict": verdict(h.margin_db["bull"]),
+                       "radio": {"angleFrom": round(h.elev_angle_a_deg, 2),
+                                 "angleTo": round(h.elev_angle_b_deg, 2),
+                                 "gainFrom": round(h.gain_a_eff_dbi, 2),
+                                 "gainTo": round(h.gain_b_eff_dbi, 2),
+                                 "erpFrom": round(h.erp_a_dbm, 2), "erpTo": round(h.erp_b_dbm, 2)},
+                       "evidence": {"terrain": "Copernicus GLO-30 (dataset)",
+                                    "propagation": "Bullington P.526 (modello)",
+                                    "radio": "parametri configurati/assunti per ciascun nodo"},
+                       "profile": hop_profile(a, b)})
+        for n in ch:
+            sites.setdefault(n.key, _node_json(n))
+        uncertainty = _uncertainty_scenarios(ch, hops, min_margin_db)
+        robust = next(s["pass"] for s in uncertainty if s["key"] == "pessimistic")
+        chains.append({"rank": rank, "new": n_new, "worst": round(-negworst, 1),
+                       "worstVerdict": ["reliable", "marginal", "no"][cls],
+                       "proven": predicted_hops == 0, "predictedHops": predicted_hops,
+                       "robust": robust, "hook": ch[0].name,
+                       "nodes": [n.key for n in ch], "hops": hj,
+                       "antennaScenarios": _antenna_scenarios(ch, hops, new_hw["ant_dbi"]),
+                       "uncertaintyScenarios": uncertainty})
+    # solar for new sites (best chains first) + target
+    order = []
+    for c in chains:
+        for k in c["nodes"]:
+            if sites[k]["role"] == "new" and k not in order:
+                order.append(k)
+    solar = {}
+    log(f"verifica solare di {min(len(order), solar_top_sites) + 1} siti...")
+    for k in order[:solar_top_sites] + ["target"]:
+        st = sites[k]
+        ov = {"tilt_deg": 90.0, "aspect_deg": 90.0} if k == "target" else {}
+        res = {}
+        for vname, v in solar_mod.VARIANTS.items():
+            r = solar_mod.simulate(st["name"], st["lat"], st["lon"], solar_mod.SolarSystem(**{**ov, **v}))
+            res[vname[0]] = {"label": vname[2:], "off_h": r.downtime_h_by_month,
+                             "off_total": round(sum(r.downtime_h_by_month)),
+                             "worst": r.worst_outage_h, "blocked": r.blocked_frac_by_month,
+                             "pv": r.pv_wh_day_by_month, "t": r.t_mean_by_month}
+        solar[k] = {"orient": "verticale, rivolto a ovest" if k == "target" else "70°, rivolto a sud",
+                    "variants": res}
+    existing = [_node_json(n) for n in backbone + dormant]
+    pts = [(n["lat"], n["lon"]) for n in list(sites.values()) + existing]
+    mirano = cfg.get("home", {"name": "Mirano (casa)", "lat": 45.48926, "lon": 12.11748})
+    pts.append((mirano["lat"], mirano["lon"]))
+    la = [p[0] for p in pts]
+    lo = [p[1] for p in pts]
+    bbox = (min(la) - 0.06, min(lo) - 0.08, max(la) + 0.06, max(lo) + 0.08)
+    log("rilievo ombreggiato...")
+    img, bounds = hillshade_datauri(bbox)
+    target_hw = cfg["hardware"][cfg["target"]["hardware"]]
+    existing_hw = cfg["hardware"]["existing"]
+    def hw_json(hw, h_agl=None):
+        tx = float(hw["tx_dbm"])
+        gain, loss = float(hw["ant_dbi"]), float(hw["loss_db"])
+        tx_eff = compliant_tx_dbm(tx, gain, loss, EU_869_MAX_ERP_DBM)
+        return {"tx_dbm": tx, "effective_tx_dbm": round(tx_eff, 2), "ant_dbi": gain,
+                "loss_db": loss, "h_agl": hw["h_agl"] if h_agl is None else h_agl,
+                "beamwidth_deg": hw.get("ant_beamwidth_deg"), "tilt_deg": hw.get("ant_tilt_deg", 0),
+                "preset": hw.get("ant_preset", "custom"),
+                "sourceType": hw.get("ant_source_type", "assumed"),
+                "source": hw.get("ant_source", "non specificata"),
+                "erp_dbm": round(erp_dbm(tx_eff, gain, loss), 2),
+                "tx_limited": tx_eff < tx - 1e-9}
+    radio = {
+        "target": hw_json(target_hw, cfg["target"]["h_agl"]),
+        "new": hw_json(new_hw), "existing": hw_json(existing_hw),
+        "system_loss_db": Radio().system_loss_db,
+        "regulatory": {"band": "869.4–869.65 MHz", "max_erp_mw": EU_869_MAX_ERP_MW,
+                       "max_erp_dbm": round(EU_869_MAX_ERP_DBM, 2), "source": EU_869_SOURCE,
+                       "duty_cycle_pct": 10},
+    }
+    return {"generated": date.today().isoformat(), "target": sites["target"], "mirano": mirano,
+            "discreet": bool(cfg.get("discreet", {}).get("enabled")),
+            "title": cfg.get("title"),
+            "chains": chains, "sites": sites, "existing": existing, "solar": solar, "radio": radio,
+            "isolated": [_node_json(n) for n in dropped],
+            "img": img, "bounds": bounds,
+            "stats": {"new_candidates": len(new), "backbone": len(backbone), "dormant": len(dormant),
+                      "isolated": len(dropped),
+                      "links": len(L) // 2}}
+
+
+def render(data: dict, out: Path):
+    css = (ROOT / "cache/web/leaflet-1.9.4.css").read_text()
+    html = TEMPLATE.read_text()
+    html = html.replace("/*__LEAFLET_CSS__*/", css)
+    title = data.get("title") or ("Santa Fosca nodi discreti" if data.get("discreet") else "Catena Santa Fosca")
+    html = html.replace("__TITLE__", title.replace("<", "").replace(">", ""))
+    # JSON is embedded in a classic <script> element. Escape HTML-significant characters so a
+    # user/OSM name containing </script> cannot terminate it and inject markup or JavaScript.
+    blob = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("\ufffd", "")
+    blob = (blob.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+            .replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"))
+    html = html.replace("__DATA_JSON__", blob)
+    out.write_text(html)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("config", type=Path)
+    ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--top", type=int, default=8)
+    a = ap.parse_args()
+    data = build(a.config, a.top)
+    out = a.out or ROOT / "out" / f"{a.config.stem}.html"
+    render(data, out)
+    print(f"report: {out} ({out.stat().st_size/1e6:.1f} MB)")
+
+
+if __name__ == "__main__":
+    main()

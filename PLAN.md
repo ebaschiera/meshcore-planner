@@ -1,0 +1,369 @@
+# MeshCore planner — piano
+
+Obiettivo: dati due punti (tipicamente in montagna), trovare il **minimo numero di repeater
+MeshCore solari nuovi** che, appoggiandosi alla **rete esistente**, li collegano con margine
+robusto, scegliendo siti **facilmente accessibili** e che **reggono l'inverno** a energia solare.
+
+Caso guida: casa Mirano (VE) → Santa Fosca (Selva di Cadore, BL).
+
+Stato: piano approvato 2026-11-23, sviluppo non iniziato.
+
+---
+
+## Decisioni prese
+
+| Tema | Decisione |
+|---|---|
+| Rete esistente | Ci si appoggia ai repeater altrui (costo ~0 nel grafo, pesati per affidabilità) |
+| Hardware nuovi siti | SenseCAP Solar Node P1-Pro (default) oppure autocostruito con parametri equivalenti/configurabili |
+| Endpoint Santa Fosca | Terrazzo rivolto a ovest del Residence Genziana, Centro Turistico Thule (OSM node 3296632966, 46.44574, 12.06120) |
+| Accessibilità | Criterio di primo livello nella scelta dei siti nuovi (vedi Fase 2) |
+| Forma | CLI Python in `~/meshcore-planner` (venv, niente sudo) + report HTML/Leaflet; web app solo se serve |
+
+### Parametri default (configurabili)
+
+**SenseCAP Solar Node P1-Pro** (dalla pagina Seeed, 2026-11-23):
+- nRF52840 + SX1262, TX 22 dBm
+- antenna stilo 2 dBi su RP-SMA con cavo RG316 30 cm (sostituibile: 3 dBi a 868; le 7/8 dBi vendute sono 900-930 MHz, NON adatte a 868)
+- pannello 5 W, 4×18650 3350 mAh ≈ 49.6 Wh nominali
+- scarica −40…60 °C, **carica solo 0…50 °C** ← vincolo critico in quota
+- staffa a snodo + fascetta per palo Ø70-100 mm
+- consumi: Seeed pubblica un xlsx "Consumption Test and Battery Life Calculation" → da leggere in Fase 3
+
+**Radio (preset MeshCore EU)**: 869.618 MHz, BW 62.5 kHz, SF8, CR8 — da verificare con
+`get radio` sul repeater Mirano. Sottobanda 869.4–869.65: max 500 mW ERP, duty cycle 10%
+(22 dBm + 2 dBi ≈ 22 dBm ERP, ampiamente dentro).
+Sensibilità stimata ~−129.5 dBm (SX1262 SF7/BW125 −124, +2.5 dB per SF, +3 dB per dimezzamento BW) → da confermare in taratura.
+
+**Endpoint Thule**: antenna sul terrazzo ovest, altezza dal suolo da stimare (default 6 m);
+l'edificio blocca il semipiano est → l'endpoint ha un **settore utile di azimut ~180°–360°**
+(i link fuori settore vengono penalizzati o scartati).
+
+**Endpoint Mirano**: il repeater "Mirano" esistente (45.4893, 12.1175) è già nella rete.
+
+---
+
+## Scoperta che orienta il progetto
+
+La mappa pubblica (`https://map.meshcore.io/api/v1/nodes`, JSON ~57 MB, ~74k nodi, type 2 = repeater)
+ha **98 repeater** nel box 45.3–46.7 N / 11.6–12.6 E: pianura fitta, Prealpi coperte
+(Cesen, Monte Tomba, Valmorel, Alpi BL, Feltre), Valbelluna (Belluno, Sospirolo, Meano, Limana, Sommaval).
+Vicino alla meta:
+- `Repeatercoda` 46.4613, 12.0280 (~3 km NW di Thule) — ultimo advert **2026-03-29** (dormiente?)
+- `Federico Repeater 01` 46.3921, 12.1020 (verso Zoldo) — ultimo advert 2026-08-21
+
+⇒ Il problema reale è **trovare il buco** nella catena esistente (probabilmente Valbelluna →
+Agordino/Zoldo/Val Fiorentina) e chiuderlo con il minimo di nodi nuovi.
+
+---
+
+## Fasi (ognuna con un gate: se fallisce, non si prosegue)
+
+### Fase 0 — Inventario rete esistente
+- Download nodi, filtro geografico + type=2, dedup (stessa chiave / stessa posizione, nomi gemelli tipo `VIGr`/`VIGr2`).
+- Classe di freschezza da `last_advert`: attivo (<14 g), dormiente (<6 mesi), morto; gestire timestamp futuri/1970.
+- Incertezze note: posizioni auto-dichiarate (a volte offuscate), altezza antenna ignota (default prudente: 3 m
+  su terreno, con flag), nodi che spariscono.
+- **Gate**: tabella pulita nodi + affidabilità, visualizzabile su mappa.
+
+### Fase 1 — Motore link punto-punto (il cuore)
+- DEM: **Copernicus GLO-30** (DSM, include in parte la vegetazione: utile nei boschi di montagna);
+  TINITALY 10 m (INGV) come upgrade se le valli strette lo richiedono. Cache locale delle tile.
+- Profilo con curvatura terrestre (k=4/3), clearance prima zona di Fresnel (target ≥60%).
+- Path loss **ITM/Longley-Rice** (`itmlogic`), più modello di confronto a lame (Deygout) per i link diffrattivi.
+- Classificazione: LOS pulito / LOS con Fresnel parziale / diffrattivo (= **bassa confidenza**:
+  ITM in montagna è inaffidabile proprio lì).
+- Link budget: TX 22 dBm, guadagni antenna, perdite cavo/connettori (default 1 dB per lato), sensibilità.
+  Soglia **margine ≥10 dB** (neve/ghiaccio su antenne, fading, invecchiamento).
+- **Gate di taratura** contro link reali misurati:
+  - vicini + SNR del repeater Mirano (admin remoto via meshcli, vedi memoria repeater Mirano)
+  - percorsi/SNR visti da meshcore-bot (`~/docker/meshcore-bot`)
+  - trace dal repeater Mirano verso Cesen / un nodo bellunese
+  - Attenzione al bias: si misurano quasi solo link che esistono; il "non si sentono" va verificato apposta.
+  - Criterio: il modello prevede correttamente link/no-link sulla stragrande maggioranza dei casi
+    misurati, errore SNR riportato. Se non passa → si corregge il modello (altezze, clutter, k) qui.
+
+### Fase 2 — Siti candidati, accessibilità, ricerca della catena
+**Candidati**
+- repeater esistenti (costo ~0, penalità crescente se dormienti);
+- OSM: `natural=peak`, `tourism=alpine_hut|wilderness_hut`, malghe (`building=farm`/`alp`), bivacchi,
+  `man_made=mast|tower|communications_tower` (infrastruttura e permessi più facili);
+- opzionale: punti di cresta/massimi locali dal DEM entro un corridoio attorno al buco.
+
+**Accessibilità (criterio di primo livello)** — punteggio per sito:
+- tempo di accesso a piedi dal punto più vicino raggiungibile in auto (OSM `highway` carrabile, rispettando
+  `access`/`motor_vehicle`), calcolato sui sentieri OSM con funzione di Tobler sul DEM (dislivello conta);
+- difficoltà: `sac_scale` ≤ `mountain_hiking` (T2) di default, esclusi `via_ferrata` e alpinistici;
+- accesso **invernale**: bonus per impianti (`aerialway`) e rifugi aperti d'inverno; malus per strade chiuse
+  d'inverno / zone valanghive se ricavabili;
+- bonus forte per strutture con gestore (rifugio, malga, traliccio) dove chiedere ospitalità;
+- vincoli configurabili: es. max 1h30 a piedi, max 600 m D+.
+
+**Altri filtri**: aree protette (Parco Naz. Dolomiti Bellunesi, Natura 2000) come penalità, non esclusione.
+
+**Ricerca**
+- grafo: nodi = endpoint + esistenti + candidati; archi = link sopra soglia (peso = 1/margine, confidenza);
+- obiettivo lessicografico: (1) min # nodi nuovi, (2) max margine del link peggiore,
+  (3) max accessibilità dei nuovi, (4) min dipendenza da nodi dormienti;
+- **k alternative** (il sito migliore potrebbe non essere ottenibile);
+- calcolo link lazy + cache (non tutte le coppie: corridoio + raggio max ~150 km).
+- **Gate**: sul caso Mirano→Thule le catene proposte devono avere senso alla lettura della carta.
+
+### Fase 3 — Verifica solare dei nodi nuovi
+- PVGIS `SHScalc` (off-grid, orizzonte da DEM: verificato funzionante) per ogni sito nuovo:
+  pannello 5 W, batteria ~49.6 Wh, cutoff, consumo giornaliero → % giorni batteria piena/vuota per mese.
+- Consumo repeater: dalle misure Seeed (xlsx) o default prudente ~1 Wh/giorno.
+- **Vincolo carica 0 °C**: PVGIS non lo modella → con la TMY oraria PVGIS (irraggiamento + T2m) stimare la quota
+  di energia solare che arriva con T < 0 °C (persa per le 18650 Li-ion), e rifare il bilancio.
+  Se è alta: LiFePO4 non risolve (anche lei ≥0 °C); opzioni LTO (carica fino a −30 °C), riscaldatore,
+  box che si scalda al sole, sovradimensionare batteria/pannello.
+- Note manuali: neve sul pannello (montaggio verticale/ripido rivolto a sud), orizzonte reale vs DEM.
+- Criterio: 0% giorni a batteria vuota in dic/gen dopo la correzione temperatura.
+
+### Fase 4 — Output
+- Report HTML con mappa Leaflet: catena scelta + alternative, nodi esistenti per freschezza,
+  profilo di ogni salto (terreno, Fresnel, margine, confidenza), scheda di ogni sito nuovo
+  (accesso: tempo/dislivello/difficoltà/inverno; solare: tabella mensile).
+- Export CSV/GeoJSON e righe di configurazione per i nodi nuovi.
+
+---
+
+## Rischi
+- Predizione dei link diffrattivi poco affidabile → gate di taratura obbligatorio, confidenza esplicita.
+- Nodi esistenti con posizione/altezza incerta o che spariscono → segnalare catene che ne dipendono.
+- Permessi sui siti in quota (proprietari, Regole, Parco) → lo strumento può solo preferire siti con
+  gestore/infrastruttura; la trattativa resta manuale.
+- Carica sotto zero delle 18650 in inverno → Fase 3 dedicata.
+
+## Passo pratico subito (senza sviluppo)
+Dal repeater Mirano: trace verso `QDP RPT 1 Cesen TV` e verso un nodo bellunese
+(es. `IT-VEN-Belluno VIGr2 LR`). Se passa, metà del percorso è dimostrata e il buco è più a nord.
+Verificare anche se `Repeatercoda` (vicino a Thule) è ancora vivo.
+
+## Misure 2026-11-23 (passo pratico eseguito)
+
+Accesso radio: il companion WiFi 192.168.20.238 non esiste più. Si usa l'Heltec V4 del meshcore-bot
+(fermando il bot qualche minuto) con un container temporaneo `mcli-tmp` (meshcore-cli in python:3.12-slim),
+`--device /dev/ttyACM0` (il path by-id contiene `:` e docker lo rifiuta).
+
+**Catena Mirano → Belluno: ESISTE ed è usata.** Advert di MEANO_OSSERVATORE ricevuto dal bot con path
+`7f→22→10→02` = Sommaval_BL (46.155,12.148) → Sospirolo-L (46.137,12.085) → APOLLO 26 (45.942,12.028, zona Cesen)
+→ Mirano. Anche Cesen (`cfa4`) inoltra direttamente a Mirano.
+
+**Vicini di Mirano** (`rn Mirano`, SNR in ricezione a Mirano) → `data/measured_links_2026-11-23.csv`.
+Notevoli: APOLLO 26 51 km +6.5 dB, Argo 73 km +5.0, Cesen 50 km −1.0, Dioniso 73 km −10.25,
+IT-FVG-PN-PALA 105 km −7.5, IT-EMR-BO Corazzata 130 km −7.0. → primo set di taratura per la Fase 1
+(solo link esistenti: mancano esempi negativi).
+
+**Trace**: `trace 02` (Mirano a/r) ok, +12.0/+12.25 dB. Trace oltre Mirano (verso Cesen, APOLLO,
+catena Belluno; hash 1 e 2 byte) → **timeout**. Causa non chiarita: possibile asimmetria (Mirano TX 18 dBm
+non sentito dai nodi in quota), firmware dei repeater remoti, o ambiguità hash. Da indagare; implica che
+il planner deve ragionare per **direzione** del link (TX diversi ai due capi).
+
+**Nodi a nord di Belluno**: nessuno dei tre (Repeatercoda, Federico Repeater 01, NiK-BL-Repeater) è tra i vicini
+di Mirano né nel DB del bot (13 h di dati). Lo stato "dormiente" sulla mappa può voler dire solo "non osservato":
+in Val Fiorentina/Zoldo potrebbero mancare nodi che caricano dati sulla mappa.
+⇒ Il buco da chiudere è **Valbelluna (Sommaval/Sospirolo) → Agordino/Zoldo → Thule**, ~30–35 km tra le Dolomiti.
+
+## Fase 1 — stato (2026-11-23): motore fatto, taratura preliminare superata con riserva
+
+Codice: `mcplan/dem.py` (Copernicus GLO-30 da AWS open data, cache `cache/dem/`), `mcplan/link.py`
+(profilo, Fresnel con k=4/3, Bullington P.526 + ITM `itmlogic`, link budget nei due versi),
+`mcplan/nodes.py` (mappa MeshCore, cache 24 h), `mcplan/observed.py` (archi dal DB del bot),
+`mcplan/calibrate.py`, `tests/test_link.py`. Venv in `.venv` (numpy, rasterio, itmlogic, pytest).
+
+Uso:
+```
+.venv/bin/python -m mcplan.link LAT1 LON1 LAT2 LON2 [--h1 M --h2 M] [--json]
+.venv/bin/python -m mcplan.calibrate            # SNR misurati (vicini di Mirano)
+.venv/bin/python -m mcplan.calibrate --edges    # esistenza link osservati dal bot
+.venv/bin/python -m pytest -q tests
+```
+
+Scelte di modello emerse dalla taratura:
+- **Clutter agli estremi** (`clutter_r_m=60`): antenna sopra il massimo DSM entro 60 m, profilo ignorato
+  entro 60 m dai capi. Senza, i link lunghi risultavano ostruiti da alberi/edifici a <100 m dal nodo remoto
+  (posizioni dichiarate imprecise): Argo −27 → +17 dB.
+- **Bullington = modello primario.** ITM coincide in LOS, ma in ombra profonda dà valori estremi
+  (−62/−77 dB) poco credibili; resta come diagnostica.
+- **Perdita di sistema empirica 15 dB** (`Radio.system_loss_db`): i link LOS puliti verso Mirano
+  sono misurati 5–22 dB sotto la previsione (TX/antenne ignote, rumore urbano a Mirano).
+- **Verdetto** su margine corretto: ≥10 dB `reliable`, 0–10 `marginal`, <0 `no`.
+
+Risultati (`data/calibration_*_2026-11-23.txt`):
+- SNR assoluti a Mirano: dev.std ~12 dB, non spiegabile dal terreno — stessi siti con hardware diverso
+  differiscono di 11–15 dB (3QFH vs 3QFH_G3, Argo vs Dioniso). L'SNR assoluto non è prevedibile
+  senza conoscere l'hardware remoto: il planner ragiona per **fattibilità con margine**, non per SNR.
+- Esistenza link (25 archi univoci dal bot, hash ≥2 byte): **17 reliable, 6 marginal, 2 no**.
+  I 2 "no" sono visti 1–2 volte: S.Gallo→Mirano dietro il Montello (basta spostare S.Gallo di
+  <1 km sul colle a 410 m per renderlo quasi LOS → errore di posizione), Amon Ra–IU4AZC (−0.8, al limite).
+  Visti anche archi a 140–260 km (scartati >150 km): collisioni di hash o propagazione anomala
+  (inversioni invernali in pianura) — **mai pianificare su questi**.
+
+Limiti ancora aperti (gate superato "con riserva"):
+- **Mancano i negativi**: tutti i dati sono link esistenti. TODO: dopo ~1 settimana di dati del bot,
+  coppie di repeater attivi entro 60 km mai osservati adiacenti = negativi deboli → verificare che il
+  modello non dia "reliable" a link che non esistono.
+- Nessun dato di taratura in **Dolomiti** (valli strette): i dati sono pianura↔Prealpi. Il primo link
+  pianificato in montagna andrà verificato sul campo prima di comprare il resto.
+- Posizioni dei nodi esistenti incerte: valutare in Fase 2 un raggio di tolleranza di posizione.
+
+## Fase 2 — stato (2026-11-23): fatta, primo risultato sul caso Santa Fosca
+
+Codice: `mcplan/osm.py` (Overpass + cache 30 gg), `mcplan/access.py` (rete OSM, Dijkstra multi-sorgente da
+strade carrozzabili, Tobler sul DSM, fuori-sentiero 1.5 km/h + 300 m/h di salita; esclusi via ferrata e
+sac_scale > T2), `mcplan/candidates.py` (cime, rifugi, bivacchi, ripari, tralicci telecom, stazioni impianti;
+dedup 120 m; aree protette con shapely), `mcplan/search.py`, `config/scenario_santa_fosca.toml`.
+Tile DEM convertite in `.npy` mappate in memoria (RAM di mussu2: 4 worker condividono la page cache).
+
+Uso: `.venv/bin/python -m mcplan.search config/scenario_santa_fosca.toml [--top N]` → `out/*.txt`, `out/*.geojson`
+(~20 s: 690 siti accessibili, ~18k link).
+
+Risultato:
+- Dal terrazzo di Thule (settore 180–360°) solo **13 siti** hanno link; **nessuno** vede direttamente la rete
+  esistente ⇒ **servono 2 nodi nuovi**: uno "di valle" sopra Santa Fosca + uno "di tratta lunga".
+- Nodo di valle: area **Fertazza/Col Fioret** (2.0–2.8 km, margine ~40 dB): stazione impianto Col Fioret,
+  Ristoro Belvedere–Cima Fertazza, e un **traliccio telecom esistente** (46.42416, 12.04347) — tutti a 40–50 min
+  a piedi e serviti dagli impianti (accesso invernale, probabile corrente).
+- Tratta lunga, migliore con aggancio VERIFICATO: **Sospirolo → Col Mat (46.20889, 12.36964, 1973 m,
+  66 min, D+487) → Fertazza**, link peggiore 18 dB. Alternativa: APOLLO 26 → Monte Penna (2172 m, 118 min)
+  → Piz de Guda → Thule, 13.6 dB. Con aggancio solo presunto: Eagle repeater → Monte Mondeval;
+  Goldrake_BL → Spiz de San Piero.
+- `Repeatercoda` (ultimo advert marzo, escluso come "dead") non servirebbe comunque: −2.8 dB verso Thule.
+
+Limiti noti:
+- Strade OSM senza divieti taggati contano come carrozzabili (es. Monte Rite risulta a 8 min: in realtà
+  strada chiusa/navetta). Rivedere a mano l'accesso dei siti scelti.
+- Accesso invernale solo come distanza dagli impianti; chiusure invernali delle strade non modellate.
+- Il backbone "presunto" = repeater attivi sulla mappa non osservati nei path del bot.
+- Ricerca limitata a ≤2 nodi nuovi e relay "di tratta lunga" agganciati direttamente al backbone.
+
+## Fase 3 — stato (2026-11-23): fatta
+
+Codice: `mcplan/solar.py` — simulazione oraria 2016–2023 (8 inverni): PV da PVGIS `seriescalc`
+(SARAH3, orizzonte da DEM, 1 kWp riscalato), temperatura da Open-Meteo archive (ERA5 ridotto alla quota del
+sito: la T2m di PVGIS è su griglia ~30 km, troppo calda in vetta). Batteria: carica solo in
+[0, 50] °C, capacità derated al freddo, efficienza PV→batteria 0.65, carico default 1 Wh/g.
+Temperatura batteria = aria + k_sun·G/1000, filtrata con costante tau_h. Cache in `cache/solar/`.
+
+Uso: `.venv/bin/python -m mcplan.solar NOME LAT LON [--k-sun 25 --tau-h 8 --charge-min-c -20 ...]`;
+confronto varianti: `solar.compare(...)` → `out/solar_santa_fosca.txt`.
+
+Risultato chiave: **l'energia non manca, manca la temperatura.** Con pannello 5 W a 70° sud arrivano
+8–12 Wh/g anche a dicembre (carico ~1 Wh/g), ma a ~2000 m il blocco di carica sotto 0 °C butta via il
+90–98% della produzione di dic–feb se la batteria sta all'aria.
+
+| sito | A P1-Pro nudo | B box isolato al sole | C LTO autocostruito | D = B + 0.6 Wh/g |
+|---|---|---|---|---|
+| Col Mat (tratta lunga, 1973 m) | 1108 h/anno off | 85 h | 0 | 17 h |
+| Traliccio Fertazza (valle) | 329 h | 0 | 0 | 0 |
+| Col Fioret impianto (valle) | 268 h | 0 | 0 | 0 |
+| Monte Penna (alternativa) | 1138 h | 0 | 0 | 0 |
+| Thule terrazzo O verticale | 141 h | 142 h | 0 | 0 |
+
+- B dipende da un'ipotesi termica NON verificata (k_sun 25 °C a 1000 W/m², tau 8 h); con k_sun 15/tau 3
+  Col Mat fa 55 h/anno off. Da misurare: il P1-Pro riporta la tensione batteria (status del repeater) →
+  installare il nodo di valle per primo e guardare l'andamento invernale.
+- **Raccomandazione**: nodo di valle (Fertazza/Col Fioret) = P1-Pro in box isolato, scuro, al sole;
+  nodo di tratta lunga (Col Mat) = **autocostruito con LTO** (carica fino a −20/−30 °C) o batteria
+  riscaldata col surplus PV, perché lì un blackout invernale vuol dire 66 min a piedi nella neve.
+- Thule: terrazzo ovest in conca = 1.6 Wh/g a dicembre, la coibentazione non aiuta (poco sole):
+  alimentare da rete/USB dell'appartamento se possibile, altrimenti LTO.
+- Non modellati: neve/galaverna su pannello e antenna (tilt 70–90° aiuta), albedo della neve
+  (favorevole su pannelli ripidi), degrado delle celle.
+
+## Fase 4 — stato (2026-11-23): fatta
+
+Codice: `mcplan/report.py` + `mcplan/report_template.html`. Pagina unica autosufficiente (~0.8 MB):
+rilievo ombreggiato in Web Mercator generato dal DSM Copernicus (JPEG data URI, niente tile esterne),
+Leaflet 1.9.4 da cdnjs con CSS incorporato (`cache/web/`), catene cliccabili, profilo SVG di ogni tratta
+(terreno con curvatura, linea di vista, 1ª zona di Fresnel), schede dei siti nuovi con accesso e tabella
+solare mensile per le 4 varianti, scheda Thule.
+
+Uso: `.venv/bin/python -m mcplan.report config/scenario_santa_fosca.toml` → `out/scenario_santa_fosca.html`
+(~70 s; ricalcola la ricerca, i dati solari sono in cache).
+Pubblicato come artifact privato: https://claude.ai/artifact/SYQy1Y5AD9RQckAyZ3xcjQ (ripubblicare lo stesso
+file per aggiornarlo).
+
+Prossimi passi possibili:
+- negativi deboli dal bot dopo ~1 settimana (chiudere la riserva di Fase 1);
+- prova sul campo: nodo portatile a Fertazza ↔ Thule, poi Col Mat ↔ Fertazza;
+- verificare a mano accesso reale (strade chiuse) e permessi di Col Mat e del traliccio di Fertazza.
+
+## Modalità "discreta" (2026-11-23)
+
+Scenario `config/scenario_santa_fosca_discreto.toml`, sezione `[discreet]`: solo `peak` e `dem_point`
+(dossi/spalle senza nome = massimi locali del DSM su 900 m con ≥40 m di rilievo), esclusi parchi/aree
+protette mappate in OSM, ≥300 m da rifugi/impianti/tralicci/bivacchi, flag croce di vetta (cima frequentata).
+Nuovo `mcplan/landcover.py` (ESA WorldCover 10 m via COG remoto, cache `cache/landcover/`):
+`max_tree_frac = 0.3` scarta i siti nel bosco (antenna sotto le chiome) — applicato anche allo scenario
+normale, dove ha tolto Col Fioret.
+
+Risultato: **APOLLO 26 (verificato) → Col Mat → Monte Pore (2397 m, 63 min) → Thule**, link peggiore 16.6 dB.
+Monte Pore sostituisce Fertazza come nodo di valle; ha croce di vetta → metterlo sotto la cima, fuori vista.
+Solare Monte Pore: 1255 h off col P1-Pro nudo, 1 h in box isolato, 0 con LTO.
+Report: https://claude.ai/artifact/NJPTyH8DYWceitxr4QpRdy
+
+Limiti: le aree Natura 2000 in OSM sono incomplete → verificare sul geoportale regionale; "nessuna
+struttura" non vuol dire terreno senza proprietario (Comune, Regole, privati).
+
+## Web app (2026-11-23): versione minima, solo per uso personale in LAN
+
+- `mcplan/webapp.py` (FastAPI) + `mcplan/web/index.html` (Leaflet + OpenTopoMap): clic sul punto da
+  collegare, parametri (antenna, settore, raggio di ricerca, tempo a piedi, difficoltà T1–T3, 1–2 nodi
+  nuovi, modalità discreta) → calcolo in coda (uno alla volta) → report `/r/<id>` = stesso template
+  dell'artifact. Storico persistente in `out/jobs/<id>/` (params, config, log, state, report).
+- La configurazione si genera dai parametri (`make_cfg`): zona di ricerca = cerchio di raggio R attorno al
+  punto, agganciata a una griglia di 0.05° per riusare la cache; backbone = repeater attivi in un riquadro
+  allargato verso sud; aggancio "verificato" = lista di default + nodi visti negli archi del bot.
+- Rete sentieri OSM scaricata a riquadri fissi da 0.25° (cache 30 gg): una zona nuova costa ~1 min per
+  riquadro (Overpass è lento), le zone vicine riusano i riquadri.
+- Docker: `~/docker/meshcore-planner/docker-compose.yaml`, build da `~/meshcore-planner`, porta 8099,
+  mem_limit 2g, volumi `cache/`, `out/` e DB del meshcore-bot (letto con mode=ro).
+- Il pool di processi usa `spawn` (fork da un thread del server può bloccarsi).
+- Gotcha sviluppo: non usare `pkill -f "uvicorn mcplan..."` dalla shell di Claude, il pattern
+  matcha la shell stessa; usare `ps | grep "[.]venv/bin/uvicorn"`.
+
+### 2026-11-24: messa in servizio + connettività del backbone
+- Container avviato (`docker compose up -d --build` in `~/docker/meshcore-planner`). Il Dockerfile
+  installa `libexpat1`, richiesta dal wheel di rasterio e assente in python:slim. Job Thule: ~4.5 min
+  a cache fredda, ~50 s con solare in cache, picco ~800 MB.
+- **Bug trovato al primo job**: il riquadro allargato della web app (fino a 46.95 N) includeva il cluster
+  Pusteria/Alto Adige, e la ricerca trattava *ogni* repeater attivo come già collegato alla rete. Risultato
+  falso: 1 nodo nuovo agganciato a `IT-BZ-Bruneck-Sambock`, ma nessun arco osservato supera 46.3 N.
+- Fix: `search.connected_backbone` = BFS dai nodi verificati (lista + archi del bot) su archi osservati +
+  link previsti (verdetto ≠ "no"); i non raggiungibili vengono scartati e scritti nel log (`backbone.require_connected`,
+  default true). Sul caso Thule: 95 → 49 nodi (via Alto Adige, Austria, 2 vicentini isolati), +4 s;
+  risultato di nuovo Sospirolo → Col Mat → Fertazza (18.1 dB, verificato), coerente con la CLI.
+- Limite: un collegamento "previsto" fra due repeater esistenti resta un'ipotesi (hardware/altezze ignoti).
+- Report: `info["reach"]` = {how: proven|observed|predicted, src (lista/bot), via, km, margin, depth};
+  `search.run` restituisce anche gli scartati (`data["isolated"]`). Nel report: popup di ogni repeater con
+  il percorso fino ai verificati (tratteggiato blu sulla mappa all'apertura), riquadro "Aggancio alla rete"
+  sopra le tratte della catena selezionata, pill "aggancio presunto · N salti previsti", scartati in grigio
+  tratteggiato. Verifica visiva: chrome-headless-shell di Playwright in `~/.cache/ms-playwright/`
+  (`--dump-dom` / `--screenshot` su una copia del report con uno script iniettato).
+- Artifact SYQy1… e NJPTy… rigenerati e ripubblicati il 24/11 (con aggancio alla rete). Catene invariate;
+  scenari CLI: 30 repeater collegati, escluso solo `QDP 12 RPT BB TV`.
+
+TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
+solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
+
+## Struttura prevista
+```
+meshcore-planner/
+  PLAN.md
+  pyproject.toml          # venv locale
+  mcplan/
+    nodes.py              # Fase 0: fetch/pulizia rete esistente
+    dem.py                # tile Copernicus/TINITALY + cache
+    link.py               # Fase 1: profilo, Fresnel, ITM, link budget
+    calibrate.py          # confronto con link misurati
+    candidates.py         # Fase 2: OSM (Overpass) + accessibilità
+    search.py             # grafo + ricerca lessicografica + k alternative
+    solar.py              # Fase 3: PVGIS SHScalc + TMY temperatura
+    report.py             # Fase 4: HTML/Leaflet
+  config/
+    hardware.yaml         # P1-Pro, autocostruito, ...
+    scenario_santa_fosca.yaml
+  cache/                  # DEM, OSM, nodi, PVGIS
+```

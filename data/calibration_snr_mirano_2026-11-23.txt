@@ -1,0 +1,26 @@
+tx                             km    zTx  F1min class       itm_pred bull_pred fspl_pred   meas
+IU3POA Dual Node              3.5      9   0.10 partial         13.6      18.6      29.0   -0.8
+IW3HDB RPT 2                  5.6      6   0.02 partial          8.6      12.9      24.9   -9.0
+IW3HDB RPT Oriago             5.6      6  -0.00 obstructed      10.5      12.3      24.9    3.2
+Gazzera PB01🦜                 7.1      8   0.04 partial          4.2      11.1      22.7   -9.2
+gian pontest                  8.4     14   0.08 partial         -0.7      10.5      21.3  -10.0
+RUDE-VE02                     9.4     12  -0.03 obstructed       3.5       7.3      20.3   10.0*
+GMU MESTRE RPT               11.4      4  -0.28 obstructed     -12.7       1.0      18.7   -6.0
+IT-VEN-VE-Vignole-R          20.8      2  -0.41 obstructed     -20.4      -6.2      13.4   -1.5
+🇮🇹SPV_RipeVal                46.8    506  -0.27 obstructed     -13.7     -11.5       6.4  -12.2
+3QFH 📻                       49.7    451   0.01 partial          6.0      -6.9       5.9    3.2
+3QFH_G3                      49.8    465   0.02 partial          6.0      -6.7       5.9   -7.8
+QDP RPT 1 Cesen TV           50.1   1463   1.09 clear            5.9       5.8       5.8   -1.0
+APOLLO 26 🪐                  50.8   1520   1.08 clear            5.7       5.7       5.7    6.5
+IT-Ven-Monti-Vicenza-Do      61.8   1804   0.17 partial          4.0      -5.5       4.0   -9.0
+Dioniso                      72.9   1061   0.36 partial          2.7      -2.4       2.5  -10.2
+Argo                         73.0   1435   0.59 partial          2.6       2.5       2.5    5.0
+IT-FVG-PN-PALA              104.5   1189   0.32 partial         -0.3      -6.7      -0.6   -7.5
+IT-EMR-BO Corazzata P.      129.7    298  -1.22 obstructed     -38.3     -35.6      -2.5   -7.0
+
+(* = SNR misurato >= 9.0 dB: saturazione LoRa, usato solo come limite inferiore)
+
+Residui (misurato - predetto) sui non saturi:
+  itm   n=17  offset mediano   -7.2 dB  dev.std  12.5  MAE dopo offset   9.0
+  bull  n=17  offset mediano   -3.5 dB  dev.std  12.3  MAE dopo offset   9.2
+  fspl  n=17  offset mediano  -13.6 dB  dev.std  11.5  MAE dopo offset   9.6
