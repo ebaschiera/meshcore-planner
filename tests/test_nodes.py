@@ -1,0 +1,39 @@
+from datetime import datetime, timezone
+
+import pytest
+
+from mcplan import nodes
+
+
+NOW = datetime(2026, 11, 24, tzinfo=timezone.utc)
+
+
+def test_freshness_uses_relative_configurable_windows():
+    window = {"active_days": 7, "dormant_days": 30, "future_tolerance_days": 1}
+    assert nodes.freshness("2026-11-20T00:00:00Z", NOW, window) == "active"
+    assert nodes.freshness("2026-11-10T00:00:00Z", NOW, window) == "dormant"
+    assert nodes.freshness("2026-10-01T00:00:00Z", NOW, window) == "dead"
+    assert nodes.freshness("2026-11-26T00:00:00Z", NOW, window) == "unknown"
+
+
+def test_freshness_handles_bad_old_and_naive_timestamps():
+    assert nodes.freshness("not-a-date", NOW) == "unknown"
+    assert nodes.freshness("1970-01-01T00:00:00Z", NOW) == "dead"
+    assert nodes.freshness("2026-11-23T00:00:00", NOW) == "active"
+
+
+def test_freshness_window_rejects_invalid_ranges():
+    with pytest.raises(ValueError, match="cannot exceed"):
+        nodes.FreshnessWindow.from_mapping({"active_days": 31, "dormant_days": 30})
+
+
+def test_repeaters_filters_by_class_not_calendar_cutoff(monkeypatch):
+    raw = [
+        {"type": 2, "adv_lat": 46.0, "adv_lon": 12.0, "last_advert": "2026-11-23T00:00:00Z"},
+        {"type": 2, "adv_lat": 46.1, "adv_lon": 12.1, "last_advert": "2026-09-01T00:00:00Z"},
+        {"type": 2, "adv_lat": 46.2, "adv_lon": 12.2, "last_advert": "2020-01-01T00:00:00Z"},
+    ]
+    monkeypatch.setattr(nodes, "fetch", lambda: raw)
+    got = nodes.repeaters((45, 11, 47, 13), now=NOW,
+                          include_freshness={"active", "dormant"})
+    assert [n["freshness"] for n in got] == ["active", "dormant"]

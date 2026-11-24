@@ -10,6 +10,11 @@ position_uncertainty_m = 15.0
 sector_deg = [180, 360]
 hardware = "p1pro"
 
+[freshness]
+active_days = 14
+dormant_days = 180
+future_tolerance_days = 2
+
 [backbone]
 bbox = [45.85, 11.70, 46.30, 12.60]
 freshness = ["active"]

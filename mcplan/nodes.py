@@ -2,15 +2,39 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 import urllib.request
+from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import Mapping
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "cache" / "nodes.json"
 URL = "https://map.meshcore.io/api/v1/nodes"
 REPEATER = 2
+
+
+@dataclass(frozen=True)
+class FreshnessWindow:
+    """Relative age windows used to classify map adverts."""
+
+    active_days: float = 14.0
+    dormant_days: float = 180.0
+    future_tolerance_days: float = 2.0
+
+    @classmethod
+    def from_mapping(cls, values: Mapping | None = None) -> "FreshnessWindow":
+        values = values or {}
+        window = cls(**{k: float(values[k]) for k in (
+            "active_days", "dormant_days", "future_tolerance_days") if k in values})
+        nums = (window.active_days, window.dormant_days, window.future_tolerance_days)
+        if not all(math.isfinite(v) and v >= 0 for v in nums):
+            raise ValueError("freshness windows must be finite and non-negative")
+        if window.active_days > window.dormant_days:
+            raise ValueError("freshness.active_days cannot exceed freshness.dormant_days")
+        return window
 
 
 def fetch(max_age_h: float = 24) -> list[dict]:
@@ -26,34 +50,46 @@ def fetch(max_age_h: float = 24) -> list[dict]:
     return json.loads(data)
 
 
-def freshness(last_advert: str, now: datetime | None = None) -> str:
+def freshness(last_advert: str, now: datetime | None = None,
+              window: FreshnessWindow | Mapping | None = None) -> str:
+    window = window if isinstance(window, FreshnessWindow) else FreshnessWindow.from_mapping(window)
     now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
     try:
         t = datetime.fromisoformat(last_advert.replace("Z", "+00:00"))
     except Exception:
         return "unknown"
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
     age = (now - t).total_seconds() / 86400
-    if age < -2 or t.year < 2020:
-        return "unknown"       # clock garbage (future / 1970)
-    if age < 14:
+    if age < -window.future_tolerance_days:
+        return "unknown"       # clock too far in the future
+    if age < window.active_days:
         return "active"
-    if age < 180:
+    if age < window.dormant_days:
         return "dormant"
     return "dead"
 
 
-def repeaters(bbox=(43.5, 10.5, 47.2, 14.2), min_last="2026-01") -> list[dict]:
-    """Repeaters with a position inside bbox (lat0, lon0, lat1, lon1)."""
+def repeaters(bbox=(43.5, 10.5, 47.2, 14.2), *,
+              window: FreshnessWindow | Mapping | None = None,
+              include_freshness: set[str] | frozenset[str] | None = None,
+              now: datetime | None = None) -> list[dict]:
+    """Repeaters inside bbox, optionally filtered by relative freshness class."""
     la0, lo0, la1, lo1 = bbox
+    window = window if isinstance(window, FreshnessWindow) else FreshnessWindow.from_mapping(window)
+    now = now or datetime.now(timezone.utc)
     out = []
     for n in fetch():
         if n.get("type") != REPEATER or not n.get("adv_lat"):
             continue
         if not (la0 < n["adv_lat"] < la1 and lo0 < n["adv_lon"] < lo1):
             continue
-        if (n.get("last_advert") or "") < min_last:
+        state = freshness(n.get("last_advert", ""), now=now, window=window)
+        if include_freshness is not None and state not in include_freshness:
             continue
-        n = dict(n, freshness=freshness(n.get("last_advert", "")))
+        n = dict(n, freshness=state)
         out.append(n)
     return out
 

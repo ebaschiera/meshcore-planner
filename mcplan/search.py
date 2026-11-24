@@ -90,8 +90,9 @@ def load_nodes(cfg, log=None):
                                   "height_source": "altezza inserita dall'utente",
                                   "height_source_type": "declared"}))
     bb = cfg["backbone"]
+    freshness_window = cfg.get("freshness", {})
     backbone = []
-    for n in nodes_mod.repeaters(tuple(bb["bbox"])):
+    for n in nodes_mod.repeaters(tuple(bb["bbox"]), window=freshness_window):
         if n["freshness"] in bb["freshness"]:
             backbone.append(Node(n["public_key"][:8], n["adv_name"], n["adv_lat"], n["adv_lon"],
                                  "backbone", _station(n["adv_name"], n["adv_lat"], n["adv_lon"],
@@ -113,7 +114,7 @@ def load_nodes(cfg, log=None):
     bbk = {n.key for n in backbone}
     gap = cfg["gap"]["bbox"]
     dormant = []
-    for n in nodes_mod.repeaters(tuple(gap)):
+    for n in nodes_mod.repeaters(tuple(gap), window=freshness_window):
         if n["public_key"][:8] in bbk:
             continue
         if n["freshness"] in ("active", "dormant", "unknown"):

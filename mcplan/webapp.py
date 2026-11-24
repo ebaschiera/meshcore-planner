@@ -17,7 +17,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from .antennas import resolve as resolve_antenna
 from . import nodes as nodes_mod
@@ -59,6 +59,14 @@ class JobParams(BaseModel):
     max_sac: str = Field("mountain_hiking", pattern="^(hiking|mountain_hiking|demanding_mountain_hiking)$")
     discreet: bool = False
     radius_km: float = Field(30, ge=10, le=45)
+    active_days: int = Field(14, ge=1, le=90)
+    dormant_days: int = Field(180, ge=2, le=730)
+
+    @model_validator(mode="after")
+    def validate_freshness_windows(self):
+        if self.active_days > self.dormant_days:
+            raise ValueError("active_days non può superare dormant_days")
+        return self
 
 
 def _snap(v: float, step: float = 0.05, up: bool = False) -> float:
@@ -81,6 +89,8 @@ def make_cfg(p: JobParams) -> dict:
                    "position_uncertainty_m": p.target_position_uncertainty_m,
                    "sector_deg": sector, "hardware": "target"},
         "backbone": {"bbox": back, "freshness": ["active"], "proven": DEFAULT_PROVEN, "proven_from_bot": True},
+        "freshness": {"active_days": p.active_days, "dormant_days": p.dormant_days,
+                      "future_tolerance_days": 2},
         "gap": {"bbox": gap},
         "constraints": {"max_walk_min": p.max_walk_min, "max_offtrail_m": 150, "max_sac": p.max_sac,
                         "max_link_km": 60, "max_new_nodes": p.max_new_nodes,
@@ -182,7 +192,8 @@ def repeaters(s: float, w: float, n: float, e: float):
     if (n - s) * (e - w) > 9:
         return []
     out = []
-    for r in nodes_mod.repeaters((s, w, n, e), min_last="2025-06"):
+    for r in nodes_mod.repeaters((s, w, n, e),
+                                 include_freshness={"active", "dormant", "unknown"}):
         out.append({"name": r["adv_name"].replace("�", ""), "lat": r["adv_lat"], "lon": r["adv_lon"],
                     "freshness": r["freshness"], "last": (r.get("last_advert") or "")[:10]})
     return out[:2000]

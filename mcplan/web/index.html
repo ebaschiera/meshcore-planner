@@ -135,6 +135,11 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         <label>Margine minimo per tratta (dB)<input id="min_link_margin_db" name="min_link_margin_db" type="number" step="1" min="0" max="30" value="10"></label>
       </div>
       <span class="hint">10 dB è il minimo prudente. Valori inferiori servono solo per esplorare catene marginali da verificare sul campo.</span>
+      <div class="row">
+        <label>Repeater attivo entro (giorni)<input id="active_days" name="active_days" type="number" min="1" max="90" value="14"></label>
+        <label>Dormiente entro (giorni)<input id="dormant_days" name="dormant_days" type="number" min="2" max="730" value="180"></label>
+      </div>
+      <span class="hint">Le finestre sono relative al momento del calcolo; oltre la seconda soglia il repeater è considerato morto.</span>
       <label class="check"><input id="discreet" name="discreet" type="checkbox">
         <span>Solo siti discreti: cime e dossi senza strutture, fuori da parchi, lontani da rifugi e impianti</span></label>
       <button class="primary" id="go" type="submit">Calcola catena</button>

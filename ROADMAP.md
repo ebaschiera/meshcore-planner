@@ -17,13 +17,15 @@ Il planner, finché non completa la Fase 2, va presentato come strumento di pres
 - [x] Aggiungere test per strade private, `motor_vehicle=no`, parcheggi e track.
 - [x] Rigenerare gli scenari Santa Fosca e confrontare siti, tempi e graduatoria con i risultati precedenti.
 - [x] Rendere sicuro l'inserimento dei dati JSON nel report HTML.
-- [ ] Eliminare date di cutoff assolute e introdurre finestre temporali relative/configurabili.
+- [x] Eliminare date di cutoff assolute e introdurre finestre temporali relative/configurabili.
 
 **Gate:** suite automatica verde e nessun sito favorito da una strada esplicitamente privata o vietata.
 
 Risultato del primo riesame (2026-11-24): nello scenario normale i candidati accessibili scendono da
 circa 690 a 408, ma la prima catena resta Sospirolo–Col Mat–Fertazza–Thule con gli stessi tempi e un
 margine minimo previsto di 18,1 dB. Anche la variante discreta resta APOLLO 26–Col Mat–Monte Pore–Thule.
+La freschezza usa ora finestre relative configurabili (default 14/180 giorni), senza date di calendario
+incorporate nel codice; gli advert con orologio futuro oltre la tolleranza restano classificati come ignoti.
 
 ## Fase 1 — linguaggio e incertezza esplicita — completata 2026-11-24
 

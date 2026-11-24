@@ -24,6 +24,8 @@ def test_make_cfg_bbox_and_sector():
     assert cfg["target"]["position_uncertainty_m"] == 25
     assert cfg["hardware"]["p1pro"]["micrositing_radius_m"] == 45
     assert cfg["constraints"]["min_margin_db"] == 12
+    assert cfg["freshness"] == {"active_days": 14, "dormant_days": 180,
+                                "future_tolerance_days": 2}
     assert "discreet" not in cfg
 
 
@@ -39,3 +41,16 @@ def test_stock_antenna_preset_uses_manufacturer_gain():
     hw = cfg["hardware"]["p1pro"]
     assert hw["ant_dbi"] == 2 and hw["loss_db"] == 0.5
     assert hw["ant_source_type"] == "manufacturer_nominal"
+
+
+def test_custom_relative_freshness_windows():
+    cfg = make_cfg(JobParams(lat=46.0, lon=12.0, active_days=10, dormant_days=90))
+    assert cfg["freshness"]["active_days"] == 10
+    assert cfg["freshness"]["dormant_days"] == 90
+
+
+def test_invalid_freshness_window_is_rejected():
+    import pytest
+
+    with pytest.raises(ValueError, match="active_days"):
+        JobParams(lat=46.0, lon=12.0, active_days=30, dormant_days=20)
