@@ -49,7 +49,7 @@ soglia prudente predefinita di 10 dB la proposta torna a due nodi e ogni salto p
 ## Fase 2 — validazione radio nelle Dolomiti
 
 - [ ] Aggiungere preset basati su diagrammi realmente misurati a 869,6 MHz quando saranno disponibili file di misura del produttore o di laboratorio.
-- [ ] Definire un protocollo di misura ripetibile: hardware, potenza, antenna, quota, orientamento,
+- [x] Definire un protocollo di misura ripetibile: hardware, potenza, antenna, quota, orientamento,
   meteo, RSSI/SNR e risultato positivo/negativo.
 - [ ] Provare prima Fertazza–Thule, poi Col Mat–Fertazza.
 - [ ] Raccogliere anche coppie negative, non soltanto link osservati.
