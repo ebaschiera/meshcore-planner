@@ -313,6 +313,9 @@ Revisione del report sezione per sezione (lettori: autore e amici radioamatori, 
   "sperimentale" ogni catena. Ora basta che il link chiuda. Non cambia l'ordine delle catene (la
   robustezza è solo nel report): sulle 4 catene Santa Fosca il caso peggiore resta positivo
   (catena 1: 3.3 dB), quindi tutte "reggono anche nel caso peggiore".
+- Catene: criteri d'ordine in una lista apribile, sulle schede solo il salto più debole (colorato
+  per esito) e gli avvisi; aggancio in una riga con gli agganci alternativi in tabella; dettagli
+  radio di ogni tratta spostati in "Dettagli radio e provenienza degli input".
 
 ## Fase 2 — stato (2026-11-23): fatta, primo risultato sul caso Santa Fosca
 

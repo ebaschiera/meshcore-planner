@@ -82,6 +82,8 @@ header { display: grid; gap: 12px }
 .chain[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent) }
 .chain .route { font-weight: 600; font-size: .92rem }
 .chain .meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: .78rem }
+.criteria { font-size: .85rem; margin-bottom: 4px } .criteria ol { margin: 6px 0 0; padding-left: 1.3em; display: grid; gap: 2px }
+.alts { font-size: .85rem } .alts td, .alts th { padding: 3px 8px 3px 0 }
 .pill { font: 500 .72rem/1 var(--f-body); padding: 4px 7px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap }
 .pill.ok { color: var(--ok) } .pill.warn { color: var(--warn) } .pill.bad { color: var(--bad) } .pill.neutral { color: var(--muted) }
 
@@ -340,42 +342,74 @@ function hookLabel(c) {
   const pred = reachPath(h).filter(x => x.reach?.how === "predicted").length;
   return pred ? `aggancio presunto · ${pred} ${pred === 1 ? "salto previsto" : "salti previsti"}` : "aggancio osservato";
 }
+// the order of search.ChainScore, in words
+const RANK_CRITERIA = [
+  "meno repeater nuovi",
+  "salto più debole promettente prima di marginale",
+  "meno repeater dormienti e meno salti solo previsti verso la rete verificata",
+  "meno siti nuovi vicini a trasmettitori potenti",
+  "meno siti nuovi con strutture, rifugi o aree protette (se si preferiscono i siti discreti)",
+  "cammino più breve fino al sito più lontano dalla strada, a scaglioni di 15 minuti",
+  "margine più alto sul salto più debole",
+  "repeater d'aggancio visto più spesso dal bot",
+  "margini più alti sugli altri salti",
+];
 function renderList(sel) {
-  $("#chains").innerHTML = `<h2>Catene</h2><p class="muted" style="font-size:.85rem">Ordinate per nodi nuovi, qualità del link peggiore, aggancio verificato, vicinanza a trasmettitori potenti, siti discreti prima di quelli con strutture, tempo d'accesso e quanto spesso il bot vede il repeater d'aggancio.</p>` +
+  $("#chains").innerHTML = `<h2>Catene</h2>
+    <details class="criteria"><summary class="muted">Dalla migliore: meno repeater nuovi, salti più solidi, siti più tranquilli e più vicini alla strada.</summary>
+      <ol>${RANK_CRITERIA.map(x => `<li>${x}</li>`).join("")}</ol></details>` +
     D.chains.map((c, i) => {
       const route = c.nodes.map(k => short(name(k))).join(" → ");
       return `<button class="chain" data-i="${i}" aria-pressed="${c === sel}">
         <span class="eyebrow">Catena ${c.rank}</span>
         <span class="route">${esc(route)}</span>
-        <span class="meta">${pill(c.worstVerdict)}<span class="pill neutral num">peggiore ${c.worst.toFixed(1)} dB</span>
-          ${D.source ? "" : `<span class="pill ${c.proven ? "ok" : "warn"}">${c.proven ? "aggancio verificato" : hookLabel(c)}</span>`}
-          ${c.nonDiscreet ? `<span class="pill neutral">${c.nonDiscreet === 1 ? "1 sito non discreto" : `${c.nonDiscreet} siti non discreti`}</span>` : ""}
+        <span class="meta"><span class="pill ${VERD[c.worstVerdict][0]} num" title="salto più debole: ${VERD[c.worstVerdict][1]}">salto più debole ${c.worst.toFixed(1)} dB</span>
+          ${D.source || c.proven ? "" : `<span class="pill warn">${hookLabel(c)}</span>`}
+          ${c.robust ? "" : `<span class="pill bad">nel caso peggiore non chiude</span>`}
           ${c.rfRisk ? `<span class="pill warn">${c.rfRisk === 1 ? "1 sito vicino a trasmettitori" : `${c.rfRisk} siti vicini a trasmettitori`}</span>` : ""}
-          <span class="pill ${c.robust ? "ok" : "bad"}">${c.robust ? "regge anche nel caso peggiore" : "nel caso peggiore non chiude"}</span></span>
+          ${c.nonDiscreet ? `<span class="pill neutral">${c.nonDiscreet === 1 ? "1 sito non discreto" : `${c.nonDiscreet} siti non discreti`}</span>` : ""}</span>
       </button>`;
     }).join("");
   document.querySelectorAll(".chain").forEach(b => b.addEventListener("click", () => select(D.chains[+b.dataset.i])));
 }
+function sourceHTML(src, type) {
+  if (!/^https?:\/\//.test(src)) return esc(src);
+  const label = type === "manufacturer_nominal" ? "scheda del produttore" : new URL(src).hostname;
+  return `<a href="${esc(src)}" target="_blank" rel="noopener">${label}</a>`;
+}
+function evidenceLI(k) {
+  const e = D.sites[k].inputEvidence;
+  return `<li>${esc(short(name(k)))}: posizione da ${esc(e.position)} (±${e.positionUncertaintyM} m)
+    · altezza: ${esc(e.height)} · antenna: ${sourceHTML(e.antenna, e.antennaType)}
+    ${e.micrositingRadiusM ? ` · micro-siting entro ${e.micrositingRadiusM} m` : ""}</li>`;
+}
 function renderDetail(c) {
   const hook = D.sites[c.nodes[0]];
   const predicted = hook.reach && reachPath(hook).some(x => x.reach?.how === "predicted");
-  const reachBox = D.source ? "" : `<div class="reach"><span class="eyebrow">Aggancio alla rete</span>
-    <h3>${esc(short(hook.name))}</h3>
-    ${hook.reach ? (hook.reach.depth > 0 ? reachListHTML(hook) : `<p>${reachStep(hook)}</p>`) : `<p class="muted">${reachStep(hook)}</p>`}
-    ${hook.botPaths !== undefined ? `<p class="muted" style="font-size:.82rem">Visto dal bot in <span class="num">${hook.botPaths}</span> percorsi di advert (${hook.botDays} ${hook.botDays === 1 ? "giorno" : "giorni"}).</p>` : ""}
-    ${c.altHooks?.length ? `<p style="font-size:.85rem">Stessi siti nuovi, altri agganci possibili:</p><ul style="font-size:.85rem">${c.altHooks.map(a => `<li><b>${esc(short(a.name))}</b> — <span class="num">${a.km} km, margine ${a.margin} dB, bot ${a.botPaths} percorsi</span></li>`).join("")}</ul>` : ""}
+  const bot = hook.botPaths ? `visto dal bot in <span class="num">${hook.botPaths}</span> percorsi su ${hook.botDays} ${hook.botDays === 1 ? "giorno" : "giorni"}` : "";
+  const r = hook.reach;
+  const status = r?.how === "proven"
+    ? `verificato (${bot || (r.src?.includes("lista") ? "nella catena controllata a mano" : "nodo di partenza")})`
+    : r ? reachSummary(hook) + (bot ? `; ${bot}` : "") : reachStep(hook);
+  const reachBox = D.source ? "" : `<div class="reach">
+    <p>Aggancio alla rete: <b>${esc(short(hook.name))}</b>, ${status}.</p>
+    ${r && r.depth > 0 ? reachListHTML(hook) : ""}
+    ${c.altHooks?.length ? `<p class="muted" style="font-size:.85rem;margin:4px 0 0">Altri agganci possibili con gli stessi siti nuovi:</p>
+      <div class="tbl"><table class="alts">
+      <thead><tr><th>Repeater</th><th>Distanza</th><th>Margine</th><th>Percorsi bot</th></tr></thead>
+      <tbody>${c.altHooks.map(a => `<tr><td>${esc(short(a.name))}</td><td class="num">${a.km} km</td><td class="num">${a.margin} dB</td><td class="num">${a.botPaths}</td></tr>`).join("")}</tbody></table></div>` : ""}
     ${predicted ? `<p class="muted" style="font-size:.82rem">I salti “solo previsti” fra repeater esistenti non sono mai stati osservati. Prima di contarci, verificarli: vicini del repeater d'aggancio, oppure un trace dalla rete verificata.</p>` : ""}
   </div>`;
   $("#detail").innerHTML = reachBox + `<h2>Tratte della catena ${c.rank}</h2>` + c.hops.map(h => `
     <div class="hop">
       <div class="hop-head"><h3>${esc(short(name(h.from)))} → ${esc(short(name(h.to)))}</h3>
         <span>${pill(h.verdict)} <span class="mono">${h.km} km · margine ${h.margin} dB · Fresnel min ${h.f1}</span></span></div>
-      <p class="muted" style="font-size:.78rem">Guadagno effettivo ${h.radio.gainFrom} / ${h.radio.gainTo} dBi · angoli verticali ${h.radio.angleFrom}° / ${h.radio.angleTo}° · ERP ${h.radio.erpFrom} / ${h.radio.erpTo} dBm</p>
       ${profileSVG(h.profile, name(h.from), name(h.to))}
-      <details><summary class="muted">Provenienza degli input</summary>
-        <ul style="font-size:.82rem"><li>Terreno: ${esc(h.evidence.terrain)}</li><li>Propagazione: ${esc(h.evidence.propagation)}</li>
-        <li>${esc(short(name(h.from)))}: posizione ${esc(D.sites[h.from].inputEvidence.position)} (±${D.sites[h.from].inputEvidence.positionUncertaintyM} m); altezza ${esc(D.sites[h.from].inputEvidence.height)}; antenna ${esc(D.sites[h.from].inputEvidence.antenna)}; micro-siting ${D.sites[h.from].inputEvidence.micrositingRadiusM} m</li>
-        <li>${esc(short(name(h.to)))}: posizione ${esc(D.sites[h.to].inputEvidence.position)} (±${D.sites[h.to].inputEvidence.positionUncertaintyM} m); altezza ${esc(D.sites[h.to].inputEvidence.height)}; antenna ${esc(D.sites[h.to].inputEvidence.antenna)}; micro-siting ${D.sites[h.to].inputEvidence.micrositingRadiusM} m</li></ul>
+      <details><summary class="muted">Dettagli radio e provenienza degli input</summary>
+        <ul style="font-size:.82rem">
+        <li>Verso il collegamento, ${esc(short(name(h.from)))} / ${esc(short(name(h.to)))}: guadagno effettivo ${h.radio.gainFrom} / ${h.radio.gainTo} dBi, angolo verticale ${h.radio.angleFrom}° / ${h.radio.angleTo}°, ERP ${h.radio.erpFrom} / ${h.radio.erpTo} dBm.</li>
+        <li>Terreno: ${esc(h.evidence.terrain)}. Propagazione: ${esc(h.evidence.propagation)}.</li>
+        ${evidenceLI(h.from)}${evidenceLI(h.to)}</ul>
       </details>
     </div>`).join("") +
     `<p class="muted" style="font-size:.82rem">Terreno con curvatura terrestre (k = 4/3), linea di vista in rosso, prima zona di Fresnel in trasparenza.</p>` +

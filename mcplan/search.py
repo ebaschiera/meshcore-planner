@@ -89,7 +89,7 @@ def _endpoint(cfg, role):
         position_uncertainty_m=spec.get("position_uncertainty_m", hw.get("position_uncertainty_m", 0)),
         extra={"position_source": "coordinate inserite dall'utente",
                "position_source_type": "declared",
-               "height_source": "altezza inserita dall'utente",
+               "height_source": "inserita dall'utente",
                "height_source_type": "declared"},
     )
     return Node(role, name, lat, lon, role, station)
@@ -112,7 +112,7 @@ def load_nodes(cfg, log=None):
                                                       hw["existing"],
                                                       extra={"position_source": "mappa pubblica MeshCore",
                                                              "position_source_type": "declared",
-                                                             "height_source": "altezza standard del modello",
+                                                             "height_source": "standard del modello",
                                                              "height_source_type": "assumed"}), info=n))
     proven = [p.lower() for p in bb.get("proven", [])]
     seen_keys = set()
@@ -139,7 +139,7 @@ def load_nodes(cfg, log=None):
                         _station(n["adv_name"], n["adv_lat"], n["adv_lon"], hw["existing"],
                                  extra={"position_source": "mappa pubblica MeshCore",
                                         "position_source_type": "declared",
-                                        "height_source": "altezza standard del modello",
+                                        "height_source": "standard del modello",
                                         "height_source_type": "assumed"}),
                         info=dict(n, proven=False))
             (backbone if role == "backbone" else reusable).append(node)
@@ -174,7 +174,7 @@ def load_nodes(cfg, log=None):
                         _station(s.label(), s.lat, s.lon, hw["p1pro"],
                                  extra={"position_source": pos_source,
                                         "position_source_type": "dataset",
-                                        "height_source": "altezza hardware configurata",
+                                        "height_source": "da configurazione hardware",
                                         "height_source_type": "assumed"}), site=s))
     if rf_excluded and log:
         log(f"siti esclusi perché troppo vicini a trasmettitori: {rf_excluded}")
