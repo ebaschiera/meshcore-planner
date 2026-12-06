@@ -42,8 +42,10 @@ incorporate nel codice; gli advert con orologio futuro oltre la tolleranza resta
 - [x] Calcolare scenari pessimistico, nominale e favorevole per altezza antenna e fattore `k`.
 - [x] Penalizzare l'accumulo di salti soltanto previsti nel backbone.
 
-**Gate:** ogni catena espone chiaramente il proprio livello di evidenza e resta valida nello scenario
-pessimistico configurato, oppure viene marcata come sperimentale.
+**Gate:** ogni catena espone chiaramente il proprio livello di evidenza e il suo link più debole chiude
+(margine ≥ 0 dB) anche nello scenario pessimistico configurato; altrimenti il report la segnala con
+"nel caso peggiore non chiude". Fino al 2026-12-06 il caso pessimistico chiedeva gli stessi 10 dB del
+nominale e marcava come "sperimentali" tutte le catene.
 
 Verifica end-to-end (2026-11-24): con nuovi repeater configurati a 6 dBi e soglia esplorativa 0 dB,
 il minimo assoluto era APOLLO 26–Monte Pore–Thule con un solo nodo ma appena 2,3 dB di margine. Con la

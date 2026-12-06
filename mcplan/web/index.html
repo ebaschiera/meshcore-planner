@@ -357,7 +357,7 @@ async function loadJobs() {
   if (!list.length) return;
   $("#jobs").innerHTML = list.map(j => {
     const [cls, lab] = STATUS[j.status] || ["neutral", j.status];
-    const robust = j.summary?.robust == null ? "robustezza non calcolata" : (j.summary.robust ? "supera scenario pessimistico" : "scenario pessimistico non superato");
+    const robust = j.summary?.robust == null ? "robustezza non calcolata" : (j.summary.robust ? "regge anche nel caso peggiore" : "nel caso peggiore non chiude");
     const sum = j.summary ? `<span class="route">${esc(j.summary.new)} nodi nuovi · peggiore ${j.summary.worst} dB (${VERD[j.summary.verdict] || ""}) · ${robust}</span>` : "";
     return `<div class="job"><div class="top"><b>${esc(j.name)}${j.discreet ? " · discreto" : ""}</b><span class="pill ${cls}">${lab}</span></div>
       <span class="muted" style="font-size:.78rem">${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}</span>${sum}

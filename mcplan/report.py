@@ -31,7 +31,19 @@ def _merc_y(lat):
     return np.log(np.tan(np.pi / 4 + np.radians(lat) / 2))
 
 
-def hillshade_datauri(bbox, width=1300, quality=78) -> tuple[str, list]:
+def _landscape(bbox, min_aspect=1.7):
+    """Widen a bbox east-west so its Web Mercator width/height is at least min_aspect: the relief
+    then fills a wide map frame instead of leaving empty bands at the sides."""
+    s, w, n, e = bbox
+    height = _merc_y(n) - _merc_y(s)
+    need = math.degrees(height * min_aspect)
+    if e - w >= need:
+        return bbox
+    extra = (need - (e - w)) / 2
+    return s, w - extra, n, e + extra
+
+
+def hillshade_datauri(bbox, width=1600, quality=78) -> tuple[str, list]:
     s, w, n, e = bbox
     y0, y1 = _merc_y(s), _merc_y(n)
     height = int(width * (y1 - y0) / np.radians(e - w))
@@ -125,6 +137,9 @@ class NoChain(RuntimeError):
     pass
 
 
+# The pessimistic scenario already stacks every worst case: there the link only has to close.
+ROBUST_MIN_MARGIN_DB = 0.0
+
 UNCERTAINTY_SCENARIOS = {
     "pessimistic": {"label": "pessimistico", "k": 1.0, "height_delta_m": -1.0,
                     "system_loss_delta_db": 3.0, "position_mode": "worst"},
@@ -174,8 +189,9 @@ def _uncertainty_scenarios(ch, nominal_hops, min_margin_db: float) -> list[dict]
         else:
             hops = [_scenario_hop(a, b, spec) for a, b in zip(ch, ch[1:])]
         margins = [float(h.margin_db["bull"]) for h in hops]
+        threshold = ROBUST_MIN_MARGIN_DB if key == "pessimistic" else min_margin_db
         out.append({"key": key, "label": spec["label"], "worst": round(min(margins), 1),
-                    "pass": min(margins) >= min_margin_db,
+                    "threshold": threshold, "pass": min(margins) >= threshold,
                     "hops": [round(m, 1) for m in margins],
                     "k": round(spec["k"], 3), "heightDelta": spec["height_delta_m"],
                     "systemLossDelta": spec["system_loss_delta_db"],
@@ -294,7 +310,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
         pts.append((home["lat"], home["lon"]))
     la = [p[0] for p in pts]
     lo = [p[1] for p in pts]
-    bbox = (min(la) - 0.06, min(lo) - 0.08, max(la) + 0.06, max(lo) + 0.08)
+    bbox = _landscape((min(la) - 0.15, min(lo) - 0.08, max(la) + 0.15, max(lo) + 0.08))
     log("rilievo ombreggiato...")
     img, bounds = hillshade_datauri(bbox)
     target_hw = cfg["hardware"][cfg["target"]["hardware"]]
@@ -326,7 +342,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     title = cfg.get("title") or f"{origin['name'] if origin else 'Rete MeshCore'} → {target.name}"
     return {"generated": date.today().isoformat(), "target": sites["target"], "source": source, "home": home,
             "discreet": bool(cfg.get("discreet", {}).get("enabled")),
-            "title": title,
+            "title": title, "minMargin": min_margin_db,
             "chains": chains, "sites": sites, "existing": existing, "solar": solar, "radio": radio,
             "isolated": [_node_json(n) for n in dropped],
             "img": img, "bounds": bounds,

@@ -52,8 +52,12 @@ header { display: grid; gap: 12px }
 .fact { display: grid; gap: 2px }
 .fact b { font: 600 1.6rem/1 var(--f-display) }
 .fact span { font-size: .8rem; color: var(--muted) }
+#lede { font-size: 1.08rem; max-width: 72ch; margin: 4px 0 6px; text-wrap: pretty }
+.legend .sub { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; margin-left: 4px }
+.legend .sub > span { white-space: nowrap }
+.legend .sub i { margin-right: 3px }
 
-#map { height: min(68vh, 620px); min-height: 380px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg) }
+#map { height: clamp(360px, 62vw, 620px); border: 1px solid var(--line); border-radius: 6px; background: var(--bg) }
 .leaflet-container { font-family: var(--f-body); background: var(--bg) }
 .leaflet-image-layer { filter: var(--img-filter) }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--surface); color: var(--fg) }
@@ -113,7 +117,7 @@ td.z { color: var(--muted) } td.h1 { color: var(--warn) } td.h2 { color: var(--b
   <header>
     <div class="eyebrow">Pianificazione repeater MeshCore · <span id="gen"></span></div>
     <h1></h1>
-    <p id="lede" class="muted"></p>
+    <p id="lede"></p>
     <div class="facts" id="facts"></div>
   </header>
 
@@ -121,32 +125,13 @@ td.z { color: var(--muted) } td.h1 { color: var(--warn) } td.h2 { color: var(--b
     <div id="map" role="region" aria-label="Mappa del rilievo con catene di repeater"></div>
     <div class="legend">
       <span><i class="blaze"></i>sito nuovo</span>
-      <span><i class="dot" style="background:var(--exist)"></i><span id="lg-active">repeater esistente, aggancio verificato</span></span>
-      <span id="lg-predicted"><i class="dot" style="border:2px solid var(--exist)"></i>esistente, collegato solo per previsione</span>
-      <span><i class="dot" style="background:var(--dorm)"></i>dormiente</span>
-      <span id="lg-iso" hidden><i class="dot" style="border:1.5px dashed var(--dorm)"></i>non collegato alla rete verificata, escluso</span>
+      <span>repeater esistente:<span class="sub">
+        <span><i class="dot" style="background:var(--exist)"></i><span id="lg-active">collegato alla rete</span></span>
+        <span id="lg-predicted"><i class="dot" style="border:2px solid var(--exist)"></i>collegamento solo previsto</span>
+        <span><i class="dot" style="background:var(--dorm)"></i>dormiente</span>
+        <span id="lg-iso" hidden><i class="dot" style="border:1.5px dashed var(--dorm)"></i>escluso</span></span></span>
       <span><i class="dot" style="background:var(--fg)"></i>partenza / arrivo</span>
     </div>
-  </section>
-
-  <section class="reach" aria-labelledby="radio-title">
-    <span class="eyebrow">Parametri del link budget</span>
-    <h2 id="radio-title">Antenne e perdite</h2>
-    <div class="kv" id="radiofacts"></div>
-    <div class="tbl">
-      <table>
-        <thead><tr><th>Guadagno di tutti i nuovi repeater</th><th>Margine peggiore</th><th>Variazione</th><th>Valutazione</th></tr></thead>
-        <tbody id="antrows"></tbody>
-      </table>
-    </div>
-    <h3>Robustezza rispetto alle incertezze</h3>
-    <div class="tbl">
-      <table>
-        <thead><tr><th>Scenario</th><th>Margine peggiore</th><th>Esito gate</th><th>Assunzioni</th></tr></thead>
-        <tbody id="uncrows"></tbody>
-      </table>
-    </div>
-    <p class="muted" style="font-size:.82rem">Confronto a antenne degli altri nodi e perdite di cavo invariati. Se è indicata una HPBW, il diagramma verticale è un'approssimazione simmetrica e include l'inclinazione; HPBW 0 usa il solo guadagno nominale. La potenza TX viene ridotta automaticamente se supererebbe 500 mW ERP. Disadattamento e diagramma reale misurato restano da fornire.</p>
   </section>
 
   <section class="cols">
@@ -188,27 +173,32 @@ const short = s => s.replace(/\s*\[[^\]]*\]$/, "").replace(/^\(senza nome\)$/, "
 $("#gen").textContent = (D.discreet ? "solo siti senza strutture · " : "") + "calcolato il " + D.generated;
 $("h1").textContent = D.title;
 const c1 = D.chains[0];
-$("#lede").textContent = D.source
-  ? "Tutte le tratte dalla partenza all’arrivo sono stimate dal modello radio."
-  : "Le catene collegano l’arrivo alla rete MeshCore esistente.";
+const listIt = a => a.length < 2 ? (a[0] ?? "") : a.slice(0, -1).join(", ") + " e " + a.at(-1);
+function lede(c) {
+  const news = c.nodes.filter(k => D.sites[k].role === "new").map(k => short(name(k)));
+  const hook = short(name(c.nodes[0]));
+  const need = news.length === 0 ? "Non servono repeater nuovi"
+    : `Serv${news.length === 1 ? "e 1 repeater nuovo" : `ono ${news.length} repeater nuovi`}, su ${listIt(news)}`;
+  const via = D.source ? `, da ${hook}`
+    : `, collegat${news.length === 1 ? "o" : "i"} alla rete esistente tramite ${hook}${c.proven ? "" : " (collegamento alla rete solo previsto)"}`;
+  const longest = c.hops.reduce((a, h) => h.km > a.km ? h : a);
+  const quality = c.worstVerdict === "reliable"
+    ? "Tutti i salti hanno margine sufficiente secondo il modello"
+    : `Il salto più debole è ${VERD[c.worstVerdict][1]} (${c.worst.toFixed(1)} dB)`;
+  return `${need}${news.length ? via : ""}. ${quality}; la tratta più lunga (${short(name(longest.from))} → ${short(name(longest.to))}, ${longest.km} km) va provata sul posto.`;
+}
+$("#lede").textContent = lede(c1);
 if (D.source) {
   $("#lg-active").textContent = "repeater attivo";
   $("#lg-predicted").hidden = true;
   $("#note-reach").textContent = "I repeater esistenti possono essere usati come nodi intermedi. Antenne e altezze sono stimate.";
 }
+const walks = c1.nodes.filter(k => D.sites[k].role === "new").map(k => D.sites[k].walk);
 $("#facts").innerHTML = [
-  [c1.new, "nodi nuovi necessari"],
-  [c1.worst.toFixed(1) + " dB", "margine del link peggiore, catena 1"],
-  [D.stats.new_candidates, "siti candidati accessibili valutati"],
-  [D.stats.links.toLocaleString("it-IT"), "link calcolati sul terreno"],
+  [c1.new, c1.new === 1 ? "repeater nuovo" : "repeater nuovi"],
+  [c1.worst.toFixed(1) + " dB", `margine del salto più debole (soglia ${D.minMargin} dB)`],
+  ...(walks.length ? [[Math.max(...walks) + " min", "a piedi fino al sito più lontano dalla strada"]] : []),
 ].map(([b, s]) => `<div class="fact"><b class="num">${b}</b><span>${s}</span></div>`).join("");
-
-const R = D.radio;
-const radioItem = (label, x) => `<div><b class="num">${x.ant_dbi} dBi · −${x.loss_db} dB</b><span>${label} · TX ${x.tx_dbm} dBm${x.tx_limited ? `, limitata a ${x.effective_tx_dbm}` : ""} · ERP ${x.erp_dbm} dBm · altezza ${x.h_agl} m${x.beamwidth_deg ? ` · HPBW ${x.beamwidth_deg}° tilt ${x.tilt_deg}°` : " · diagramma non applicato"}</span></div>`;
-$("#radiofacts").innerHTML = radioItem("punto d'arrivo", R.target) + radioItem("nuovi repeater", R.new) +
-  (R.source ? radioItem("punto di partenza", R.source) : "") + radioItem("repeater esistenti (assunti)", R.existing) +
-  `<div><b class="num">−${R.system_loss_db} dB</b><span>perdita di sistema empirica</span></div>` +
-  `<div><b class="num">${R.regulatory.max_erp_mw} mW ERP</b><span>limite ${R.regulatory.band} · duty cycle ≤ ${R.regulatory.duty_cycle_pct}%</span></div>`;
 
 // ---------- map ----------
 const map = L.map("map", {zoomSnap: .25, attributionControl: true, maxBounds: D.bounds, maxBoundsViscosity: .8});
@@ -218,7 +208,8 @@ map.fitBounds(D.bounds);
 
 function existStyle(n) {
   const c = n.role === "dormant" ? css("--dorm") : css("--exist");
-  return {radius: 5, color: c, weight: 2, fillColor: c, fillOpacity: n.role !== "backbone" || n.proven ? .95 : 0};
+  return {radius: 4, color: c, weight: 1.5, opacity: .75, fillColor: c,
+          fillOpacity: n.role !== "backbone" || n.proven ? .6 : 0};
 }
 // ---------- reach: how each existing repeater is tied to the proven network ----------
 const BYKEY = {};
@@ -256,7 +247,8 @@ function drawReach(n, group, opts = {}) {
   if (ll.length > 1) L.polyline(ll, {color: css("--exist"), weight: 2.5, dashArray: "6 5", opacity: .95, ...opts}).addTo(group);
 }
 for (const n of D.existing) {
-  const m = L.circleMarker([n.lat, n.lon], existStyle(n)).addTo(map).bindPopup(
+  const m = L.circleMarker([n.lat, n.lon], existStyle(n)).addTo(map)
+    .bindTooltip(esc(n.name), {direction: "top", offset: [0, -4]}).bindPopup(
     `<b>${esc(n.name)}</b><br>${reachSummary(n)}${n.reach && n.reach.depth > 0 ? reachListHTML(n) : ""}<span class="muted">ultima ricezione sulla mappa ${esc(n.last)}</span>`,
     {maxWidth: 340});
   m.on("popupopen", () => { reachLayer.clearLayers(); drawReach(n, reachLayer); });
@@ -269,8 +261,15 @@ if (D.isolated?.length) {
       .bindPopup(`<b>${esc(n.name)}</b><br>Non collegato alla rete verificata: nessun link osservato né previsto verso i repeater della rete di partenza. Escluso dalla ricerca.<br><span class="muted">ultima ricezione sulla mappa ${esc(n.last)}</span>`);
 }
 const icon = cls => L.divIcon({className: "", html: `<div class="${cls}"></div>`, iconSize: [18, 18], iconAnchor: [9, 9]});
-L.marker([D.target.lat, D.target.lon], {icon: icon("pin-target"), zIndexOffset: 1000}).addTo(map)
-  .bindTooltip(esc(D.target.name), {permanent: true, direction: "right", offset: [10, 0]});
+const tgt = L.marker([D.target.lat, D.target.lon], {icon: icon("pin-target"), zIndexOffset: 1000}).addTo(map);
+// a permanent label goes on the side away from the node's neighbours along the chain
+function side(c, i) {
+  const s = D.sites[c.nodes[i]];
+  const nb = [c.nodes[i - 1], c.nodes[i + 1]].filter(Boolean).map(k => D.sites[k].lon);
+  const mean = nb.reduce((a, b) => a + b, 0) / nb.length;
+  const dir = s.lon < mean ? "left" : "right";
+  return {permanent: true, direction: dir, offset: [dir === "left" ? -10 : 10, 0]};
+}
 const origin = D.source || D.home;
 if (origin) L.marker([origin.lat, origin.lon], {icon: icon("pin-target")}).addTo(map)
   .bindTooltip(esc(origin.name), {permanent: true, direction: "right", offset: [10, 0]});
@@ -285,6 +284,10 @@ function drawOthers(sel) {
 }
 function drawChain(c) {
   layer.clearLayers();
+  tgt.unbindTooltip().bindTooltip(esc(D.target.name), side(c, c.nodes.length - 1));
+  const pts = c.nodes.map(k => [D.sites[k].lat, D.sites[k].lon]);
+  const padX = Math.min(120, map.getSize().x * .25);        // room for the side labels
+  map.fitBounds(L.latLngBounds(pts), {paddingTopLeft: [padX, 72], paddingBottomRight: [padX, 30], maxZoom: 12});
   drawReach(D.sites[c.nodes[0]], layer);
   const ll = c.nodes.map(k => [D.sites[k].lat, D.sites[k].lon]);
   L.polyline(ll, {color: "#fff", weight: 7, opacity: .9}).addTo(layer);
@@ -293,11 +296,11 @@ function drawChain(c) {
     const s = D.sites[k];
     if (s.role === "new") {
       L.marker([s.lat, s.lon], {icon: icon("pin-new"), zIndexOffset: 900}).addTo(layer)
-        .bindTooltip(esc(short(s.name)), {permanent: true, direction: i % 2 ? "left" : "right", offset: [i % 2 ? -10 : 10, 0]})
+        .bindTooltip(esc(short(s.name)), side(c, i))
         .bindPopup(`<b>${esc(s.name)}</b><br>${s.ele} m · a piedi ${s.walk} min, D+ ${s.climb} m<br><span class="mono">${s.lat}, ${s.lon}</span>`);
     } else if (["backbone", "existing", "dormant"].includes(s.role)) {
-      L.circleMarker([s.lat, s.lon], {...existStyle(s), radius: 7}).addTo(layer)
-        .bindTooltip(esc(s.name), {permanent: true, direction: "left", offset: [-10, 0]});
+      L.circleMarker([s.lat, s.lon], {...existStyle(s), radius: 7, opacity: 1, fillOpacity: .95}).addTo(layer)
+        .bindTooltip(esc(s.name), side(c, i));
     }
   });
 }
@@ -348,7 +351,7 @@ function renderList(sel) {
           ${D.source ? "" : `<span class="pill ${c.proven ? "ok" : "warn"}">${c.proven ? "aggancio verificato" : hookLabel(c)}</span>`}
           ${c.nonDiscreet ? `<span class="pill neutral">${c.nonDiscreet === 1 ? "1 sito non discreto" : `${c.nonDiscreet} siti non discreti`}</span>` : ""}
           ${c.rfRisk ? `<span class="pill warn">${c.rfRisk === 1 ? "1 sito vicino a trasmettitori" : `${c.rfRisk} siti vicini a trasmettitori`}</span>` : ""}
-          <span class="pill ${c.robust ? "ok" : "bad"}">${c.robust ? "supera scenario pessimistico" : "sperimentale: fallisce scenario pessimistico"}</span></span>
+          <span class="pill ${c.robust ? "ok" : "bad"}">${c.robust ? "regge anche nel caso peggiore" : "nel caso peggiore non chiude"}</span></span>
       </button>`;
     }).join("");
   document.querySelectorAll(".chain").forEach(b => b.addEventListener("click", () => select(D.chains[+b.dataset.i])));
@@ -375,7 +378,54 @@ function renderDetail(c) {
         <li>${esc(short(name(h.to)))}: posizione ${esc(D.sites[h.to].inputEvidence.position)} (±${D.sites[h.to].inputEvidence.positionUncertaintyM} m); altezza ${esc(D.sites[h.to].inputEvidence.height)}; antenna ${esc(D.sites[h.to].inputEvidence.antenna)}; micro-siting ${D.sites[h.to].inputEvidence.micrositingRadiusM} m</li></ul>
       </details>
     </div>`).join("") +
-    `<p class="muted" style="font-size:.82rem">Terreno con curvatura terrestre (k = 4/3), linea di vista in rosso, prima zona di Fresnel in trasparenza.</p>`;
+    `<p class="muted" style="font-size:.82rem">Terreno con curvatura terrestre (k = 4/3), linea di vista in rosso, prima zona di Fresnel in trasparenza.</p>` +
+    robustnessHTML(c);
+}
+const signed = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}`;
+function robustnessHTML(c) {
+  const sc = Object.fromEntries(c.uncertaintyScenarios.map(s => [s.key, s]));
+  const verdictOf = m => m >= D.minMargin ? "reliable" : m >= 0 ? "marginal" : "no";
+  const row = (label, worst, badge, strong) => `<tr${strong ? ' style="font-weight:600"' : ""}><td>${label}</td>
+    <td class="num">${worst.toFixed(1)} dB</td><td>${badge}</td></tr>`;
+  const rows = [];
+  const pes = sc.pessimistic, nom = sc.nominal, fav = sc.favorable;
+  if (pes) rows.push(row("caso peggiore", pes.worst,
+    pes.pass ? '<span class="pill ok">il link chiude</span>' : '<span class="pill bad">il link non chiude</span>'));
+  if (nom) rows.push(row("nominale", nom.worst, pill(verdictOf(nom.worst)), true));
+  if (fav) rows.push(row("favorevole", fav.worst, pill(verdictOf(fav.worst))));
+  for (const a of c.antennaScenarios.filter(a => !a.base))
+    rows.push(row(`nominale, repeater nuovi con antenna ${a.gain.toFixed(0)} dBi`, a.worst, pill(a.verdict)));
+  const base = c.antennaScenarios.find(a => a.base);
+  const assume = [
+    pes && `<b>Caso peggiore</b>: curvatura k = ${pes.k}, antenne ${signed(pes.heightDelta)} m, perdite ${signed(pes.systemLossDelta)} dB e la posizione peggiore entro l'incertezza di ciascun sito, tutto insieme; basta che il link chiuda (≥ ${pes.threshold} dB).`,
+    fav && `<b>Favorevole</b>: k = ${fav.k}, antenne ${signed(fav.heightDelta)} m, perdite ${signed(fav.systemLossDelta)} dB, il punto migliore entro il raggio di micro-siting.`,
+    base && `Le righe con antenne diverse cambiano solo il guadagno dei repeater nuovi (configurati a ${base.gain.toFixed(0)} dBi).`,
+  ].filter(Boolean).join(" ");
+  return `<div class="reach"><h2>Quanto è solida la catena ${c.rank}</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>Ipotesi</th><th>Salto più debole</th><th>Esito</th></tr></thead>
+      <tbody>${rows.join("")}</tbody></table></div>
+    <p class="muted" style="font-size:.82rem">${assume}</p>
+    ${radioParamsHTML()}
+  </div>`;
+}
+function radioParamsHTML() {
+  const R = D.radio;
+  const items = [["punto d'arrivo", R.target], ...(R.source ? [["punto di partenza", R.source]] : []),
+                 ["repeater nuovi", R.new], ["repeater esistenti (stimati)", R.existing]];
+  const beam = items.some(([, x]) => x.beamwidth_deg);
+  const tr = ([label, x]) => `<tr><td>${label}</td>
+    <td class="num">${x.tx_limited ? `${x.effective_tx_dbm} (da ${x.tx_dbm})` : x.tx_dbm}</td>
+    <td class="num">${x.ant_dbi}</td><td class="num">−${x.loss_db}</td><td class="num">${x.erp_dbm}</td>
+    <td class="num">${x.h_agl}</td>${beam ? `<td class="num">${x.beamwidth_deg ? `${x.beamwidth_deg}° / ${x.tilt_deg}°` : "—"}</td>` : ""}</tr>`;
+  return `<details><summary class="muted">Parametri radio usati</summary>
+    <div class="tbl"><table>
+      <thead><tr><th></th><th>TX dBm</th><th>Antenna dBi</th><th>Cavo dB</th><th>ERP dBm</th><th>Altezza m</th>${beam ? "<th>Apertura / tilt</th>" : ""}</tr></thead>
+      <tbody>${items.map(tr).join("")}</tbody></table></div>
+    <p class="muted" style="font-size:.82rem">Perdita di sistema empirica −${R.system_loss_db} dB, tarata sui link reali visti da Mirano.
+      Limite di banda ${R.regulatory.band}: ${R.regulatory.max_erp_mw} mW ERP, duty cycle ≤ ${R.regulatory.duty_cycle_pct}%; la potenza TX viene ridotta se lo supererebbe.
+      ${beam ? "Il diagramma verticale è un'approssimazione simmetrica; il diagramma reale" : "Il diagramma reale"} e il disadattamento dell'antenna non sono modellati.</p>
+  </details>`;
 }
 const MESI = ["G","F","M","A","M","G","L","A","S","O","N","D"];
 function cellCls(v) { return v === 0 ? "z" : v < 50 ? "h1" : "h2"; }
@@ -412,22 +462,8 @@ function renderSites(c) {
     </article>`;
   }).join("");
 }
-function renderAntenna(c) {
-  $("#antrows").innerHTML = c.antennaScenarios.map(s => {
-    const delta = `${s.delta > 0 ? "+" : ""}${s.delta.toFixed(1)} dB`;
-    return `<tr${s.base ? ' style="font-weight:600"' : ""}><td>${s.gain.toFixed(1)} dBi${s.base ? " · configurazione" : ""}</td>
-      <td>${s.worst.toFixed(1)} dB</td><td>${delta}</td><td>${pill(s.verdict)}</td></tr>`;
-  }).join("");
-}
-function renderUncertainty(c) {
-  const pos = {worst: "peggior posizione entro l'incertezza", nominal: "coordinate nominali", best: "miglior micro-siting campionato"};
-  $("#uncrows").innerHTML = c.uncertaintyScenarios.map(s => `<tr>
-    <td>${esc(s.label)}</td><td>${s.worst.toFixed(1)} dB</td>
-    <td>${s.pass ? '<span class="pill ok">superato</span>' : '<span class="pill bad">non superato</span>'}</td>
-    <td>k=${s.k} · altezza ${s.heightDelta >= 0 ? "+" : ""}${s.heightDelta} m · perdita sistema ${s.systemLossDelta >= 0 ? "+" : ""}${s.systemLossDelta} dB · ${pos[s.positionMode]}</td></tr>`).join("");
-}
 function select(c) {
-  renderList(c); renderDetail(c); renderSites(c); renderAntenna(c); renderUncertainty(c); drawChain(c); drawOthers(c);
+  renderList(c); renderDetail(c); renderSites(c); drawChain(c); drawOthers(c);
 }
 select(D.chains[0]);
 </script>

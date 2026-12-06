@@ -297,6 +297,23 @@ c'è il rischio di sordità.
   - un rifugio che accetta un'antenna sull'edificio, in posizione poco visibile, potrebbe essere la
     strada più semplice (proprietario + forse esonero A.5): buon ripiego se lontano dai tralicci.
 
+### 2026-12-06: report più leggibile (intestazione, mappa, robustezza)
+
+Revisione del report sezione per sezione (lettori: autore e amici radioamatori, il gergo tecnico resta).
+
+- Intestazione: frase d'apertura con la conclusione (nodi nuovi, aggancio, tratta più lunga da provare);
+  tre cifre utili (repeater nuovi, salto più debole con soglia, cammino più lungo) al posto dei
+  conteggi di calcolo.
+- Mappa: rilievo allargato in orizzontale, inquadratura sulla catena selezionata, etichette dal lato
+  opposto alla catena, repeater esistenti più piccoli con nome al passaggio del mouse; legenda raggruppata.
+- Robustezza: un'unica tabella "Quanto è solida la catena N" sotto le tratte (caso peggiore, nominale,
+  favorevole, antenne 4 e 6 dBi); i parametri radio in una sezione chiusa.
+- **Soglia del caso peggiore da 10 a 0 dB**: lo scenario pessimistico somma già k = 1, antenne −1 m,
+  +3 dB di perdite e la posizione peggiore; chiedergli anche i 10 dB di riserva del nominale marcava
+  "sperimentale" ogni catena. Ora basta che il link chiuda. Non cambia l'ordine delle catene (la
+  robustezza è solo nel report): sulle 4 catene Santa Fosca il caso peggiore resta positivo
+  (catena 1: 3.3 dB), quindi tutte "reggono anche nel caso peggiore".
+
 ## Fase 2 — stato (2026-11-23): fatta, primo risultato sul caso Santa Fosca
 
 Codice: `mcplan/osm.py` (Overpass + cache 30 gg), `mcplan/access.py` (rete OSM, Dijkstra multi-sorgente da

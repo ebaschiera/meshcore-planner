@@ -28,18 +28,34 @@ def test_antenna_gain_sensitivity_counts_both_ends_of_new_new_hop():
     assert by_gain[6.0]["delta"] == 7.8
 
 
-def test_uncertainty_scenarios_mark_pessimistic_failure(monkeypatch):
+def test_uncertainty_scenarios_pessimistic_only_needs_the_link_to_close(monkeypatch):
     from types import SimpleNamespace
 
     ch = [SimpleNamespace(), SimpleNamespace()]
     nominal = [SimpleNamespace(margin_db={"bull": 12.0})]
 
     def fake_hop(a, b, spec):
-        margin = 5.0 if spec["position_mode"] == "worst" else 18.0
+        margin = worst_case if spec["position_mode"] == "worst" else 18.0
         return SimpleNamespace(margin_db={"bull": margin})
 
     monkeypatch.setattr(report, "_scenario_hop", fake_hop)
+    # the pessimistic case only needs the link to close (>= 0 dB), not the nominal 10 dB margin
+    worst_case = 5.0
+    scenarios = {s["key"]: s for s in report._uncertainty_scenarios(ch, nominal, 10.0)}
+    assert scenarios["pessimistic"]["pass"] is True
+    assert scenarios["pessimistic"]["threshold"] == 0.0
+    assert scenarios["nominal"]["pass"] is True and scenarios["nominal"]["threshold"] == 10.0
+    assert scenarios["favorable"]["worst"] == 18.0
+    worst_case = -0.5
     scenarios = {s["key"]: s for s in report._uncertainty_scenarios(ch, nominal, 10.0)}
     assert scenarios["pessimistic"]["pass"] is False
-    assert scenarios["nominal"]["pass"] is True
-    assert scenarios["favorable"]["worst"] == 18.0
+
+
+def test_landscape_widens_tall_bbox_only():
+    from mcplan import report
+
+    s, w, n, e = report._landscape((45.4, 11.7, 46.6, 12.4))
+    assert (s, n) == (45.4, 46.6) and w < 11.7 and e > 12.4
+    assert abs((w + e) / 2 - 12.05) < 1e-9
+    wide = (46.0, 10.0, 46.2, 13.0)
+    assert report._landscape(wide) == wide
