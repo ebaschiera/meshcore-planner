@@ -179,7 +179,8 @@ const KIND = {aerialway: "stazione impianto", comm_tower: "traliccio telecom", m
 const name = k => D.sites[k]?.name ?? k;
 const short = s => s.replace(/\s*\[[^\]]*\]$/, "").replace(/^\(senza nome\)$/, "senza nome");
 
-$("#gen").textContent = (D.discreet ? "solo siti senza strutture · " : "") + "calcolato il " + D.generated;
+$("#gen").textContent = (D.discreet ? "solo siti senza strutture · " : "") + "calcolato il " + D.generated
+  + (D.engine ? " · motore " + D.engine : "");
 $("h1").textContent = D.title;
 const c1 = D.chains[0];
 const listIt = a => a.length < 2 ? (a[0] ?? "") : a.slice(0, -1).join(", ") + " e " + a.at(-1);

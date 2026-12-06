@@ -91,6 +91,23 @@ Sui dati di dicembre 2026 il margine previsto separa i link osservati da quelli 
 (0,90 fra Prealpi e Dolomiti). Il modello tende a sottostimare le tratte diffrattive prealpine. Il tasso
 di falsi positivi si potrà misurare solo con prove sul campo.
 
+### Versioni del motore
+
+Il motore di calcolo ha un numero di versione (`ENGINE_VERSION` in `mcplan/__init__.py`), scritto
+nell'intestazione di ogni report, nell'output testuale della riga di comando e nella web app. Ogni
+calcolo della web app registra la versione con cui è stato fatto; quelli fatti con un motore diverso
+dall'attuale sono segnalati nell'elenco e si ricalcolano con "Riusa parametri".
+
+La versione cambia solo quando una modifica può cambiare le catene raccomandate: soglie, perdite
+empiriche, criteri e ordine della ricerca, regole su candidati, accessibilità o modello radio. Cambia
+la prima cifra per criteri nuovi o un modello fisico diverso, la seconda per parametri ritoccati.
+Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati sul campo in
+`config/transmitters.toml` non sono parte del motore.
+
+| Versione | Data | Modifiche |
+|---|---|---|
+| 1.0 | 2026-12-06 | Prima versione numerata: il motore descritto in questa pagina. I calcoli precedenti risultano "precedenti alla 1.0". |
+
 ## Dati esterni
 
 | Fonte | Uso | Cache |

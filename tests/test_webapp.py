@@ -89,3 +89,12 @@ def test_discreet_preference_is_on_by_default():
     assert cfg["discreet"]["prefer"] is True and cfg["discreet"]["enabled"] is False
     cfg = make_cfg(JobParams(lat=46.0, lon=12.0, prefer_discreet=False))
     assert cfg["discreet"]["prefer"] is False
+
+
+def test_page_and_reports_show_the_engine_version(tmp_path):
+    from mcplan import ENGINE_VERSION, report, webapp
+
+    page = webapp.index()
+    assert "__ENGINE__" not in page and f'const ENGINE = "{ENGINE_VERSION}"' in page
+    out = report.render({"title": "t", "engine": ENGINE_VERSION}, tmp_path / "r.html")
+    assert f'"engine":"{ENGINE_VERSION}"' in out.read_text()

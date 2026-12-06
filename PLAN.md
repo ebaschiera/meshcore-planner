@@ -484,6 +484,15 @@ struttura" non vuol dire terreno senza proprietario (Comune, Regole, privati).
   cache (fase link). Risultato: 2 nuovi nodi, GODZILLA Test → Col della Boia → Cima Venegiotta →
   Falcade, peggiore 20.6 dB.
 
+### 2026-12-06: versione del motore di calcolo
+- `ENGINE_VERSION` in `mcplan/__init__.py`, partenza da **1.0**, cioè il motore com'è oggi.
+  Compare nell'intestazione del report, nella prima riga dell'output testuale della CLI e nella web
+  app. Ogni job la salva in `state.json` all'avvio; l'elenco dei calcoli segnala quelli fatti con un
+  motore diverso (o "precedenti alla 1.0", senza versione), da ricalcolare con "Riusa parametri".
+- Si incrementa solo per modifiche che possono cambiare le catene (regola in CLAUDE.md), con una riga
+  nella tabella "Versioni del motore" del README: serve a capire se un suggerimento implementato ha
+  cambiato il motore sotto ai report già condivisi.
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 

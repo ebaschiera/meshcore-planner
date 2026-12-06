@@ -79,6 +79,7 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
     <div style="display:grid;gap:6px">
       <h1><span class="blaze"></span>MeshCore planner</h1>
       <p class="muted" style="margin:0">Scegli il punto d’arrivo sulla mappa e parti dalla rete MeshCore esistente o da una posizione precisa.</p>
+      <p class="muted" style="margin:0;font-size:.78rem">Motore di calcolo versione __ENGINE__</p>
     </div>
 
     <form id="f">
@@ -194,6 +195,14 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
 const $ = s => document.querySelector(s);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ENGINE = "__ENGINE__";
+// engine a finished job was computed with, flagged when it is not the current one
+function engineNote(j) {
+  if (!["done", "nochain"].includes(j.status)) return "";
+  if (j.engine === ENGINE) return ` · motore ${esc(j.engine)}`;
+  const old = j.engine ? `motore ${esc(j.engine)}` : "motore precedente alla 1.0";
+  return ` · <span class="warn" title="Calcolato con un motore diverso da quello attuale (${ENGINE}): con “Riusa parametri” lo si ricalcola">${old}</span>`;
+}
 const STATUS = {queued: ["neutral", "in coda"], running: ["warn", "in calcolo"], done: ["ok", "fatto"],
   nochain: ["bad", "nessuna catena"], error: ["bad", "errore"]};
 const VERD = {reliable: "promettente (modello)", marginal: "marginale", no: "non idoneo"};
@@ -360,7 +369,7 @@ async function loadJobs() {
     const robust = j.summary?.robust == null ? "robustezza non calcolata" : (j.summary.robust ? "regge anche nel caso peggiore" : "nel caso peggiore non chiude");
     const sum = j.summary ? `<span class="route">${esc(j.summary.new)} nodi nuovi · peggiore ${j.summary.worst} dB (${VERD[j.summary.verdict] || ""}) · ${robust}</span>` : "";
     return `<div class="job"><div class="top"><b>${esc(j.name)}${j.discreet ? " · discreto" : ""}</b><span class="pill ${cls}">${lab}</span></div>
-      <span class="muted" style="font-size:.78rem">${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}</span>${sum}
+      <span class="muted" style="font-size:.78rem">${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}${engineNote(j)}</span>${sum}
       <div class="acts">${j.status === "done" ? `<a class="btn" href="/r/${j.id}" target="_blank" rel="noopener">Report</a>` : ""}
         <button type="button" data-load="${j.id}">Riusa parametri</button>
         ${["queued", "running"].includes(j.status) ? `<button type="button" data-follow="${j.id}">Segui</button>` : `<button type="button" data-del="${j.id}">Elimina</button>`}</div></div>`;

@@ -23,6 +23,9 @@ storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.
 - Le decisioni di modello (soglie, perdite empiriche, ordine delle chiavi di ricerca) cambiano la
   catena raccomandata: dopo averle toccate rigenerare gli scenari Santa Fosca e confrontare con la
   versione precedente, spiegando nel commit o in `PLAN.md` cosa è cambiato e perché.
+- Ogni modifica che può cambiare le catene raccomandate incrementa `ENGINE_VERSION`
+  (`mcplan/__init__.py`) e aggiunge una riga alla tabella "Versioni del motore" del README. Grafica,
+  testi e ottimizzazioni con risultati identici non la toccano.
 - I test non devono usare la rete: simulare `nodes.fetch`, `cand_mod.build`, `compute_links`, il DB
   del bot (SQLite temporaneo) con `monkeypatch`, come nei test esistenti.
 

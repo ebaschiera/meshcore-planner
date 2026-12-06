@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import dem, landcover
+from . import ENGINE_VERSION, dem, landcover
 from . import search as search_mod
 from . import solar as solar_mod
 from .antennas import EU_869_MAX_ERP_DBM, EU_869_MAX_ERP_MW, EU_869_SOURCE, compliant_tx_dbm, erp_dbm
@@ -340,7 +340,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
         radio["source"] = hw_json(cfg["hardware"][spec["hardware"]], spec["h_agl"])
     origin = source or home
     title = cfg.get("title") or f"{origin['name'] if origin else 'Rete MeshCore'} → {target.name}"
-    return {"generated": date.today().isoformat(), "target": sites["target"], "source": source, "home": home,
+    return {"generated": date.today().isoformat(), "engine": ENGINE_VERSION, "target": sites["target"], "source": source, "home": home,
             "discreet": bool(cfg.get("discreet", {}).get("enabled")),
             "title": title, "minMargin": min_margin_db,
             "chains": chains, "sites": sites, "existing": existing, "solar": solar, "radio": radio,

@@ -108,6 +108,8 @@ strutturale fisso a due relay.
 - [ ] Coda persistente con recupero, cancellazione e limiti di concorrenza/risorse.
 - [ ] Autenticazione, autorizzazione, quote e protezione da input HTML/JavaScript.
 - [ ] Versionare cache, dataset e parametri del modello per rendere riproducibile ogni risultato.
+  Fatto in parte (2026-12-06): versione del motore (`ENGINE_VERSION`) nei report, nella web app e in
+  ogni job. Mancano versioni o date dei dati (OSM, DEM, nodi, `transmitters.toml`).
 - [ ] Aggiungere CI, copertura test, health check, logging strutturato e documentazione operativa.
 
 **Gate:** deployment riproducibile, aggiornabile e sicuro anche fuori dalla LAN.

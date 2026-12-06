@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 from typing import NamedTuple
 from pathlib import Path
 
+from . import ENGINE_VERSION
 from . import candidates as cand_mod
 from . import nodes as nodes_mod
 from . import rf as rf_mod
@@ -537,7 +538,7 @@ def main():
     ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args()
     best, L, _ = run(a.config, a.top, a.workers)
-    txt = describe(best, a.top)
+    txt = f"motore {ENGINE_VERSION}\n" + describe(best, a.top)
     print(txt)
     out = ROOT / "out"
     out.mkdir(exist_ok=True)

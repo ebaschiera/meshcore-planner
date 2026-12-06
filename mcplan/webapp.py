@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field, model_validator
 
 from .antennas import resolve as resolve_antenna
+from . import ENGINE_VERSION
 from . import nodes as nodes_mod
 from . import report as report_mod
 
@@ -178,7 +179,8 @@ def _worker():
         jid = _q.get()
         t0 = time.time()
         try:
-            _save(jid, status="running", started=datetime.now().isoformat(timespec="seconds"))
+            _save(jid, status="running", started=datetime.now().isoformat(timespec="seconds"),
+                  engine=ENGINE_VERSION)
             cfg = json.loads((_jdir(jid) / "config.json").read_text())
             data = report_mod.build(cfg, log=lambda m: _log(jid, str(m)))
             report_mod.render(data, _jdir(jid) / "report.html")
@@ -213,7 +215,7 @@ def _startup():
 # ---------- API ----------
 @app.get("/", response_class=HTMLResponse)
 def index():
-    return (WEB / "index.html").read_text()
+    return (WEB / "index.html").read_text().replace("__ENGINE__", ENGINE_VERSION)
 
 
 @app.get("/api/repeaters")
