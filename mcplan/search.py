@@ -116,13 +116,13 @@ def load_nodes(cfg, log=None):
                                                              "height_source": "standard del modello",
                                                              "height_source_type": "assumed"}), info=n))
     proven = [p.lower() for p in bb.get("proven", [])]
-    seen_keys = set()
-    if bb and bb.get("proven_from_bot", True):
-        for pair in observed_pairs():
-            seen_keys |= pair
+    # a repeater is verified by the bot only when its packets reach the bot regularly: a single
+    # packet relayed through it (e.g. a far island bridged once by a 150 km hop) is not enough
+    use_bot = bool(bb) and bb.get("proven_from_bot", True)
+    activity = bot_activity() if use_bot else {}
     for n in backbone:
         src = [lab for lab, ok in (("lista", any(n.name.lower().startswith(p) for p in proven)),
-                                   ("bot", n.key in seen_keys)) if ok]
+                                   ("bot", well_observed(*activity.get(n.key, (0, 0))))) if ok]
         n.info["proven"] = bool(src)
         n.info["proven_src"] = src
     bbk = {n.key for n in backbone}
@@ -144,8 +144,7 @@ def load_nodes(cfg, log=None):
                                         "height_source_type": "assumed"}),
                         info=dict(n, proven=False))
             (backbone if role == "backbone" else reusable).append(node)
-    if bb and bb.get("proven_from_bot", True):
-        activity = bot_activity()
+    if use_bot:
         for n in backbone + reusable:
             n.info["bot_paths"], n.info["bot_days"] = activity.get(n.key, (0, 0))
     c = cfg["constraints"]
@@ -217,12 +216,17 @@ def bot_activity() -> dict[str, tuple[int, int]]:
     return {k[:8]: (a.rows, len(a.days)) for k, a in obs.nodes.items()}
 
 
+def well_observed(rows: int, days: int) -> bool:
+    """True when the bot saw a repeater in enough advert paths over enough distinct days."""
+    from .negatives import MIN_DAYS, MIN_ROWS
+    return rows >= MIN_ROWS and days >= MIN_DAYS
+
+
 def anchor_evidence(node) -> int:
     """Bot evidence for a chain's first node: 0 well observed, 1 seen less often, 2 never seen."""
-    from .negatives import MIN_DAYS, MIN_ROWS
     info = node.info or {}
     rows, days = info.get("bot_paths", 0), info.get("bot_days", 0)
-    if rows >= MIN_ROWS and days >= MIN_DAYS:
+    if well_observed(rows, days):
         return 0
     return 1 if rows > 0 else 2
 

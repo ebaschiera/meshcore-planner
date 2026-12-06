@@ -493,6 +493,21 @@ struttura" non vuol dire terreno senza proprietario (Comune, Regole, privati).
   nella tabella "Versioni del motore" del README: serve a capire se un suggerimento implementato ha
   cambiato il motore sotto ai report già condivisi.
 
+### 2026-12-06: verificato dal bot solo con osservazioni regolari (motore 1.1)
+- Job web Santa Fosca (riquadro fino a 46,9 N): 1° catena con 1 nodo nuovo agganciato a
+  `IT-BZ-Bruneck-Sambock`, "verificato". Il bot non ha mai ricevuto un suo advert (0 percorsi): era
+  bastata una sola coppia di hop Sambock → Kaltern vista il 2026-12-01, dentro un pacchetto arrivato a
+  Mirano via Madrutta → Monte Gaggia → MastroPiccolo (Parma, 146 km) → Reggio2 → Corazzata BO.
+  Ogni nodo presente in una coppia osservata diventava un seme della BFS di `connected_backbone`, e
+  così l'isola altoatesina rientrava nonostante la correzione del 2026-11-24.
+- Dati del bot 2026-11-23 → 12-06: advert ricevuti da 286 repeater, fino a Roma e alla Liguria (6–8 hop,
+  di solito 1 advert in 13 giorni); **nessuno** dall'Alto Adige.
+- Fix: seme "bot" solo se `well_observed` (stesse soglie di `negatives`: ≥ 5 percorsi di advert in ≥ 3
+  giorni), la stessa usata da `anchor_evidence`. Gli archi osservati restano validi per la BFS.
+- Confronto: scenari CLI Santa Fosca (normale e discreto) identici. Job web: backbone collegato 89 → 57,
+  scartati 10 → 42 (tutto l'Alto Adige); 1° catena ora Sommaval → Col Mat → Monte Pore → Thule, 2 nodi
+  nuovi, 16,6 dB, aggancio visto dal bot in 50 percorsi; 2°–3° via Eagle repeater (15,5 dB).
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 

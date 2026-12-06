@@ -84,6 +84,12 @@ corrispondono a prestazioni misurate.
 - [ ] Sostituire i casi speciali 0/1/2 relay con una ricerca multi-hop lazy sul grafo.
 - [ ] Produrre alternative Pareto: minimo numero di nodi, massimo margine, accessibilità e resilienza.
 - [ ] Offrire una soluzione minima e una ridondata, evitando un singolo punto di guasto.
+- [x] Considerare verificato dal bot solo un repeater ricevuto con regolarità, non uno visto una volta
+  come hop (2026-12-06, motore 1.1: escludeva per errore l'isola altoatesina).
+- [ ] Decidere quanto pesa un aggancio solo previsto rispetto a un nodo nuovo: oggi una catena con 1
+  nodo e aggancio presunto batte una con 2 nodi e aggancio verificato.
+- [ ] Leggere gli archi del bot su un riquadro più ampio (oggi 10,5–14,2 E): i ponti via Emilia e Lombardia
+  restano invisibili.
 
 **Gate:** il risultato è il minimo rispetto all'insieme di candidati e vincoli dichiarati, senza un limite
 strutturale fisso a due relay.

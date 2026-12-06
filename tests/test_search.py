@@ -166,6 +166,31 @@ def test_chain_score_breaks_shared_bottleneck_ties_on_remaining_hops():
     assert s_near < s_far
 
 
+def test_bot_verifies_only_regularly_observed_repeaters(monkeypatch):
+    """A repeater seen once as a hop (an island bridged by a rare long link) is not a seed."""
+    from mcplan import search
+
+    hw = {"h_agl": 3, "tx_dbm": 22, "ant_dbi": 2, "loss_db": 0.5}
+    cfg = {
+        "target": {"name": "Arrivo", "lat": 46, "lon": 12.2, "h_agl": 3, "hardware": "local"},
+        "hardware": {"local": hw, "existing": hw},
+        "backbone": {"bbox": [45.5, 11.5, 46.9, 12.6], "freshness": ["active"], "proven": ["Lista"]},
+        "gap": {"bbox": [45.9, 11.9, 46.1, 12.3]},
+        "constraints": {"max_link_km": 60, "max_new_nodes": 2, "max_sac": "hiking",
+                        "max_walk_min": 120, "max_offtrail_m": 150},
+    }
+    reps = [{"public_key": f"{k}0000000000", "adv_name": name, "adv_lat": 46.5, "adv_lon": 12,
+             "freshness": "active"} for k, name in (("aa", "Lista 1"), ("bb", "Regolare"),
+                                                    ("cc", "Visto una volta"), ("dd", "Mai visto"))]
+    monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: reps)
+    monkeypatch.setattr(search.cand_mod, "build", lambda *a, **kw: [])
+    monkeypatch.setattr(search, "bot_activity", lambda: {"bb000000": (5, 3), "cc000000": (1, 1)})
+    _, backbone, _, _ = search.load_nodes(cfg)
+    src = {n.name: n.info["proven_src"] for n in backbone}
+    assert src == {"Lista 1": ["lista"], "Regolare": ["bot"], "Visto una volta": [], "Mai visto": []}
+    assert {n.name: n.info["bot_paths"] for n in backbone}["Visto una volta"] == 1
+
+
 def test_anchor_evidence_classes():
     from mcplan import search
 

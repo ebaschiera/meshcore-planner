@@ -42,8 +42,9 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
 1. **Rete esistente** (`nodes.py`, `observed.py`, `search.py`). Scarica i repeater dalla mappa
    pubblica MeshCore e li classifica per freschezza in base all'ultima ricezione registrata dalla mappa.
    L'orologio del nodo non viene usato perché molti repeater lo hanno fermo al 2024 o al 1970.
-   Un repeater è "verificato" se compare in una lista configurata o nei percorsi reali ricevuti da un
-   [meshcore-bot](https://github.com/agessaman/meshcore-bot) locale. Gli altri valgono solo se
+   Un repeater è "verificato" se compare in una lista configurata o se un
+   [meshcore-bot](https://github.com/agessaman/meshcore-bot) locale ne riceve i pacchetti con
+   regolarità (almeno 5 percorsi di advert in almeno 3 giorni diversi). Gli altri valgono solo se
    raggiungibili dai verificati con link osservati o previsti. Le isole scollegate vengono scartate.
 2. **Siti candidati** (`candidates.py`, `osm.py`, `landcover.py`). Cime, rifugi, bivacchi, tralicci
    per telecomunicazioni, stazioni degli impianti. In modalità "discreta" anche dossi senza nome
@@ -107,6 +108,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | Versione | Data | Modifiche |
 |---|---|---|
 | 1.0 | 2026-12-06 | Prima versione numerata: il motore descritto in questa pagina. I calcoli precedenti risultano "precedenti alla 1.0". |
+| 1.1 | 2026-12-06 | Un repeater è verificato dal bot solo se ne riceve i pacchetti con regolarità (5 percorsi in 3 giorni), non più se compare una volta in un percorso. Esclude le isole collegate solo da passaggi rari, come l'Alto Adige. |
 
 ## Dati esterni
 
