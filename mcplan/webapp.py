@@ -220,7 +220,7 @@ def repeaters(s: float, w: float, n: float, e: float):
     for r in nodes_mod.repeaters((s, w, n, e),
                                  include_freshness={"active", "dormant", "unknown"}):
         out.append({"name": r["adv_name"].replace("�", ""), "lat": r["adv_lat"], "lon": r["adv_lon"],
-                    "freshness": r["freshness"], "last": (r.get("last_advert") or "")[:10]})
+                    "freshness": r["freshness"], "last": r["last_heard"][:10]})
     return out[:2000]
 
 

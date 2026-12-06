@@ -37,3 +37,27 @@ def test_repeaters_filters_by_class_not_calendar_cutoff(monkeypatch):
     got = nodes.repeaters((45, 11, 47, 13), now=NOW,
                           include_freshness={"active", "dormant"})
     assert [n["freshness"] for n in got] == ["active", "dormant"]
+
+
+def test_last_heard_prefers_map_reception_over_node_clock():
+    stuck = {"last_advert": "2024-05-15T08:57:57.000Z", "updated_date": "2026-11-20T19:58:37.000Z"}
+    assert nodes.last_heard(stuck) == "2026-11-20T19:58:37.000Z"
+    assert nodes.last_heard({"last_advert": "2026-11-20T00:00:00Z", "updated_date": "garbage"}) \
+        == "2026-11-20T00:00:00Z"
+    assert nodes.last_heard({"last_advert": "2026-11-20T00:00:00Z"}) == "2026-11-20T00:00:00Z"
+    assert nodes.last_heard({}) == ""
+
+
+def test_repeaters_classify_stuck_rtc_by_map_reception(monkeypatch):
+    raw = [
+        {"type": 2, "adv_lat": 46.0, "adv_lon": 12.0, "last_advert": "2024-05-15T00:00:00Z",
+         "updated_date": "2026-11-22T00:00:00Z"},
+        {"type": 2, "adv_lat": 46.1, "adv_lon": 12.1, "last_advert": "1970-01-01T00:00:00Z",
+         "updated_date": "2026-09-01T00:00:00Z"},
+        {"type": 2, "adv_lat": 46.2, "adv_lon": 12.2, "last_advert": "2026-11-23T00:00:00Z",
+         "updated_date": "2025-01-01T00:00:00Z"},
+    ]
+    monkeypatch.setattr(nodes, "fetch", lambda: raw)
+    got = nodes.repeaters((45, 11, 47, 13), now=NOW)
+    assert [n["freshness"] for n in got] == ["active", "dormant", "dead"]
+    assert got[0]["last_heard"] == "2026-11-22T00:00:00Z"

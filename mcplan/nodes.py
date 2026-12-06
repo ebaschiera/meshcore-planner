@@ -50,18 +50,38 @@ def fetch(max_age_h: float = 24) -> list[dict]:
     return json.loads(data)
 
 
+def _parse_time(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        t = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def last_heard(node: Mapping) -> str:
+    """When the public map last received the node.
+
+    ``updated_date`` is set by the map server when an uploader reports the node; ``last_advert`` is the
+    timestamp written by the node itself, and many repeaters have an RTC stuck in 2024 or 1970 after a
+    reboot. The node clock is used only when the server date is missing or unreadable.
+    """
+    for key in ("updated_date", "last_advert"):
+        if _parse_time(node.get(key)) is not None:
+            return node[key]
+    return ""
+
+
 def freshness(last_advert: str, now: datetime | None = None,
               window: FreshnessWindow | Mapping | None = None) -> str:
     window = window if isinstance(window, FreshnessWindow) else FreshnessWindow.from_mapping(window)
     now = now or datetime.now(timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
-    try:
-        t = datetime.fromisoformat(last_advert.replace("Z", "+00:00"))
-    except Exception:
+    t = _parse_time(last_advert)
+    if t is None:
         return "unknown"
-    if t.tzinfo is None:
-        t = t.replace(tzinfo=timezone.utc)
     age = (now - t).total_seconds() / 86400
     if age < -window.future_tolerance_days:
         return "unknown"       # clock too far in the future
@@ -86,10 +106,11 @@ def repeaters(bbox=(43.5, 10.5, 47.2, 14.2), *,
             continue
         if not (la0 < n["adv_lat"] < la1 and lo0 < n["adv_lon"] < lo1):
             continue
-        state = freshness(n.get("last_advert", ""), now=now, window=window)
+        heard = last_heard(n)
+        state = freshness(heard, now=now, window=window)
         if include_freshness is not None and state not in include_freshness:
             continue
-        n = dict(n, freshness=state)
+        n = dict(n, freshness=state, last_heard=heard)
         out.append(n)
     return out
 

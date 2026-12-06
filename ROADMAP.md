@@ -18,8 +18,8 @@ Il planner, finché non completa la Fase 2, va presentato come strumento di pres
 - [x] Rigenerare gli scenari Santa Fosca e confrontare siti, tempi e graduatoria con i risultati precedenti.
 - [x] Rendere sicuro l'inserimento dei dati JSON nel report HTML.
 - [x] Eliminare date di cutoff assolute e introdurre finestre temporali relative/configurabili.
-- [ ] Calcolare la freschezza da `updated_date` della mappa (ora di ricezione) e non da `last_advert`
-  (orologio del nodo): 40 repeater su 146 nell'area risultano "dead" per un RTC fermo al 2024/1970,
+- [x] Calcolare la freschezza da `updated_date` della mappa (ora di ricezione) e non da `last_advert`
+  (orologio del nodo): 40 repeater su 146 nell'area risultavano "dead" per un RTC fermo al 2024/1970,
   tra cui `IT-VEN-Sospirolo-L`, aggancio della catena Santa Fosca, visto 60 volte dal bot (2026-12-06).
 
 **Gate:** suite automatica verde e nessun sito favorito da una strada esplicitamente privata o vietata.

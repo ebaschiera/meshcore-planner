@@ -105,7 +105,7 @@ def _node_json(n):
     }
     if n.info:
         o["proven"] = bool(n.info.get("proven"))
-        o["last"] = (n.info.get("last_advert") or "")[:10]
+        o["last"] = (n.info.get("last_heard") or "")[:10]
         o["freshness"] = n.info.get("freshness")
         if n.info.get("reach"):
             o["reach"] = n.info["reach"]

@@ -209,7 +209,7 @@ async function loadRepeaters() {
     for (const n of list) {
       const c = n.freshness === "active" ? css("--exist") : css("--dorm");
       L.circleMarker([n.lat, n.lon], {radius: 4.5, color: c, weight: 1.5, fillColor: c, fillOpacity: .85})
-        .bindTooltip(`${esc(n.name)}<br><span style="opacity:.7">ultimo advert ${esc(n.last)}</span>`).addTo(reps);
+        .bindTooltip(`${esc(n.name)}<br><span style="opacity:.7">ultima ricezione sulla mappa ${esc(n.last)}</span>`).addTo(reps);
     }
   } catch (e) { /* map stays usable without the overlay */ }
 }

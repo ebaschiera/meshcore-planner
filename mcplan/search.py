@@ -409,8 +409,8 @@ def describe(best, top=15):
                              + ("  CROCE DI VETTA" if st.summit_cross else "")
                              + (f"  AREA PROTETTA: {', '.join(st.protected)}" if st.protected else ""))
             if n.role == "dormant":
-                lines.append(f"      DIPENDE DA nodo dormiente {n.name} (ultimo advert "
-                             f"{n.info.get('last_advert','?')[:10]})")
+                lines.append(f"      DIPENDE DA nodo dormiente {n.name} (ultima ricezione sulla mappa "
+                             f"{n.info.get('last_heard', '?')[:10]})")
     return "\n".join(lines)
 
 

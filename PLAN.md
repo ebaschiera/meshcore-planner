@@ -232,6 +232,11 @@ Risultati (`data/calibration_negatives_2026-12-06.txt`, coppie in `data/observed
 - Scoperto un bug di Fase 0: `last_advert` è l'orologio del nodo. 40 repeater su 146 nell'area hanno
   RTC al 2024/1970 e risultano "dead" pur essendo attivi (`updated_date` della mappa recente e visti dal
   bot), compreso `IT-VEN-Sospirolo-L`.
+- Correzione: `nodes.last_heard()` usa `updated_date` (ricezione lato server) e ricade su `last_advert`
+  solo se manca. Backbone Santa Fosca da 28 a 34 repeater. Con la regola vecchia la prima catena si
+  agganciava a `IT-VEN-BL Tambre` invece che a Sospirolo, con lo stesso link peggiore (18,0 dB
+  Col Mat → traliccio Fertazza). Prima catena ora: Sospirolo → Col Mat → traliccio Fertazza → Thule;
+  discreta invariata (APOLLO 26 → Col Mat → Monte Pore → Thule, 16,6 dB).
 
 ## Fase 2 — stato (2026-11-23): fatta, primo risultato sul caso Santa Fosca
 
