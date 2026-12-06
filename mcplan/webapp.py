@@ -150,11 +150,21 @@ def _jdir(jid: str) -> Path:
     return JOBS / jid
 
 
+def _with_source(st: dict, d: Path) -> dict:
+    """Fill the departure name of jobs saved before it was stored in the state."""
+    if "source" not in st:
+        try:
+            st["source"] = (json.loads((d / "params.json").read_text()).get("source") or {}).get("name")
+        except (OSError, ValueError):
+            st["source"] = None
+    return st
+
+
 def _state(jid: str) -> dict:
     p = _jdir(jid) / "state.json"
     if not p.exists():
         raise HTTPException(404, "calcolo non trovato")
-    return json.loads(p.read_text())
+    return _with_source(json.loads(p.read_text()), p.parent)
 
 
 def _save(jid: str, **kw) -> dict:
@@ -237,8 +247,8 @@ def create_job(p: JobParams):
     d.mkdir(parents=True)
     (d / "params.json").write_text(p.model_dump_json())
     (d / "config.json").write_text(json.dumps(make_cfg(p), ensure_ascii=False, indent=1))
-    _save(jid, id=jid, status="queued", name=p.name, lat=p.lat, lon=p.lon, discreet=p.discreet,
-          created=datetime.now().isoformat(timespec="seconds"))
+    _save(jid, id=jid, status="queued", name=p.name, source=p.source.name if p.source else None,
+          lat=p.lat, lon=p.lon, discreet=p.discreet, created=datetime.now().isoformat(timespec="seconds"))
     _q.put(jid)
     return {"id": jid}
 
@@ -248,7 +258,7 @@ def list_jobs():
     out = []
     for d in sorted(JOBS.glob("*/state.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]:
         try:
-            out.append(json.loads(d.read_text()))
+            out.append(_with_source(json.loads(d.read_text()), d.parent))
         except Exception:
             pass
     return out

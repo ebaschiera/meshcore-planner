@@ -196,6 +196,7 @@ const $ = s => document.querySelector(s);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const ENGINE = "__ENGINE__";
+const jobTitle = j => j.source ? `${j.source} → ${j.name}` : j.name;
 // engine a finished job was computed with, flagged when it is not the current one
 function engineNote(j) {
   if (!["done", "nochain"].includes(j.status)) return "";
@@ -349,7 +350,7 @@ function follow(id) {
       const [cls, lab] = STATUS[j.status] || ["neutral", j.status];
       const el = $("#current"); el.hidden = false;
       el.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
-          <h2>${esc(j.name)}</h2><span class="pill ${cls}">${lab}</span></div>
+          <h2>${esc(jobTitle(j))}</h2><span class="pill ${cls}">${lab}</span></div>
         ${j.status === "done" ? `<p class="route" style="margin:0">${esc(j.summary.route)}</p><a class="btn" style="justify-self:start" href="/r/${id}" target="_blank" rel="noopener">Apri il report</a>` : ""}
         ${j.error ? `<p class="bad" style="margin:0">${esc(j.error)}</p>` : ""}
         ${j.status === "queued" && j.queue_len > 1 ? `<p class="muted" style="margin:0">Davanti in coda: ${j.queue_len - 1}</p>` : ""}
@@ -368,7 +369,7 @@ async function loadJobs() {
     const [cls, lab] = STATUS[j.status] || ["neutral", j.status];
     const robust = j.summary?.robust == null ? "robustezza non calcolata" : (j.summary.robust ? "regge anche nel caso peggiore" : "nel caso peggiore non chiude");
     const sum = j.summary ? `<span class="route">${esc(j.summary.new)} nodi nuovi · peggiore ${j.summary.worst} dB (${VERD[j.summary.verdict] || ""}) · ${robust}</span>` : "";
-    return `<div class="job"><div class="top"><b>${esc(j.name)}${j.discreet ? " · discreto" : ""}</b><span class="pill ${cls}">${lab}</span></div>
+    return `<div class="job"><div class="top"><b>${esc(jobTitle(j))}${j.discreet ? " · discreto" : ""}</b><span class="pill ${cls}">${lab}</span></div>
       <span class="muted" style="font-size:.78rem">${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}${engineNote(j)}</span>${sum}
       <div class="acts">${j.status === "done" ? `<a class="btn" href="/r/${j.id}" target="_blank" rel="noopener">Report</a>` : ""}
         <button type="button" data-load="${j.id}">Riusa parametri</button>
