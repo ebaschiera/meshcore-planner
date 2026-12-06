@@ -41,6 +41,10 @@ storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.
   Cercare il processo con `ps aux | grep "[.]venv/bin/uvicorn"`.
 - Se cambiano le regole dell'accessibilità, incrementare `access.CACHE_VERSION` invece di cancellare
   `cache/`: riscaricare i dati da Overpass costa molti minuti.
+- Il container ha `mem_limit: 2g`. Un job web che finisce in "interrotto da un riavvio del servizio"
+  senza traceback è quasi sempre un OOM: controllare `journalctl -k | grep -i oom`. Nelle zone di
+  montagna la rete sentieri supera i 2 milioni di nodi: elaborare i dati OSM un riquadro alla volta
+  (`osm.ways_tiles`), mai tutti insieme come dict Python.
 - Overpass è lento e a volte rifiuta: `osm.py` ha failover tra endpoint, non aggiungere retry aggressivi.
 
 ## Messa in servizio
