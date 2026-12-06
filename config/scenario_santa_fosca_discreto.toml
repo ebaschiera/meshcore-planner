@@ -31,6 +31,13 @@ proven = ["IT-VEN-Sospirolo-L", "IT-VEN-Sommaval_BL", "APOLLO 26", "QDP RPT 1 Ce
 [gap]
 bbox = [46.05, 11.80, 46.60, 12.40]
 
+[rf]
+# trasmettitori vicini (broadcast, telefonia) possono rendere sordo il ricevitore LoRa: vedi mcplan/rf.py
+exclude = false          # false = penalità nella graduatoria e avviso; true = scarta i siti
+high_radius_m = 300      # alta potenza (OSM communication:television/radio/mobile_phone, o voce manuale)
+unknown_radius_m = 150   # tralicci senza indicazione del servizio
+filtered_radius_m = 50   # se hardware.p1pro.rx_filter = true (passa-banda a 869 MHz)
+
 [constraints]
 max_walk_min = 120
 max_offtrail_m = 150
@@ -42,12 +49,14 @@ max_tree_frac = 0.3
 
 [discreet]
 enabled = true
+prefer = true
 dem_points = true          # anche dossi e spalle di cresta senza nome dal DSM
 kinds = ["peak", "dem_point"]
 exclude_protected = true
 min_infra_m = 300
 
 [hardware.p1pro]
+rx_filter = false        # filtro passa-banda a 869 MHz davanti al ricevitore
 tx_dbm = 22.0
 ant_dbi = 2.0
 loss_db = 0.5

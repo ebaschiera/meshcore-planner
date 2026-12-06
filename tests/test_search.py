@@ -151,7 +151,7 @@ def test_chain_score_breaks_shared_bottleneck_ties_on_remaining_hops():
     by_key = {n.key: n for n in (far, near)}
     s_far, _ = search.chain_score([far, col, mast, thule], L, by_key)
     s_near, hops = search.chain_score([near, col, mast, thule], L, by_key)
-    assert s_far[:6] == s_near[:6]          # same bottleneck: tie before the new key
+    assert s_far[:7] == s_near[:7]          # same bottleneck: tie up to the worst margin
     assert s_near < s_far
     assert len(hops) == 3
 
@@ -177,3 +177,61 @@ def test_anchor_evidence_classes():
     assert search.anchor_evidence(node(bot_paths=1, bot_days=1)) == 1
     assert search.anchor_evidence(node()) == 2
     assert search.anchor_evidence(search.Node("s", "s", 46, 12, "source", None)) == 2
+
+
+def test_chain_score_penalises_new_sites_near_transmitters():
+    from types import SimpleNamespace
+    from mcplan import search
+
+    def node(key, role, risk=None):
+        site = SimpleNamespace(walk_min=40, rf_risk=risk) if role == "new" else None
+        return search.Node(key, key, 46, 12, role, None, site=site, info={"reach": {"how": "proven"}})
+
+    hook, target = node("hook", "backbone"), node("t", "target")
+    mast = node("mast", "new", risk={"m": 0, "class": "high"})
+    peak = node("peak", "new")
+    L = {("hook", "mast"): 30.0, ("mast", "t"): 40.0, ("hook", "peak"): 16.6, ("peak", "t"): 20.0}
+    L = {k: SimpleNamespace(margin_db={"bull": m}) for k, m in L.items()}
+    s_mast, _ = search.chain_score([hook, mast, target], L, {"hook": hook})
+    s_peak, _ = search.chain_score([hook, peak, target], L, {"hook": hook})
+    assert (s_mast.rf_risk, s_peak.rf_risk) == (1, 0)
+    assert s_peak < s_mast                  # weaker but clean chain ranks first
+    L[("peak", "t")] = SimpleNamespace(margin_db={"bull": 5.0})
+    s_peak, _ = search.chain_score([hook, peak, target], L, {"hook": hook})
+    assert s_mast < s_peak                  # ... but not if it drops to a worse verdict class
+
+
+def test_known_transmitters_file(tmp_path):
+    from mcplan import search
+
+    f = tmp_path / "tx.toml"
+    f.write_text('[[transmitter]]\nlat = 46.4\nlon = 12.0\nclass = "high"\nnote = "foto"\n')
+    assert search.known_transmitters(f) == [{"lat": 46.4, "lon": 12.0, "class": "high", "note": "foto"}]
+    assert search.known_transmitters(tmp_path / "missing.toml") == []
+
+
+def test_discreet_issues_and_preference():
+    from types import SimpleNamespace
+    from mcplan import search
+
+    disc = {"kinds": ["peak", "dem_point"], "exclude_protected": True, "min_infra_m": 300}
+    site = lambda **kw: SimpleNamespace(**{"kind": "peak", "protected": [], "infra_m": 1000.0, **kw})
+    assert search.discreet_issues(site(), disc) == []
+    assert search.discreet_issues(site(kind="alpine_hut", infra_m=0.0), disc) == ["struttura esistente"]
+    assert search.discreet_issues(site(infra_m=120.0, protected=["Parco"]), disc) == [
+        "area protetta", "a 120 m da rifugi, impianti o tralicci"]
+
+    def node(key, role, issues=()):
+        s = SimpleNamespace(walk_min=40, rf_risk=None, not_discreet=list(issues)) if role == "new" else None
+        return search.Node(key, key, 46, 12, role, None, site=s, info={"reach": {"how": "proven"}})
+
+    hook, target = node("hook", "backbone"), node("t", "target")
+    hut, peak = node("hut", "new", ["struttura esistente"]), node("peak", "new")
+    L = {("hook", "hut"): 30.0, ("hut", "t"): 40.0, ("hook", "peak"): 16.6, ("peak", "t"): 20.0}
+    L = {k: SimpleNamespace(margin_db={"bull": m}) for k, m in L.items()}
+    s_hut, _ = search.chain_score([hook, hut, target], L, {"hook": hook})
+    s_peak, _ = search.chain_score([hook, peak, target], L, {"hook": hook})
+    assert s_peak < s_hut
+    s_hut, _ = search.chain_score([hook, hut, target], L, {"hook": hook}, prefer_discreet=False)
+    s_peak, _ = search.chain_score([hook, peak, target], L, {"hook": hook}, prefer_discreet=False)
+    assert s_hut < s_peak

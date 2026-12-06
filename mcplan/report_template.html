@@ -338,7 +338,7 @@ function hookLabel(c) {
   return pred ? `aggancio presunto · ${pred} ${pred === 1 ? "salto previsto" : "salti previsti"}` : "aggancio osservato";
 }
 function renderList(sel) {
-  $("#chains").innerHTML = `<h2>Catene</h2><p class="muted" style="font-size:.85rem">Ordinate per nodi nuovi, qualità del link peggiore, aggancio verificato, tempo d'accesso e quanto spesso il bot vede il repeater d'aggancio.</p>` +
+  $("#chains").innerHTML = `<h2>Catene</h2><p class="muted" style="font-size:.85rem">Ordinate per nodi nuovi, qualità del link peggiore, aggancio verificato, vicinanza a trasmettitori potenti, siti discreti prima di quelli con strutture, tempo d'accesso e quanto spesso il bot vede il repeater d'aggancio.</p>` +
     D.chains.map((c, i) => {
       const route = c.nodes.map(k => short(name(k))).join(" → ");
       return `<button class="chain" data-i="${i}" aria-pressed="${c === sel}">
@@ -346,6 +346,8 @@ function renderList(sel) {
         <span class="route">${esc(route)}</span>
         <span class="meta">${pill(c.worstVerdict)}<span class="pill neutral num">peggiore ${c.worst.toFixed(1)} dB</span>
           ${D.source ? "" : `<span class="pill ${c.proven ? "ok" : "warn"}">${c.proven ? "aggancio verificato" : hookLabel(c)}</span>`}
+          ${c.nonDiscreet ? `<span class="pill neutral">${c.nonDiscreet === 1 ? "1 sito non discreto" : `${c.nonDiscreet} siti non discreti`}</span>` : ""}
+          ${c.rfRisk ? `<span class="pill warn">${c.rfRisk === 1 ? "1 sito vicino a trasmettitori" : `${c.rfRisk} siti vicini a trasmettitori`}</span>` : ""}
           <span class="pill ${c.robust ? "ok" : "bad"}">${c.robust ? "supera scenario pessimistico" : "sperimentale: fallisce scenario pessimistico"}</span></span>
       </button>`;
     }).join("");
@@ -393,7 +395,7 @@ function renderSites(c) {
            <div><b>${esc(s.cover)}</b><span>suolo entro 30 m</span></div>
            <div><b class="num">${s.infra == null ? "–" : s.infra + " m"}</b><span>da rifugi, impianti, tralicci</span></div>
            <div><b class="mono" style="font-size:.85rem">${s.lat}, ${s.lon}</b><span>coordinate</span></div>
-         </div>${s.cross ? `<p class="pill warn" style="justify-self:start">Croce di vetta: cima frequentata, meglio qualche decina di metri sotto, fuori vista</p>` : ""}${s.protected?.length ? `<p class="pill warn" style="justify-self:start">Area protetta: ${esc(s.protected.join(", "))}</p>` : ""}`;
+         </div>${s.cross ? `<p class="pill warn" style="justify-self:start">Croce di vetta: cima frequentata, meglio qualche decina di metri sotto, fuori vista</p>` : ""}${s.protected?.length ? `<p class="pill warn" style="justify-self:start">Area protetta: ${esc(s.protected.join(", "))}</p>` : ""}${s.rf ? `<p class="pill warn" style="justify-self:start">Rischio di sordità: a ${s.rf.m} m da ${esc(s.rf.label)} (soglia ${s.rf.radius_m} m${s.rf.filtered ? ", con filtro a 869 MHz" : ""}). Prevedere un filtro passa-banda a 869 MHz e verificare la ricezione sul posto.</p>` : ""}${s.notDiscreet?.length ? `<p class="muted" style="font-size:.82rem">Non discreto: ${esc(s.notDiscreet.join(", "))}. Serve l'accordo con chi gestisce la struttura.</p>` : ""}`;
     if (!sol) return `<article class="site">${head}<p class="muted">Verifica solare non calcolata.</p></article>`;
     const V = sol.variants, A = V.A;
     const row = (lab, arr, fmt = v => v.toFixed(0), cls = () => "") => `<tr><td>${lab}</td>${arr.map(v => `<td class="${cls(v)}">${fmt(v)}</td>`).join("")}</tr>`;

@@ -10,13 +10,14 @@ from shapely.ops import unary_union
 
 from scipy.ndimage import maximum_filter, minimum_filter
 
-from . import access, dem, landcover, osm
+from . import access, dem, landcover, osm, rf
 
 INFRA_KINDS = {"aerialway", "comm_tower", "mast", "alpine_hut", "wilderness_hut", "shelter", "hut",
                "observation_tower"}
 
-KIND_PRIORITY = {  # lower = better host (people/infrastructure to ask, power, maintenance)
-    "aerialway": 0, "comm_tower": 0, "alpine_hut": 1, "mast": 1, "hut": 2,
+KIND_PRIORITY = {  # lower = better host when deduplicating sites closer than dedup_m
+    # masts come after huts: their own transmitters can desensitise the LoRa receiver (see rf.py)
+    "aerialway": 0, "alpine_hut": 1, "comm_tower": 2, "mast": 2, "hut": 2,
     "wilderness_hut": 2, "shelter": 3, "observation_tower": 3, "peak": 4,
 }
 
@@ -40,6 +41,9 @@ class Site:
     tree_frac: float = 0.0
     infra_m: float = math.inf        # distance to nearest hut/lift/tower/building feature
     summit_cross: bool = False
+    rf_near: dict = field(default_factory=dict)  # class -> (m, label) of nearest risky transmitter
+    rf_risk: dict | None = None      # set by the search from the scenario's [rf] rule
+    not_discreet: list = field(default_factory=list)  # why the site is not discreet (empty = it is)
 
     def label(self) -> str:
         return f"{self.name or '(senza nome)'} [{self.kind}]"
@@ -109,13 +113,15 @@ def dem_points(bbox, step_m=100.0, window_m=900.0, min_relief_m=40.0) -> list[Si
     return out
 
 
-def build(bbox, max_sac="mountain_hiking", dedup_m=120.0, with_dem_points=False, log=None) -> list[Site]:
+def build(bbox, max_sac="mountain_hiking", dedup_m=120.0, with_dem_points=False, log=None,
+          known_tx=()) -> list[Site]:
     log = log or (lambda m: None)
     log("siti candidati da OSM (cime, rifugi, tralicci, impianti)...")
     feats = osm.candidate_features(bbox, log=log)
     am = access.build(bbox, max_sac, log=log)
     log("aree protette...")
     prot = _protected_polys(bbox, log=log)
+    txs = rf.transmitters(feats, known_tx)
     lifts = [(e.get("lat") or e["center"]["lat"], e.get("lon") or e["center"]["lon"])
              for e in feats if "aerialway" in e.get("tags", {})]
     lift_xy = np.array([access._xy(np.array([a]), np.array([b])) for a, b in lifts]).reshape(-1, 2)
@@ -160,4 +166,5 @@ def build(bbox, max_sac="mountain_hiking", dedup_m=120.0, with_dem_points=False,
         if len(infra_xy):
             s.infra_m = float(np.min(np.hypot(*(infra_xy - p).T)))
         s.landcover, s.tree_frac = landcover.around(bbox, s.lat, s.lon, 30.0)
+        s.rf_near = rf.nearest(s.lat, s.lon, txs)
     return kept

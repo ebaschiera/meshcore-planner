@@ -6,6 +6,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY mcplan ./mcplan
+# trasmettitori verificati a mano, letti da ogni calcolo
+COPY config/transmitters.toml ./config/transmitters.toml
 # cache/ (DEM, OSM, WorldCover, solare, nodi) e out/ (calcoli) sono volumi
 USER 1000:1000
 EXPOSE 8099

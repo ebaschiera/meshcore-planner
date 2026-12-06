@@ -26,7 +26,7 @@ def test_make_cfg_bbox_and_sector():
     assert cfg["constraints"]["min_margin_db"] == 12
     assert cfg["freshness"] == {"active_days": 14, "dormant_days": 180,
                                 "future_tolerance_days": 2}
-    assert "discreet" not in cfg
+    assert cfg["discreet"]["enabled"] is False
 
 
 def test_full_circle_and_discreet():
@@ -75,3 +75,17 @@ def test_job_rejects_coincident_endpoints():
 
     with pytest.raises(ValueError, match="coordinate diverse"):
         JobParams(lat=46.0, lon=12.0, source={"lat": 46.0, "lon": 12.0})
+
+
+def test_rf_options_reach_the_scenario():
+    cfg = make_cfg(JobParams(lat=46.0, lon=12.0))
+    assert cfg["rf"] == {"exclude": False} and cfg["hardware"]["p1pro"]["rx_filter"] is False
+    cfg = make_cfg(JobParams(lat=46.0, lon=12.0, rf_exclude=True, rx_filter=True))
+    assert cfg["rf"] == {"exclude": True} and cfg["hardware"]["p1pro"]["rx_filter"] is True
+
+
+def test_discreet_preference_is_on_by_default():
+    cfg = make_cfg(JobParams(lat=46.0, lon=12.0))
+    assert cfg["discreet"]["prefer"] is True and cfg["discreet"]["enabled"] is False
+    cfg = make_cfg(JobParams(lat=46.0, lon=12.0, prefer_discreet=False))
+    assert cfg["discreet"]["prefer"] is False

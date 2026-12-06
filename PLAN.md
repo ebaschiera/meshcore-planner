@@ -252,6 +252,51 @@ Risultati (`data/calibration_negatives_2026-12-06.txt`, coppie in `data/observed
   Sommaval → Col Mat → Monte Pore → Thule (16,6 dB). Tambre (4 percorsi) non è più fra i primi.
   Report ripubblicati il 2026-12-06.
 
+### 2026-12-06: trasmettitori vicini e rischio di sordità
+Segnalazione di radioamatori: i tralicci broadcast/telefonia irradiano centinaia di W o kW a poche decine
+di MHz da 869 (LTE 800 791–821, GSM/LTE 900 925–960, DVB-T fino a 694, FM). Le schede LoRa non hanno
+preselettore: a decine di metri il bloccaggio può costare decine di dB e far perdere proprio i link
+deboli e lunghi. Ordine di grandezza: 1 kW ERP a 50 m nel fascio ≈ −3 dBm all'antenna.
+- `mcplan/rf.py`: tralicci OSM classificati da `communication:*` (alta potenza: TV, radio, telefonia;
+  basso rischio: solo ponti radio; sconosciuto) + voci manuali in `config/transmitters.toml`.
+  Raggi di rischio 300 m (alta), 150 m (sconosciuto), 50 m se `hardware.p1pro.rx_filter = true`.
+- Penalità di default (`ChainScore.rf_risk`, dopo i salti previsti e prima del tempo a piedi e del
+  margine); `[rf].exclude = true` scarta i siti. Avviso nel testo, nella scheda del sito e sulla catena.
+  I tralicci non sono più preferiti ai rifugi nella deduplicazione dei siti.
+- Traliccio Cima Fertazza: OSM dice solo "communication". Foto dell'8 marzo 2026: traliccio di
+  telefonia mobile (pannelli settoriali in cima e lungo il fusto) con decine di ponti radio, più due pali
+  VHF/UHF entro ~60 m → registrato come alta potenza. Ristoro Belvedere (192 m) è dentro il raggio.
+  Bande e potenze restano ignote: le mappe delle celle degli operatori possono dire quali bande servono.
+- Nuova prima catena, uguale nei due scenari: **Sommaval_BL → Col Mat → Monte Pore → Thule**,
+  link peggiore 16,6 dB. La catena via traliccio Fertazza (18,0 dB) scende al 4° posto con avviso.
+- Dati del bot: l'unico repeater MeshCore a ridosso di un traliccio TV mappato (Gabonzo, 25 m) non è
+  sordo: sente nodi fino a 32 km, anche un link previsto a 11,5 dB. Un caso solo, forse un ripetitore TV
+  di bassa potenza: non smentisce il rischio per i grandi siti.
+
+### 2026-12-06: siti discreti come prima scelta
+Decisione: preferire cime e dossi senza strutture. Installare su un traliccio esistente richiede un
+contratto privato con il proprietario (tower company, gestore impianti): l'ospitalità è pensata per
+gli operatori, con canone, progetto, verifiche e lavori in quota fatti da personale abilitato. In più
+c'è il rischio di sordità.
+- `search.discreet_issues`: stessi criteri della modalità discreta (tipo cima/dosso, ≥300 m da
+  strutture, fuori dalle aree protette). `[discreet].prefer` (default true, anche nella web app) conta
+  i siti non discreti come chiave di graduatoria dopo il rischio RF; `[discreet].enabled` resta il filtro
+  rigido. Lo scenario normale genera ora anche i dossi dal DSM.
+- Scenario normale ora: 1° Sommaval → Col Mat → Monte Pore → Thule (16,6 dB), 2°–3° via Eagle e
+  Monte Mondeval, 4° la catena via traliccio Fertazza (18,0 dB) come ripiego. Monte Pore e Monte
+  Mondeval hanno la croce di vetta: nodo qualche decina di metri sotto, fuori vista.
+- Iter amministrativo (ricerca web, da verificare con il Comune; non è consulenza legale):
+  - radio: 869,4–869,65 MHz è di libero uso per apparati a corto raggio (art. 105 Codice comunicazioni
+    elettroniche); secondo gli ispettorati MIMIT nessun adempimento per il possessore;
+  - paesaggio: sopra 1600 m nelle Alpi le montagne sono aree tutelate per legge (art. 142 c. 1 lett. d
+    D.Lgs. 42/2004), quindi Col Mat e Monte Pore richiedono l'autorizzazione paesaggistica salvo
+    esoneri del DPR 31/2017. L'esonero per le antenne (All. A, A.5) riguarda gli edifici; per un palo
+    removibile chiedere all'ufficio paesaggio se basta la procedura semplificata (All. B);
+  - consenso del proprietario del terreno (Comune, Regole, privati), eventuale incidenza Natura 2000
+    e area Dolomiti UNESCO;
+  - un rifugio che accetta un'antenna sull'edificio, in posizione poco visibile, potrebbe essere la
+    strada più semplice (proprietario + forse esonero A.5): buon ripiego se lontano dai tralicci.
+
 ## Fase 2 — stato (2026-11-23): fatta, primo risultato sul caso Santa Fosca
 
 Codice: `mcplan/osm.py` (Overpass + cache 30 gg), `mcplan/access.py` (rete OSM, Dijkstra multi-sorgente da

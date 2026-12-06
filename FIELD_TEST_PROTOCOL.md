@@ -45,7 +45,21 @@ non `negative`.
 3. Per ogni sito provare almeno una coppia prevista come non collegabile entro 60 km: i negativi sono
    indispensabili per misurare i falsi positivi del modello.
 
-## 5. Controllo e consegna
+## 5. Siti vicini a trasmettitori
+
+Se il sito è a meno di 300 m da un traliccio con antenne broadcast o di telefonia, o se il planner lo
+segnala con "rischio di sordità", ripetere la ricezione dello stesso trasmettitore lontano in tre
+condizioni, con lo stesso numero di pacchetti:
+
+1. accanto al traliccio, senza filtro;
+2. accanto al traliccio, con un filtro passa-banda a 869 MHz tra antenna e radio;
+3. ad almeno 200–300 m dal traliccio, fuori dal fascio delle antenne, senza filtro.
+
+Annotare in `notes` la distanza dal traliccio e la presenza del filtro. Se c'è un SDR (anche una chiavetta
+RTL-SDR), salvare uno screenshot dello spettro 780–960 MHz sul posto. Una ricezione molto peggiore in (1)
+che in (2) o (3) indica desensibilizzazione.
+
+## 6. Controllo e consegna
 
 Validare il file prima di importarlo:
 

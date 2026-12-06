@@ -68,6 +68,9 @@ class JobParams(BaseModel):
     min_link_margin_db: float = Field(10.0, ge=0, le=30)
     max_sac: str = Field("mountain_hiking", pattern="^(hiking|mountain_hiking|demanding_mountain_hiking)$")
     discreet: bool = False
+    prefer_discreet: bool = True
+    rf_exclude: bool = False
+    rx_filter: bool = False
     radius_km: float = Field(30, ge=10, le=45)
     active_days: int = Field(14, ge=1, le=90)
     dormant_days: int = Field(180, ge=2, le=730)
@@ -119,9 +122,10 @@ def make_cfg(p: JobParams) -> dict:
                                   "position_uncertainty_m": 60.0, "ant_preset": "unknown",
                                   "ant_source_type": "assumed", "ant_source": "hardware remoto ignoto"}},
     }
-    if p.discreet:
-        cfg["discreet"] = {"enabled": True, "dem_points": True, "kinds": ["peak", "dem_point"],
-                           "exclude_protected": True, "min_infra_m": 300}
+    cfg["rf"] = {"exclude": p.rf_exclude}
+    cfg["hardware"]["p1pro"]["rx_filter"] = p.rx_filter
+    cfg["discreet"] = {"enabled": p.discreet, "prefer": p.prefer_discreet, "dem_points": True,
+                       "kinds": ["peak", "dem_point"], "exclude_protected": True, "min_infra_m": 300}
     if p.source:
         source = p.source
         cfg["title"] = f"{source.name} → {p.name}"

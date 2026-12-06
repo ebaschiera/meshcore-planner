@@ -33,6 +33,22 @@ proven = ["IT-VEN-Sospirolo-L", "IT-VEN-Sommaval_BL", "APOLLO 26", "QDP RPT 1 Ce
 # area in cui cercare siti nuovi e repeater esistenti dormienti
 bbox = [46.05, 11.80, 46.60, 12.40]
 
+[discreet]
+# prima scelta: cime e dossi senza strutture; i siti con rifugi, impianti o tralicci restano alternative
+enabled = false            # true = solo siti discreti (vedi scenario_santa_fosca_discreto.toml)
+prefer = true              # penalità in graduatoria per i siti non discreti
+dem_points = true          # anche dossi e spalle di cresta senza nome dal DSM
+kinds = ["peak", "dem_point"]
+exclude_protected = true
+min_infra_m = 300
+
+[rf]
+# trasmettitori vicini (broadcast, telefonia) possono rendere sordo il ricevitore LoRa: vedi mcplan/rf.py
+exclude = false          # false = penalità nella graduatoria e avviso; true = scarta i siti
+high_radius_m = 300      # alta potenza (OSM communication:television/radio/mobile_phone, o voce manuale)
+unknown_radius_m = 150   # tralicci senza indicazione del servizio
+filtered_radius_m = 50   # se hardware.p1pro.rx_filter = true (passa-banda a 869 MHz)
+
 [constraints]
 max_walk_min = 120
 max_offtrail_m = 150
@@ -43,6 +59,7 @@ min_margin_db = 10       # ogni link previsto deve conservare almeno questo marg
 max_tree_frac = 0.3
 
 [hardware.p1pro]
+rx_filter = false        # filtro passa-banda a 869 MHz davanti al ricevitore
 tx_dbm = 22.0
 ant_dbi = 2.0
 loss_db = 0.5

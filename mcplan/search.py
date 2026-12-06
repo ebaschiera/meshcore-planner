@@ -15,10 +15,12 @@ import time
 import tomllib
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
+from typing import NamedTuple
 from pathlib import Path
 
 from . import candidates as cand_mod
 from . import nodes as nodes_mod
+from . import rf as rf_mod
 from .link import Radio, Station, analyze, verdict
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -147,8 +149,12 @@ def load_nodes(cfg, log=None):
             n.info["bot_paths"], n.info["bot_days"] = activity.get(n.key, (0, 0))
     c = cfg["constraints"]
     disc = cfg.get("discreet", {})
-    sites = cand_mod.build(tuple(gap), c["max_sac"], with_dem_points=disc.get("dem_points", False), log=log)
-    new = []
+    rf_cfg = dict(cfg.get("rf", {}))
+    rf_cfg["known"] = known_transmitters() + list(rf_cfg.get("known", []))
+    filtered = bool(hw.get("p1pro", {}).get("rx_filter", False))
+    sites = cand_mod.build(tuple(gap), c["max_sac"], with_dem_points=disc.get("dem_points", False), log=log,
+                           known_tx=rf_cfg.get("known", []))
+    new, rf_excluded = [], 0
     for s in sites:
         if source and (s.lat, s.lon) in endpoints:
             continue
@@ -156,13 +162,13 @@ def load_nodes(cfg, log=None):
             continue
         if s.tree_frac > c.get("max_tree_frac", 1.0) and s.kind not in ("comm_tower", "mast"):
             continue   # antenna cannot clear the canopy
-        if disc.get("enabled"):
-            if s.kind not in disc.get("kinds", ["peak", "dem_point"]):
-                continue
-            if disc.get("exclude_protected", True) and s.protected:
-                continue
-            if s.infra_m < disc.get("min_infra_m", 300):
-                continue
+        s.rf_risk = rf_mod.risk(s.rf_near, rf_cfg, filtered)
+        if s.rf_risk and rf_cfg.get("exclude", False):
+            rf_excluded += 1
+            continue
+        s.not_discreet = discreet_issues(s, disc)
+        if disc.get("enabled") and s.not_discreet:
+            continue
         pos_source = "massimo locale Copernicus GLO-30" if s.kind == "dem_point" else "feature OpenStreetMap"
         new.append(Node(s.id, s.label(), s.lat, s.lon, "new",
                         _station(s.label(), s.lat, s.lon, hw["p1pro"],
@@ -170,7 +176,34 @@ def load_nodes(cfg, log=None):
                                         "position_source_type": "dataset",
                                         "height_source": "altezza hardware configurata",
                                         "height_source_type": "assumed"}), site=s))
+    if rf_excluded and log:
+        log(f"siti esclusi perché troppo vicini a trasmettitori: {rf_excluded}")
     return target, [source] if source else backbone, reusable, new
+
+
+def discreet_issues(site, disc: dict) -> list[str]:
+    """Why a site is not discreet: a structure, a protected area or infrastructure close by.
+
+    The same criteria drive the hard filter (``[discreet].enabled``) and the soft preference
+    (``[discreet].prefer``, on by default) that ranks discreet peaks and knolls first.
+    """
+    issues = []
+    if site.kind not in disc.get("kinds", ["peak", "dem_point"]):
+        issues.append("struttura esistente")
+    if disc.get("exclude_protected", True) and site.protected:
+        issues.append("area protetta")
+    min_infra = disc.get("min_infra_m", 300)
+    if site.kind in disc.get("kinds", ["peak", "dem_point"]) and site.infra_m < min_infra:
+        issues.append(f"a {site.infra_m:.0f} m da rifugi, impianti o tralicci")
+    return issues
+
+
+def known_transmitters(path: Path | None = None) -> list[dict]:
+    """Transmitter sites checked by hand (photos, visits), shared by every scenario and the web app."""
+    path = path or ROOT / "config" / "transmitters.toml"
+    if not path.exists():
+        return []
+    return list(tomllib.loads(path.read_text()).get("transmitter", []))
 
 
 def bot_activity() -> dict[str, tuple[int, int]]:
@@ -268,13 +301,27 @@ def predicted_hops_to_proven(node, by_key: dict[str, Node]) -> int:
     return count
 
 
-def chain_score(ch, L, backbone_by_key):
-    """Lexicographic rank of a chain (lower is better) and its hop results.
+class ChainScore(NamedTuple):
+    """Lexicographic rank of a chain: lower is better, fields compared in this order."""
+    new: int                 # new nodes to install
+    cls: int                 # verdict class of the worst hop (CLASS_RANK)
+    dormant: int             # dormant repeaters relied upon
+    predicted: int           # model-only hops between the anchor and the verified network
+    rf_risk: int             # new sites inside a transmitter's desensitisation radius (rf.py)
+    non_discreet: int        # new sites that are not discreet, when [discreet].prefer is on
+    walk_q: int              # longest walk to a new site, 15-minute steps
+    neg_worst: float         # -(worst hop margin)
+    anchor: int              # bot evidence on the anchor (anchor_evidence)
+    rest: tuple              # -(other hop margins), weakest first
 
-    Keys: new nodes, verdict class of the worst hop, dormant nodes, predicted hops to the verified
-    network, walking time in 15-minute steps, worst margin. Chains that still tie prefer an anchor the
-    bot sees often (``anchor_evidence``), then compare the remaining margins from the weakest up, so
-    two anchors sharing the same bottleneck are never ordered by map order.
+
+def chain_score(ch, L, backbone_by_key, prefer_discreet: bool = True):
+    """Rank of a chain and its hop results.
+
+    Chains that tie on the worst margin prefer an anchor the bot sees often, then compare the
+    remaining margins from the weakest up, so two anchors sharing the same bottleneck are never
+    ordered by map order. A new site near a powerful transmitter is a penalty, not an exclusion
+    (unless the scenario sets ``[rf].exclude``): it can be mitigated with a filter or by moving.
     """
     hops = [L[(a.key, b.key)] for a, b in zip(ch, ch[1:])]
     margins = sorted(h.margin_db["bull"] for h in hops)
@@ -283,8 +330,11 @@ def chain_score(ch, L, backbone_by_key):
     dorm = [n for n in ch if n.role == "dormant"]
     maxwalk = max((n.site.walk_min for n in news), default=0)
     predicted = predicted_hops_to_proven(ch[0], backbone_by_key)
-    return (len(news), CLASS_RANK[verdict(worst)], len(dorm), predicted, round(maxwalk / 15),
-            -worst, anchor_evidence(ch[0]), tuple(-m for m in margins[1:])), hops
+    rf_risk = sum(1 for n in news if getattr(n.site, "rf_risk", None))
+    non_discreet = sum(1 for n in news if getattr(n.site, "not_discreet", None)) if prefer_discreet else 0
+    return ChainScore(len(news), CLASS_RANK[verdict(worst)], len(dorm), predicted, rf_risk, non_discreet,
+                      round(maxwalk / 15), -worst, anchor_evidence(ch[0]),
+                      tuple(-m for m in margins[1:])), hops
 
 
 def compute_links(pairs, workers=4):
@@ -389,7 +439,9 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     print(f"catene trovate: {len(chains)}  ({time.time()-t0:.0f}s)")
     backbone_by_key = {n.key: n for n in backbone}
 
-    scored = sorted(((chain_score(ch, L, backbone_by_key), ch) for ch in chains), key=lambda x: x[0][0])
+    prefer_discreet = bool(cfg.get("discreet", {}).get("prefer", True))
+    scored = sorted(((chain_score(ch, L, backbone_by_key, prefer_discreet), ch) for ch in chains),
+                    key=lambda x: x[0][0])
     # diversity: best chain per set of relay nodes, keep first per relay set; the anchors of the
     # chains it hides are kept as alternatives (same new sites, different existing repeater)
     seen, best, per_site, alts = set(), [], {}, {}
@@ -426,7 +478,7 @@ def describe(best, top=15):
     class_label = ["promettente (modello)", "marginale", "non idoneo"]
     lines = []
     for i, (s, hops, ch, alt) in enumerate(best[:top], 1):
-        n_new, cls, n_dorm, predicted, _, negworst, *_ = s
+        n_new, cls, n_dorm, predicted, negworst = s.new, s.cls, s.dormant, s.predicted, s.neg_worst
         origin = ("partenza configurata" if ch[0].role == "source" else
                   f"aggancio: {'PRESUNTO' if predicted else 'osservato/verificato'} ({predicted} salti previsti)")
         lines.append(f"\n#{i}  nuovi nodi: {n_new}  dormienti: {n_dorm}  "
@@ -448,6 +500,9 @@ def describe(best, top=15):
                              f"{st.offtrail_m:.0f} m  impianto a {st.winter_lift_km:.1f} km  "
                              f"suolo {st.landcover}  strutture a {st.infra_m:.0f} m"
                              + ("  CROCE DI VETTA" if st.summit_cross else "")
+                             + (f"  RISCHIO RF: {st.rf_risk['m']:.0f} m da {st.rf_risk['label']}"
+                                if st.rf_risk else "")
+                             + (f"  NON DISCRETO: {', '.join(st.not_discreet)}" if st.not_discreet else "")
                              + (f"  AREA PROTETTA: {', '.join(st.protected)}" if st.protected else ""))
             if n.role == "dormant":
                 lines.append(f"      DIPENDE DA nodo dormiente {n.name} (ultima ricezione sulla mappa "

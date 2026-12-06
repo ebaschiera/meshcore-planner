@@ -117,7 +117,7 @@ def _node_json(n):
                  off=round(s.offtrail_m), lift=round(s.winter_lift_km, 1), protected=s.protected,
                  osm=s.id, cover=landcover.NAMES.get(s.landcover, "n.d."),
                  infra=None if not math.isfinite(s.infra_m) else round(s.infra_m),
-                 cross=bool(s.summit_cross))
+                 cross=bool(s.summit_cross), rf=s.rf_risk, notDiscreet=s.not_discreet)
     return o
 
 
@@ -233,7 +233,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     min_margin_db = float(cfg["constraints"].get("min_margin_db", Radio().reliable_margin_db))
     log("scenari di incertezza per le catene migliori...")
     for rank, (s, hops, ch, alt) in enumerate(best[:top], 1):
-        n_new, cls, n_dorm, predicted_hops, _, negworst, *_ = s
+        n_new, cls, n_dorm, predicted_hops, negworst = s.new, s.cls, s.dormant, s.predicted, s.neg_worst
         hj = []
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
             hj.append({"from": a.key, "to": b.key, "km": round(h.dist_km, 1),
@@ -258,6 +258,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                        "proven": ch[0].role != "source" and predicted_hops == 0,
                        "predictedHops": predicted_hops,
                        "robust": robust, "hook": ch[0].name,
+                       "rfRisk": s.rf_risk, "nonDiscreet": s.non_discreet,
                        "altHooks": [{"name": a.name, "km": round(h.dist_km, 1),
                                      "margin": round(h.margin_db["bull"], 1),
                                      "botPaths": (a.info or {}).get("bot_paths", 0)} for a, h in alt[:3]],

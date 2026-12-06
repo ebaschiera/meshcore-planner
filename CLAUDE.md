@@ -18,6 +18,8 @@ storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.
 - Dopo un risultato rilevante aggiornare `PLAN.md` (diario datato, cifre reali) e spuntare/annotare
   `ROADMAP.md`. Le date sono assolute (AAAA-MM-GG).
 - I risultati di taratura vanno in `data/` con la data nel nome; `cache/` e `out/` non si versionano.
+- Le conoscenze sul campo sui tralicci (foto, sopralluoghi) vanno in `config/transmitters.toml`, non nel
+  codice né in un singolo scenario. Il Dockerfile copia quel file nell'immagine.
 - Le decisioni di modello (soglie, perdite empiriche, ordine delle chiavi di ricerca) cambiano la
   catena raccomandata: dopo averle toccate rigenerare gli scenari Santa Fosca e confrontare con la
   versione precedente, spiegando nel commit o in `PLAN.md` cosa è cambiato e perché.

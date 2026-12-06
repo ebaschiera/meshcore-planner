@@ -1,0 +1,12 @@
+# Siti trasmittenti verificati a mano (foto, sopralluoghi). Hanno la precedenza sulla classificazione
+# OSM entro 50 m e valgono per tutti gli scenari e per la web app.
+# class: "high" (broadcast/telefonia o comunque molte antenne attive), "unknown", "low" (solo ponti radio)
+
+# Cima Fertazza (foto 2026-03-08): traliccio di telefonia mobile con pannelli settoriali in cima e
+# lungo il fusto, decine di parabole per ponti radio; entro ~60 m altri due pali con collineari e
+# Yagi VHF/UHF (radio private/servizi), cupole GNSS e parabola satellitare.
+[[transmitter]]
+lat = 46.42416
+lon = 12.04347
+class = "high"
+note = "traliccio Cima Fertazza (telefonia mobile + ponti radio + radio VHF/UHF, foto 2026-03-08)"

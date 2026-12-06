@@ -48,6 +48,10 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
 2. **Siti candidati** (`candidates.py`, `osm.py`, `landcover.py`). Cime, rifugi, bivacchi, tralicci
    per telecomunicazioni, stazioni degli impianti. In modalità "discreta" anche dossi senza nome
    (massimi locali del DEM), lontani da strutture e fuori dalle aree protette.
+   I siti vicini a **trasmettitori potenti** (`rf.py`) vengono penalizzati, o esclusi se lo scenario
+   lo chiede. Broadcast e telefonia, a poche decine di MHz da 869, possono saturare il ricevitore LoRa,
+   che non ha filtri d'ingresso, e renderlo sordo ai link deboli. I tralicci sono classificati dai tag
+   OSM `communication:*`; le verifiche fatte a mano stanno in `config/transmitters.toml`.
 3. **Accessibilità** (`access.py`). Rete stradale e sentieristica OSM: Dijkstra multi-sorgente dalle
    strade carrozzabili (rispettando `access`/`motor_vehicle`), velocità a piedi con la funzione di
    Tobler sul DEM, fuori sentiero a velocità ridotta, esclusione di vie ferrate e `sac_scale` oltre la
@@ -55,8 +59,9 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
 4. **Motore radio** (`link.py`, `antennas.py`, `dem.py`). Vedi sotto.
 5. **Ricerca** (`search.py`). Grafo con endpoint, repeater esistenti e siti nuovi. Ordine
    lessicografico: meno nodi nuovi, qualità del link peggiore, meno nodi dormienti, meno salti solo
-   previsti verso la rete verificata, tempo a piedi, margine del link peggiore, aggancio più osservato
-   dal bot, margini restanti. Oggi gestisce al massimo due nodi intermedi.
+   previsti verso la rete verificata, meno siti vicini a trasmettitori, meno siti non discreti
+   (rifugi, impianti, tralicci, aree protette), tempo a piedi, margine del link peggiore, aggancio più
+   osservato dal bot, margini restanti. Oggi gestisce al massimo due nodi intermedi.
 6. **Solare** (`solar.py`). Simulazione oraria su più inverni con il vincolo di carica delle
    batterie Li-ion sopra 0 °C. In quota l'energia basta, ma spesso la batteria è troppo fredda per
    caricarsi.
@@ -166,8 +171,12 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 | `[backbone]` | riquadro della rete esistente, classi di freschezza ammesse, lista `proven` di repeater verificati, uso dei dati del bot |
 | `[gap]` | riquadro in cui cercare siti nuovi e repeater dormienti riutilizzabili |
 | `[constraints]` | tempo massimo a piedi, fuori sentiero, difficoltà `sac_scale`, distanza massima di tratta, nodi nuovi, margine minimo, frazione di bosco |
-| `[discreet]` | modalità discreta: solo cime e dossi, distanza minima da strutture, esclusione delle aree protette |
-| `[hardware.*]` | profili radio: potenza, antenna (preset con provenienza), perdite, altezza, raggio di micro-siting |
+| `[rf]` | rischio di sordità vicino ai trasmettitori: raggi per classe (alta potenza 300 m, sconosciuto 150 m, con filtro 50 m), `exclude` per scartare invece di penalizzare, voci `known` aggiuntive |
+| `[discreet]` | siti discreti: cime e dossi lontani da strutture e fuori dalle aree protette. `prefer` (attivo di default) li mette per primi in graduatoria, `enabled` scarta tutti gli altri |
+| `[hardware.*]` | profili radio: potenza, antenna (preset con provenienza), perdite, altezza, raggio di micro-siting, `rx_filter` (passa-banda a 869 MHz) |
+
+`config/transmitters.toml` raccoglie i siti trasmittenti verificati a mano. Vale per tutti gli scenari
+e per la web app e prevale sui tag OSM entro 50 m.
 
 Senza `[source]` la catena parte dalla rete esistente. Con `[source]` collega due punti qualsiasi e
 può usare i repeater attivi dell'area come intermedi.
@@ -185,6 +194,7 @@ mcplan/
   access.py        accessibilità a piedi
   landcover.py     ESA WorldCover
   candidates.py    siti candidati
+  rf.py            trasmettitori vicini e rischio di desensibilizzazione
   search.py        ricerca e ordinamento delle catene
   solar.py         simulazione solare invernale
   report.py        report HTML (+ report_template.html)
@@ -192,7 +202,7 @@ mcplan/
   calibrate.py     taratura su SNR e link osservati
   negatives.py     negativi deboli dal bot, capacità discriminante
   measurements.py  validazione delle misure sul campo
-config/            scenari TOML
+config/            scenari TOML e trasmettitori verificati (transmitters.toml)
 data/              misure e risultati di taratura versionati
 tests/             pytest (senza rete: le sorgenti esterne sono simulate)
 cache/, out/       dati scaricati e risultati (non versionati)

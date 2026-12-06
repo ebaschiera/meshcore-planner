@@ -160,8 +160,14 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         <label>Dormiente entro (giorni)<input id="dormant_days" name="dormant_days" type="number" min="2" max="730" value="180"></label>
       </div>
       <span class="hint">Le finestre sono relative al momento del calcolo; oltre la seconda soglia il repeater è considerato morto.</span>
+      <label class="check"><input id="prefer_discreet" name="prefer_discreet" type="checkbox" checked>
+        <span>Preferisci siti discreti (cime e dossi senza strutture): i siti con rifugi, impianti o tralicci restano come alternative</span></label>
       <label class="check"><input id="discreet" name="discreet" type="checkbox">
         <span>Solo siti discreti: cime e dossi senza strutture, fuori da parchi, lontani da rifugi e impianti</span></label>
+      <label class="check"><input id="rf_exclude" name="rf_exclude" type="checkbox">
+        <span>Escludi i siti vicini a trasmettitori potenti o sconosciuti (altrimenti sono solo penalizzati)</span></label>
+      <label class="check"><input id="rx_filter" name="rx_filter" type="checkbox">
+        <span>I nuovi repeater avranno un filtro passa-banda a 869 MHz (riduce la distanza di rischio)</span></label>
       <button class="primary" id="go" type="submit">Calcola catena</button>
       <span class="hint" id="formmsg"></span>
     </form>

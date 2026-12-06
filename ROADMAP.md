@@ -91,7 +91,12 @@ strutturale fisso a due relay.
 - [ ] Validare temperatura del box, consumo reale e tensione batteria con telemetria invernale.
 - [ ] Correggere il modello della capacità recuperabile dopo il riscaldamento della batteria.
 - [ ] Aggiungere scenari neve/galaverna, degrado, orientamento e indisponibilità stagionale degli accessi.
-- [ ] Trattare permessi, proprietà, aree protette e manutenzione come vincoli verificabili/manuali.
+- [ ] Trattare permessi, proprietà, aree protette e manutenzione come vincoli verificabili/manuali
+  (avviato: preferenza per siti discreti; note sull'iter in PLAN.md, 2026-12-06).
+- [x] Penalizzare (o escludere a scelta) i siti vicini a trasmettitori potenti che possono rendere
+  sordo il ricevitore LoRa; classificazione dai tag OSM e voci verificate in `config/transmitters.toml`.
+- [ ] Misurare sul campo la perdita di sensibilità vicino a un traliccio, con e senza filtro a 869 MHz,
+  e tarare i raggi di rischio (oggi 300/150/50 m sono ipotesi).
 
 **Gate:** ogni sito ha una distinta hardware e una scheda di installabilità, con ipotesi e verifiche residue.
 
