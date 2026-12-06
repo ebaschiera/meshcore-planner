@@ -316,6 +316,11 @@ Revisione del report sezione per sezione (lettori: autore e amici radioamatori, 
 - Catene: criteri d'ordine in una lista apribile, sulle schede solo il salto più debole (colorato
   per esito) e gli avvisi; aggancio in una riga con gli agganci alternativi in tabella; dettagli
   radio di ogni tratta spostati in "Dettagli radio e provenienza degli input".
+- Siti: accesso in una frase (con la distanza dall'impianto di risalita, utile per salire d'estate);
+  per ogni soluzione di batteria una riga "N h/anno spento, da X a Y", ordinate dalla migliore; tabella
+  delle ore spento limitata ai mesi in cui almeno una soluzione si spegne (prima i 12 mesi non stavano
+  nella scheda e novembre-dicembre restavano nascosti dallo scorrimento); temperatura e produzione in
+  una sezione chiusa.
 
 ## Fase 2 — stato (2026-11-23): fatta, primo risultato sul caso Santa Fosca
 

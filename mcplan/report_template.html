@@ -105,6 +105,9 @@ th, td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--lin
 th:first-child, td:first-child { text-align: left; font-family: var(--f-body) }
 thead th { color: var(--muted); font-weight: 500 }
 td.z { color: var(--muted) } td.h1 { color: var(--warn) } td.h2 { color: var(--bad); font-weight: 600 }
+.ok-t { color: var(--ok); font-weight: 600 } .z-t { color: var(--muted) } .h1-t { color: var(--warn); font-weight: 600 } .h2-t { color: var(--bad); font-weight: 600 }
+.solar-sum { margin: 0; padding-left: 1.1em; display: grid; gap: 3px; font-size: .9rem }
+table.solar { font-size: .8rem } table.solar td:first-child { white-space: nowrap }
 .notes { display: grid; gap: 10px; font-size: .92rem }
 .reach { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface) }
 .reach ol { margin: 0; padding-left: 1.2em; display: grid; gap: 3px; font-size: .88rem }
@@ -143,7 +146,7 @@ td.z { color: var(--muted) } td.h1 { color: var(--warn) } td.h2 { color: var(--b
 
   <section style="display:grid;gap:14px">
     <h2>Siti della catena selezionata</h2>
-    <p class="muted">Ore all'anno con batteria scarica, media su 8 inverni (2016–2023). Pannello 5 W, batteria P1-Pro 49.6 Wh, consumo 1 Wh al giorno salvo dove indicato.</p>
+    <p class="muted">Per ogni sito, quante ore all'anno il nodo resta spento con ciascuna soluzione di batteria: media su 8 inverni (2016–2023), pannello 5 W, consumo 1 Wh al giorno salvo dove indicato; batteria P1-Pro 49.6 Wh, LTO 40 Wh.</p>
     <div class="sites" id="sites"></div>
   </section>
 
@@ -462,38 +465,58 @@ function radioParamsHTML() {
   </details>`;
 }
 const MESI = ["G","F","M","A","M","G","L","A","S","O","N","D"];
+const MESE = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+const WINTER = [6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5];       // July→June, so a winter is contiguous
+const SOLAR_NAME = {A: "P1-Pro nudo", B: "P1-Pro in box isolato al sole", C: "autocostruito LTO",
+                    D: "box isolato, consumo ridotto a 0.6 Wh/g"};
 function cellCls(v) { return v === 0 ? "z" : v < 50 ? "h1" : "h2"; }
+function offSpan(off) {           // "da dicembre a marzo" over the months with any outage
+  const on = WINTER.filter(m => off[m] >= .5);
+  if (!on.length) return "";
+  const main = WINTER.filter(m => off[m] >= .1 * Math.max(...off));
+  return main.length === 1 ? `quasi tutte a ${MESE[main[0]]}` : `da ${MESE[main[0]]} a ${MESE[main.at(-1)]}`;
+}
+function solarHTML(sol) {
+  const V = sol.variants, keys = Object.keys(V).sort((x, y) => V[x].off_total - V[y].off_total);
+  const summary = keys.map(x => {
+    const v = V[x], nm = SOLAR_NAME[x] || v.label;
+    return `<li><b>${esc(nm)}</b>: ${v.off_total < 1 ? '<span class="ok-t">mai spento</span>'
+      : `<span class="${cellCls(v.off_total)}-t">${v.off_total} h/anno</span> spento, ${offSpan(v.off_h)}`}</li>`;
+  }).join("");
+  const months = WINTER.filter(m => keys.some(x => V[x].off_h[m] >= .5));
+  const span = months.length ? WINTER.slice(WINTER.indexOf(months[0]), WINTER.indexOf(months.at(-1)) + 1) : [];
+  const offTable = span.length ? `<div class="tbl"><table class="solar">
+      <thead><tr><th>ore spento</th>${span.map(m => `<th>${MESI[m]}</th>`).join("")}<th>anno</th></tr></thead>
+      <tbody>${keys.map(x => `<tr><td>${esc(SOLAR_NAME[x] || V[x].label)}</td>${span.map(m => `<td class="${cellCls(Math.round(V[x].off_h[m]))}">${V[x].off_h[m].toFixed(0)}</td>`).join("")}
+        <td class="num"><b>${V[x].off_total}</b></td></tr>`).join("")}</tbody></table></div>` : "";
+  const A = V.A;
+  const row = (lab, arr, fmt) => `<tr><td>${lab}</td>${arr.map(v => `<td>${fmt(v)}</td>`).join("")}</tr>`;
+  const why = `<details><summary class="muted">Perché: temperatura e produzione mese per mese</summary>
+    <div class="tbl"><table class="solar">
+      <thead><tr><th>pannello ${esc(sol.orient)}</th>${MESI.map(m => `<th>${m}</th>`).join("")}</tr></thead>
+      <tbody>${row("T media °C", A.t, v => v.toFixed(1))}${row("PV Wh/giorno", A.pv, v => v.toFixed(1))}
+        ${row("PV persa sotto 0 °C", A.blocked, v => Math.round(v * 100) + "%")}</tbody></table></div>
+    <p class="muted" style="font-size:.8rem">Sotto 0 °C le 18650 del P1-Pro non si caricano: la produzione di quelle ore va persa.</p>
+  </details>`;
+  return `<ul class="solar-sum">${summary}</ul>${offTable}${why}`;
+}
 function renderSites(c) {
   const keys = c.nodes.filter(k => D.sites[k].role === "new").concat(["target"]);
   $("#sites").innerHTML = keys.map(k => {
     const s = D.sites[k], sol = D.solar[k];
     const isT = k === "target";
+    const lift = Number.isFinite(s.lift) ? `; impianto di risalita più vicino a ${s.lift} km` : "";
     const head = isT ? `<h3>${esc(s.name)}</h3><p class="muted" style="font-size:.85rem">Punto d’arrivo</p>`
       : `<div><span class="eyebrow"><span class="blaze"></span> ${esc(KIND[s.kind] || s.kind)}</span><h3 style="margin-top:6px">${esc(short(s.name))}</h3></div>
+         <p style="font-size:.9rem">Accesso: <b>${s.walk} min</b> a piedi dalla strada, ${s.climb} m di dislivello, ${s.off} m fuori sentiero${lift}.</p>
          <div class="kv">
            <div><b class="num">${s.ele} m</b><span>quota</span></div>
-           <div><b class="num">${s.walk} min</b><span>a piedi dalla strada</span></div>
-           <div><b class="num">${s.climb} m</b><span>dislivello in salita</span></div>
-           <div><b class="num">${s.off} m</b><span>fuori sentiero</span></div>
-           <div><b class="num">${s.lift} km</b><span>dall'impianto più vicino</span></div>
            <div><b>${esc(s.cover)}</b><span>suolo entro 30 m</span></div>
            <div><b class="num">${s.infra == null ? "–" : s.infra + " m"}</b><span>da rifugi, impianti, tralicci</span></div>
            <div><b class="mono" style="font-size:.85rem">${s.lat}, ${s.lon}</b><span>coordinate</span></div>
          </div>${s.cross ? `<p class="pill warn" style="justify-self:start">Croce di vetta: cima frequentata, meglio qualche decina di metri sotto, fuori vista</p>` : ""}${s.protected?.length ? `<p class="pill warn" style="justify-self:start">Area protetta: ${esc(s.protected.join(", "))}</p>` : ""}${s.rf ? `<p class="pill warn" style="justify-self:start">Rischio di sordità: a ${s.rf.m} m da ${esc(s.rf.label)} (soglia ${s.rf.radius_m} m${s.rf.filtered ? ", con filtro a 869 MHz" : ""}). Prevedere un filtro passa-banda a 869 MHz e verificare la ricezione sul posto.</p>` : ""}${s.notDiscreet?.length ? `<p class="muted" style="font-size:.82rem">Non discreto: ${esc(s.notDiscreet.join(", "))}. Serve l'accordo con chi gestisce la struttura.</p>` : ""}`;
     if (!sol) return `<article class="site">${head}<p class="muted">Verifica solare non calcolata.</p></article>`;
-    const V = sol.variants, A = V.A;
-    const row = (lab, arr, fmt = v => v.toFixed(0), cls = () => "") => `<tr><td>${lab}</td>${arr.map(v => `<td class="${cls(v)}">${fmt(v)}</td>`).join("")}</tr>`;
-    return `<article class="site">${head}
-      <div class="tbl"><table>
-        <thead><tr><th>pannello ${esc(sol.orient)}</th>${MESI.map(m => `<th>${m}</th>`).join("")}</tr></thead>
-        <tbody>
-          ${row("T media °C", A.t, v => v.toFixed(1))}
-          ${row("PV Wh/giorno", A.pv, v => v.toFixed(1))}
-          ${row("PV persa sotto 0 °C", A.blocked, v => Math.round(v * 100) + "%")}
-          ${["A","B","C","D"].map(x => row(`ore spento · ${V[x].label}`, V[x].off_h, v => v.toFixed(0), cellCls)).join("")}
-        </tbody></table></div>
-      <p class="muted" style="font-size:.82rem">Totale anno: ${["A","B","C","D"].map(x => `${V[x].label.split(",")[0].split(" (")[0]} <b class="num">${V[x].off_total} h</b>`).join(" · ")}</p>
-    </article>`;
+    return `<article class="site">${head}${solarHTML(sol)}</article>`;
   }).join("");
 }
 function select(c) {
