@@ -18,6 +18,9 @@ Il planner, finché non completa la Fase 2, va presentato come strumento di pres
 - [x] Rigenerare gli scenari Santa Fosca e confrontare siti, tempi e graduatoria con i risultati precedenti.
 - [x] Rendere sicuro l'inserimento dei dati JSON nel report HTML.
 - [x] Eliminare date di cutoff assolute e introdurre finestre temporali relative/configurabili.
+- [ ] Calcolare la freschezza da `updated_date` della mappa (ora di ricezione) e non da `last_advert`
+  (orologio del nodo): 40 repeater su 146 nell'area risultano "dead" per un RTC fermo al 2024/1970,
+  tra cui `IT-VEN-Sospirolo-L`, aggancio della catena Santa Fosca, visto 60 volte dal bot (2026-12-06).
 
 **Gate:** suite automatica verde e nessun sito favorito da una strada esplicitamente privata o vietata.
 
@@ -57,9 +60,17 @@ verificare la raccolta e la validazione dei dati.
 - [x] Definire un protocollo di misura ripetibile: hardware, potenza, antenna, quota, orientamento,
   meteo, RSSI/SNR e risultato positivo/negativo.
 - [ ] Provare prima Fertazza–Thule, poi Col Mat–Fertazza.
-- [ ] Raccogliere anche coppie negative, non soltanto link osservati.
-- [ ] Stimare errore, falsi positivi e falsi negativi per classe LOS/Fresnel/diffrazione.
+- [ ] Raccogliere anche coppie negative, non soltanto link osservati (negativi **deboli** dal bot
+  fatti il 2026-12-06; mancano negativi verificati sul campo).
+- [ ] Stimare errore, falsi positivi e falsi negativi per classe LOS/Fresnel/diffrazione (parziale:
+  `mcplan.negatives`, vedi sotto; il tasso di falsi positivi resta solo un limite superiore).
 - [ ] Calibrare soglie probabilistiche, senza usare una sola perdita empirica globale come garanzia.
+
+Negativi deboli (2026-12-06, `data/calibration_negatives_2026-12-06.txt`): 13 giorni di advert del bot,
+109 repeater ben osservati, 1624 coppie entro 60 km (346 osservate). La frazione osservata cresce col
+margine previsto (6% sotto 0 dB, 42% a 10–20, 77% sopra 30); AUC 0,83, 0,90 tra nodi Prealpi/Dolomiti.
+Falsi negativi forti 54/346, concentrati su pochi nodi con posizione dubbia (S.Gallo 15) e su tratte
+diffrattive prealpine che il modello sottostima (APOLLO 26–Sospirolo +1,3 dB, visto 60 volte).
 
 **Gate:** dataset montano con positivi e negativi e metriche pubblicate; le etichette di confidenza
 corrispondono a prestazioni misurate.

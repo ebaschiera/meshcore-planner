@@ -1,0 +1,107 @@
+Dati bot: advert dal 2026-11-23T10:16 al 2026-12-06T16:04 UTC
+Repeater risolti (hash >= 2 byte, univoci): 151; archi osservati: 586; hop non risolti: 1024
+Nodi ben osservati (>= 5 percorsi, >= 3 giorni): 109
+Coppie entro 60 km: 1624 (errori di calcolo: 0) -> 346 osservate, 1278 mai adiacenti
+
+Frazione osservata per classe prevista (Bullington, antenne 3 m, clutter 60 m):
+  verdetto:
+    reliable      236/469    50.3%
+    marginal       56/258    21.7%
+    no             54/897     6.0%
+  margine dB:
+    < 0            54/897     6.0%
+    0..10          56/258    21.7%
+    10..20        116/275    42.2%
+    20..30         67/125    53.6%
+    >= 30          53/69     76.8%
+  classe LOS:
+    clear         131/203    64.5%
+    partial        88/217    40.6%
+    obstructed    127/1204   10.5%
+
+AUC margine (osservate vs mai adiacenti): 0.828  (0.5 = nessuna capacità discriminante)
+Falsi negativi forti (osservate ma previste 'no'): 54/346
+Limite superiore falsi positivi (previste 'reliable' mai viste): 49.7%
+
+Osservate ma previste 'no' (da controllare: posizione/hash/altezza):
+  Heltec V4 Momo -- IT-VEN-Valmorel-Harloc   51.1 km   -38.8 dB obstructed obs 1
+  Mirano -- QDP RPT 2 S.Gallo TV   47.7 km   -29.9 dB obstructed obs 3
+  QDP RPT 2 S.Gallo TV -- gian pontest   48.9 km   -28.5 dB obstructed obs 16
+  GIAN MARGHERA RPT -- QDP RPT 2 S.Gallo TV   48.9 km   -28.5 dB obstructed obs 2
+  lamon Repeater -- Galileo RPT1   13.7 km   -28.4 dB obstructed obs 1
+  QDP RPT 2 S.Gallo TV -- GMU MESTRE RPT   49.4 km   -28.4 dB obstructed obs 11
+  WPT-IRK Repeater Mestr -- QDP RPT 2 S.Gallo TV   48.8 km   -28.4 dB obstructed obs 7
+  Swashbuckling Repeater -- QDP RPT 2 S.Gallo TV   47.3 km   -28.3 dB obstructed obs 10
+  Heltec V4 Momo -- QDP 12 RPT  BB TV   46.4 km   -27.1 dB obstructed obs 2
+  QDP RPT 2 S.Gallo TV -- RPT MOGLIANO   37.6 km   -26.0 dB obstructed obs 2
+  QDP RPT 2 S.Gallo TV -- SRY2   31.3 km   -24.7 dB obstructed obs 1
+  QDP RPT 1 Cesen TV -- IT-VEN-Valmorel-Harloc   20.7 km   -21.6 dB obstructed obs 2
+  AndreaMi_Repeater📻 -- QDP RPT 2 S.Gallo TV   24.1 km   -21.4 dB obstructed obs 1
+  Greyhound -- QDP RPT 2 S.Gallo TV   31.7 km   -21.1 dB obstructed obs 3
+  QDP RPT 2 S.Gallo TV -- SRY1   21.0 km   -21.0 dB obstructed obs 6
+  IT-VEN-Sommaval_BL -- QDP RPT 1 Cesen TV   26.5 km   -20.1 dB obstructed obs 5
+  QDP 12 RPT  BB TV -- QDP RPT 1 Cesen TV   19.5 km   -20.1 dB obstructed obs 4
+  QDP RPT 1 Cesen TV -- IT-VEN-BL-Meano-L   19.3 km   -20.0 dB obstructed obs 2
+  QDP RPT 2 S.Gallo TV -- ScaffaleCantina   41.3 km   -19.3 dB obstructed obs 1
+  QDP RPT 3 Sernaglia TV -- ScaffaleCantina   43.3 km   -18.6 dB obstructed obs 2
+  Galileo RPT1 -- IT-VEN-BL-Meano-L   16.1 km   -16.5 dB obstructed obs 2
+  Galileo RPT1 -- GODZILLA Test   12.2 km   -16.1 dB obstructed obs 1
+  IT-VEN-Mte Tom-D -- GODZILLA Test   13.7 km   -15.7 dB obstructed obs 21
+  Rp Test -- RUDE-VE02   45.8 km   -15.6 dB obstructed obs 1
+  Eagle repeater -- IT-VEN-Valmorel-Harloc    7.9 km   -15.2 dB obstructed obs 1
+  IT-VEN-Conan_BL -- IT-VEN-Valmorel-Harloc    8.6 km   -13.2 dB obstructed obs 1
+  IT-VEN-Sommaval_BL -- Galileo RPT1   24.8 km   -12.4 dB obstructed obs 3
+  IT-FVG-GO-3AZ -- IT-FVG-TS ParkGlobojne   33.4 km   -12.3 dB obstructed obs 1
+  IT-GO-Grado-mare -- IT-FVG-TS ParkGlobojne   32.8 km   -12.1 dB obstructed obs 1
+  APOLLO 26 🪐 -- IT-VEN-Valmorel-Harloc   19.7 km   -11.8 dB obstructed obs 3
+  IT-FVG-TS ParkGlobojne -- IT-FVG-GO-RONCHI DEI L   32.4 km   -10.9 dB obstructed obs 1
+  QDP RPT 2 S.Gallo TV -- QDP RPT 3 Sernaglia TV    6.4 km   -10.2 dB obstructed obs 13
+  🐟IT-EMR-FE-COMACCHIO -- IT-EMR-FE ARIFE SE3   44.3 km    -9.8 dB obstructed obs 2
+  QDP 07 FG@Rpt  -- QDP RPT 2 S.Gallo TV    6.4 km    -9.6 dB obstructed obs 3
+  IT-VEN-Conan_BL -- IT-VEN-BL-Meano-L    9.9 km    -9.4 dB obstructed obs 1
+  Rp Test -- QDP RPT 2 S.Gallo TV    3.9 km    -7.2 dB obstructed obs 11
+  IT-GO-Grado-mare -- IT-FVG-TS-Muggia_S.Bar   30.5 km    -7.0 dB obstructed obs 8
+  IT-VEN-Sospirolo-L -- BF🥃IT-VEN Limana     6.9 km    -6.5 dB obstructed obs 4
+  QQD RPT -- MoSud   38.5 km    -6.3 dB obstructed obs 5
+  🇮🇹SPV_RipeVal -- 3QFH 📻    6.1 km    -5.6 dB obstructed obs 2
+  IT-EMR-BO Corazzata P. -- IT-EMR-BO-SARAGOZZA-01    4.4 km    -5.1 dB obstructed obs 8
+  Feltre Repeater -- IT-VEN-BL-Meano-L   12.1 km    -3.7 dB obstructed obs 1
+  IT-FVG-GO-3AZ -- it-fvg-ts-aurisina-rp0   24.4 km    -3.6 dB obstructed obs 4
+  IT-EMR-BO Corazzata P. -- IT-EMR-BO-SAFFI-01    5.9 km    -3.3 dB obstructed obs 7
+  APOLLO 26 🪐 -- BF🥃IT-VEN Limana    18.8 km    -2.9 dB obstructed obs 2
+  Strano Straniero-RPT -- IT-EMR-FE ARIFE SE3   29.7 km    -2.9 dB obstructed obs 4
+  IT-EMR-FE  Osiride 👳 -- TheNet   34.7 km    -2.8 dB obstructed obs 2
+  IU4AZC RPT v4.3 -- IT-EMR-FE  Thot 🐒   23.8 km    -2.0 dB obstructed obs 20
+  IT-EMR-FE  Osiride 👳 -- IT-EMR-RA Faenza/Oriol   47.3 km    -1.5 dB obstructed obs 1
+  IR4J GHEBBIO -- TheNet   34.3 km    -1.0 dB obstructed obs 5
+  IT-EMR-BO  Amon Ra 🌅 -- IU4AZC RPT v4.3   48.2 km    -0.8 dB obstructed obs 44
+  IT-EMR-FE  Anubi 🐺 -- IT-EMR-RA Faenza/Oriol   47.2 km    -0.4 dB obstructed obs 6
+  IR4J GHEBBIO -- IT-EMR-FE ARIFE SE3   56.0 km    -0.3 dB obstructed obs 15
+  IT-VEN-Conan_BL -- BF🥃IT-VEN Limana     5.2 km    -0.2 dB obstructed obs 1
+
+Mai adiacenti con margine previsto piu' alto, nodi molto osservati (primi 25):
+  APOLLO 26 🪐 -- QDP RPT 1 Cesen TV    1.0 km    41.9 dB partial    percorsi 378/146
+  IT-VEN-Mte Tom-D -- QDP RPT 1 Cesen TV   10.0 km    29.8 dB clear      percorsi 42/146
+  Swashbuckling Repeater -- GMU MESTRE RPT    8.8 km    16.9 dB obstructed percorsi 49/90
+  IU3POA Dual Node -- Swashbuckling Repeater    5.9 km    28.3 dB partial    percorsi 29/49
+  Swashbuckling Repeater -- 3QFH 📻   51.6 km    15.6 dB partial    percorsi 49/94
+  IW3HDB RPT 2 -- IW3HDB RPT Oriago    0.1 km    74.9 dB clear      percorsi 19/19
+  WPT-IRK Repeater Mestr -- Swashbuckling Repeater    7.0 km    25.1 dB partial    percorsi 30/49
+  IT-VEN-VE-Vignole-R -- gian pontest   12.5 km    17.6 dB partial    percorsi 41/63
+  Labrador -- QDP RPT 1 Cesen TV   30.1 km    20.2 dB clear      percorsi 32/146
+  Greyhound -- QDP RPT 1 Cesen TV   30.0 km    20.3 dB clear      percorsi 31/146
+  Mirano -- IT-VEN-Mte Tom-D   57.1 km    14.7 dB clear      percorsi 1195/42
+  Swashbuckling Repeater -- IT-VEN-Mte Tom-D   57.6 km    14.6 dB clear      percorsi 49/42
+  Labrador -- IT-VEN-Mte Tom-D   34.5 km    19.0 dB clear      percorsi 32/42
+  GIAN MARGHERA RPT -- Gazzera PB01🦜    1.3 km    45.2 dB partial    percorsi 19/15
+  Greyhound -- IT-VEN-Mte Tom-D   34.4 km    19.1 dB clear      percorsi 31/42
+  Swashbuckling Repeater -- IW3HDB RPT 2    4.3 km    30.9 dB partial    percorsi 49/19
+  Swashbuckling Repeater -- IW3HDB RPT Oriago    4.4 km    30.9 dB partial    percorsi 49/19
+  GIAN MARGHERA RPT -- IW3HDB RPT Oriago    5.1 km    30.7 dB partial    percorsi 19/19
+  gian pontest -- IW3HDB RPT Oriago    5.2 km    30.3 dB partial    percorsi 63/19
+  gian pontest -- RPT MOGLIANO   11.3 km    18.9 dB partial    percorsi 63/30
+  GIAN MARGHERA RPT -- IW3HDB RPT 2    5.2 km    29.7 dB partial    percorsi 19/19
+  IW3HDB RPT 2 -- gian pontest    5.2 km    29.4 dB partial    percorsi 19/63
+  SI-KP-Slavnik R -- IT-FVG-TS ParkGlobojne   17.2 km    25.1 dB clear      percorsi 27/22
+  IT-EMR-MOL1-BO-Rep -- TheNet   23.6 km    11.1 dB partial    percorsi 54/48
+  RUDE-VE02 -- RPT MOGLIANO   10.9 km    17.7 dB partial    percorsi 80/30

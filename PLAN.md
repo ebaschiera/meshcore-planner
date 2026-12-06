@@ -208,6 +208,31 @@ Limiti ancora aperti (gate superato "con riserva"):
   pianificato in montagna andrà verificato sul campo prima di comprare il resto.
 - Posizioni dei nodi esistenti incerte: valutare in Fase 2 un raggio di tolleranza di posizione.
 
+### 2026-12-06: negativi deboli dal bot (riserva della Fase 1)
+Codice: `mcplan/negatives.py`. Uso: `.venv/bin/python -m mcplan.negatives [--h 3 --max-km 60 --out F --csv F]`
+(~80 s). Ricostruisce gli archi dai percorsi degli advert (hash ≥2 byte, risolti solo se univoci) anche
+per il salto origine → primo ripetitore. Coppie di repeater "ben osservati" (≥5 percorsi in ≥3 giorni)
+entro 60 km mai adiacenti = negativi **deboli**: per la deduplicazione del flood un repeater inoltra
+solo la prima copia, quindi un link funzionante può restare invisibile. Si misura quindi la
+**discriminazione** (la frazione osservata deve crescere col margine), non un tasso di falsi positivi.
+
+Risultati (`data/calibration_negatives_2026-12-06.txt`, coppie in `data/observed_pairs_2026-12-06.csv`):
+- 1624 coppie, 346 osservate. Frazione osservata per margine: <0 dB 6%, 0–10 22%, 10–20 42%,
+  20–30 54%, ≥30 77%. Per classe: clear 65%, partial 41%, obstructed 11%.
+- AUC del margine 0,83 (0,85 senza S.Gallo, **0,90 con entrambi i nodi tra Prealpi e Dolomiti**).
+  Insensibile all'altezza ipotizzata (3 m o 8 m: 0,83).
+- "reliable" mai visti: 50% (62% in montagna). È solo un limite superiore: anche sopra 30 dB un quarto
+  delle coppie non compare mai adiacente. I falsi positivi veri si misurano solo sul campo.
+- Falsi negativi forti (osservati ma <0 dB): 54/346. S.Gallo da solo ne fa 15 (posizione, già noto);
+  poi Valmorel, Galileo, Meano, Cesen (Cesen–Sommaval −20 dB ma visto 5 volte, mentre APOLLO 26 a 1 km
+  dà +3,4: posizione o altezza dichiarata di Cesen probabilmente sbagliata).
+- **Il modello è pessimista sulle tratte diffrattive prealpine**: APOLLO 26–Sospirolo +1,3 dB (visto 60
+  volte), APOLLO–Sommaval +3,4 (39), APOLLO–Feltre +4,1 (34). Errore conservativo: fa perdere opzioni,
+  non propone catene false. Le tratte della catena Santa Fosca sono invece LOS/Fresnel liberi.
+- Scoperto un bug di Fase 0: `last_advert` è l'orologio del nodo. 40 repeater su 146 nell'area hanno
+  RTC al 2024/1970 e risultano "dead" pur essendo attivi (`updated_date` della mappa recente e visti dal
+  bot), compreso `IT-VEN-Sospirolo-L`.
+
 ## Fase 2 — stato (2026-11-23): fatta, primo risultato sul caso Santa Fosca
 
 Codice: `mcplan/osm.py` (Overpass + cache 30 gg), `mcplan/access.py` (rete OSM, Dijkstra multi-sorgente da
