@@ -1,0 +1,213 @@
+# MeshCore Planner
+
+Pianificatore di catene di repeater [MeshCore](https://meshcore.co.uk) in montagna. Dati due punti
+(tipicamente una rete già esistente in pianura e una località alpina), cerca il **minimo numero di
+repeater solari nuovi** che li collegano con un margine radio robusto, preferendo siti **facili da
+raggiungere a piedi** e capaci di **reggere l'inverno** a energia solare.
+
+Caso guida: rete esistente del Veneto (Mirano, Valbelluna) → Santa Fosca, Val Fiorentina (BL).
+
+> **Lo strumento fa preselezione, non progetto esecutivo.** Riduce centinaia di siti possibili a
+> poche alternative sensate e ne rende esplicite le incertezze. Una tratta "promettente" va sempre
+> provata sul campo prima di comprare e installare l'hardware (vedi
+> [FIELD_TEST_PROTOCOL.md](FIELD_TEST_PROTOCOL.md)).
+
+## Cosa produce
+
+Per ogni scenario:
+
+- una graduatoria di **catene** (repeater esistente d'aggancio → nodi nuovi → destinazione), con il
+  margine di ogni tratta, il livello di evidenza dell'aggancio alla rete e gli agganci alternativi;
+- per ogni **sito nuovo**: tempo e dislivello a piedi dal parcheggio più vicino, difficoltà, distanza
+  dagli impianti di risalita, copertura del suolo, aree protette, croci di vetta;
+- una **simulazione solare invernale** ora per ora per i siti nuovi e per la destinazione;
+- un **report HTML autosufficiente** con mappa in rilievo, profilo del terreno e zona di Fresnel di
+  ogni tratta, scenari pessimistico/nominale/favorevole e sensibilità all'antenna;
+- esportazioni testuali e GeoJSON.
+
+## Come funziona
+
+```
+mappa MeshCore ──► rete esistente (freschezza, aggancio verificato dal bot)
+                              │
+OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► filtri (bosco, aree protette, ...)
+                              │
+                 motore radio punto-punto (profilo DEM, Fresnel, Bullington, ITM)
+                              │
+                 ricerca della catena (lessicografica, ≤ 2 nodi nuovi)
+                              │
+                 verifica solare ──► report HTML / testo / GeoJSON
+```
+
+1. **Rete esistente** (`nodes.py`, `observed.py`, `search.py`). Scarica i repeater dalla mappa
+   pubblica MeshCore e li classifica per freschezza in base all'ultima ricezione registrata dalla mappa.
+   L'orologio del nodo non viene usato perché molti repeater lo hanno fermo al 2024 o al 1970.
+   Un repeater è "verificato" se compare in una lista configurata o nei percorsi reali ricevuti da un
+   [meshcore-bot](https://github.com/agessaman/meshcore-bot) locale. Gli altri valgono solo se
+   raggiungibili dai verificati con link osservati o previsti. Le isole scollegate vengono scartate.
+2. **Siti candidati** (`candidates.py`, `osm.py`, `landcover.py`). Cime, rifugi, bivacchi, tralicci
+   per telecomunicazioni, stazioni degli impianti. In modalità "discreta" anche dossi senza nome
+   (massimi locali del DEM), lontani da strutture e fuori dalle aree protette.
+3. **Accessibilità** (`access.py`). Rete stradale e sentieristica OSM: Dijkstra multi-sorgente dalle
+   strade carrozzabili (rispettando `access`/`motor_vehicle`), velocità a piedi con la funzione di
+   Tobler sul DEM, fuori sentiero a velocità ridotta, esclusione di vie ferrate e `sac_scale` oltre la
+   soglia configurata.
+4. **Motore radio** (`link.py`, `antennas.py`, `dem.py`). Vedi sotto.
+5. **Ricerca** (`search.py`). Grafo con endpoint, repeater esistenti e siti nuovi. Ordine
+   lessicografico: meno nodi nuovi, qualità del link peggiore, meno nodi dormienti, meno salti solo
+   previsti verso la rete verificata, tempo a piedi, margine del link peggiore, aggancio più osservato
+   dal bot, margini restanti. Oggi gestisce al massimo due nodi intermedi.
+6. **Solare** (`solar.py`). Simulazione oraria su più inverni con il vincolo di carica delle
+   batterie Li-ion sopra 0 °C. In quota l'energia basta, ma spesso la batteria è troppo fredda per
+   caricarsi.
+7. **Report** (`report.py`, `report_template.html`).
+
+### Modello radio
+
+| Aspetto | Scelta |
+|---|---|
+| Terreno | Copernicus GLO-30 (DSM a 30 m: include in parte edifici e vegetazione) |
+| Geometria | profilo ogni 30 m, curvatura terrestre con fattore `k` (default 4/3), 1ª zona di Fresnel |
+| Perdita di tratta | **Bullington (ITU-R P.526)** come modello primario; ITM/Longley-Rice (`itmlogic`) come diagnostica |
+| Ostacoli locali | antenna sopra il massimo DSM entro un raggio dagli estremi (default 60 m per i nodi esistenti, la cui posizione è dichiarata e imprecisa) |
+| Link budget | potenza TX, guadagno e perdite per lato, limite ERP 500 mW della sottobanda 869,4–869,65 MHz, diagramma verticale opzionale (HPBW + tilt), perdita di sistema empirica 15 dB |
+| Radio | preset MeshCore EU: 869,618 MHz, BW 62,5 kHz, SF8, CR8; soglia di demodulazione SX1262 per SF |
+| Verdetto | margine ≥ 10 dB *promettente*, 0–10 *marginale*, < 0 *no* (nel caso peggiore dei due versi) |
+| Incertezza | scenari pessimistico/nominale/favorevole su altezza antenna, `k`, incertezza di posizione e micro-siting |
+
+La perdita di sistema e le soglie vengono da una **taratura** su link reali, descritta in
+[PLAN.md](PLAN.md):
+
+- SNR misurati dal repeater di Mirano (`calibrate.py`);
+- esistenza dei link nei percorsi del bot (`calibrate.py --edges`);
+- **negativi deboli** (`negatives.py`): coppie di repeater ben osservati mai visti adiacenti.
+
+Sui dati di dicembre 2026 il margine previsto separa i link osservati da quelli mai visti con AUC 0,83
+(0,90 fra Prealpi e Dolomiti). Il modello tende a sottostimare le tratte diffrattive prealpine. Il tasso
+di falsi positivi si potrà misurare solo con prove sul campo.
+
+## Dati esterni
+
+| Fonte | Uso | Cache |
+|---|---|---|
+| [Mappa MeshCore](https://map.meshcore.io) `api/v1/nodes` | repeater esistenti, posizioni dichiarate, ultima ricezione | `cache/nodes.json`, 24 h |
+| [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/) (AWS open data) | profili, quote, accessibilità, rilievo del report | `cache/dem/` |
+| OpenStreetMap via Overpass (più endpoint con failover) | candidati, strade, sentieri, impianti, aree protette | `cache/osm/`, 30 giorni |
+| [ESA WorldCover 2021](https://esa-worldcover.org) (COG remoto) | copertura del suolo, esclusione dei siti nel bosco | `cache/landcover/` |
+| [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/) `seriescalc` (SARAH3, orizzonte da DEM) | produzione fotovoltaica oraria | `cache/solar/` |
+| [Open-Meteo](https://open-meteo.com) archive (ERA5) | temperatura oraria riportata alla quota del sito | `cache/solar/` |
+| DB SQLite del meshcore-bot (sola lettura) | percorsi reali dei pacchetti: link osservati, aggancio verificato | — |
+
+Tutto viene scaricato al primo uso e messo in cache sotto `cache/` (non versionata). Una zona nuova
+può richiedere qualche minuto, soprattutto per Overpass.
+
+## Installazione
+
+Serve Python 3.12. Non servono privilegi di root.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pytest -q tests
+```
+
+Il DB del bot si indica con `MCPLAN_BOT_DB` (default
+`~/docker/meshcore-bot/data/databases/meshcore_bot.db`). Senza il DB lo strumento funziona lo
+stesso, ma nessun aggancio risulta osservato e la verifica si basa solo sulla lista `proven` dello
+scenario.
+
+## Uso
+
+### Riga di comando
+
+```bash
+# ricerca della catena -> out/<scenario>.txt e out/<scenario>.geojson
+.venv/bin/python -m mcplan.search config/scenario_santa_fosca.toml [--top 15]
+
+# report HTML completo (ricerca + solare + mappa) -> out/<scenario>.html
+.venv/bin/python -m mcplan.report config/scenario_santa_fosca.toml
+
+# singola tratta punto-punto
+.venv/bin/python -m mcplan.link LAT1 LON1 LAT2 LON2 [--h1 M --h2 M] [--json]
+
+# simulazione solare di un sito
+.venv/bin/python -m mcplan.solar NOME LAT LON
+
+# taratura e validazione del modello
+.venv/bin/python -m mcplan.calibrate            # SNR misurati
+.venv/bin/python -m mcplan.calibrate --edges    # link osservati dal bot
+.venv/bin/python -m mcplan.negatives --out data/calibration_negatives_AAAA-MM-GG.txt
+.venv/bin/python -m mcplan.measurements data/misure_campo.csv   # valida un CSV di misure sul campo
+```
+
+### Web app
+
+Interfaccia per uso personale in LAN: si sceglie la destinazione sulla mappa, con partenza dalla rete
+esistente o da un punto a scelta, si impostano antenne, settore utile, raggio di ricerca, tempo a
+piedi, difficoltà e numero di nodi nuovi. Il calcolo gira in coda, un job alla volta. Il risultato è
+lo stesso report della riga di comando, servito su `/r/<id>`. Lo storico è in `out/jobs/<id>/`.
+
+```bash
+.venv/bin/uvicorn mcplan.webapp:app --host 0.0.0.0 --port 8099
+```
+
+In produzione gira in Docker (`Dockerfile` nel repository; compose fuori dal repository) con `cache/`,
+`out/` e la cartella del DB del bot montati come volumi. Non c'è autenticazione: non esporla fuori
+dalla rete locale.
+
+## Configurazione di uno scenario
+
+Gli scenari sono file TOML in `config/`. Sezioni principali:
+
+| Sezione | Contenuto |
+|---|---|
+| `[target]` (e `[source]` opzionale) | nome, coordinate, altezza antenna, settore di azimut utile, profilo hardware, incertezza di posizione |
+| `[freshness]` | finestre relative in giorni: attivo, dormiente, tolleranza per orologi nel futuro |
+| `[backbone]` | riquadro della rete esistente, classi di freschezza ammesse, lista `proven` di repeater verificati, uso dei dati del bot |
+| `[gap]` | riquadro in cui cercare siti nuovi e repeater dormienti riutilizzabili |
+| `[constraints]` | tempo massimo a piedi, fuori sentiero, difficoltà `sac_scale`, distanza massima di tratta, nodi nuovi, margine minimo, frazione di bosco |
+| `[discreet]` | modalità discreta: solo cime e dossi, distanza minima da strutture, esclusione delle aree protette |
+| `[hardware.*]` | profili radio: potenza, antenna (preset con provenienza), perdite, altezza, raggio di micro-siting |
+
+Senza `[source]` la catena parte dalla rete esistente. Con `[source]` collega due punti qualsiasi e
+può usare i repeater attivi dell'area come intermedi.
+
+## Struttura del repository
+
+```
+mcplan/
+  nodes.py         rete esistente dalla mappa MeshCore, freschezza
+  observed.py      link osservati dal meshcore-bot
+  dem.py           tile Copernicus GLO-30, profili
+  link.py          motore radio punto-punto
+  antennas.py      preset d'antenna e limite ERP
+  osm.py           client Overpass con cache e failover
+  access.py        accessibilità a piedi
+  landcover.py     ESA WorldCover
+  candidates.py    siti candidati
+  search.py        ricerca e ordinamento delle catene
+  solar.py         simulazione solare invernale
+  report.py        report HTML (+ report_template.html)
+  webapp.py        web app FastAPI (+ web/index.html)
+  calibrate.py     taratura su SNR e link osservati
+  negatives.py     negativi deboli dal bot, capacità discriminante
+  measurements.py  validazione delle misure sul campo
+config/            scenari TOML
+data/              misure e risultati di taratura versionati
+tests/             pytest (senza rete: le sorgenti esterne sono simulate)
+cache/, out/       dati scaricati e risultati (non versionati)
+```
+
+## Documenti
+
+- [PLAN.md](PLAN.md): piano originale, decisioni, diario delle fasi e risultati dettagliati.
+- [ROADMAP.md](ROADMAP.md): percorso verso una web application affidabile, con i gate di ogni fase.
+- [FIELD_TEST_PROTOCOL.md](FIELD_TEST_PROTOCOL.md): protocollo di misura sul campo, positivi e negativi.
+
+## Limiti principali
+
+- Nessuna misura in montagna ancora: le soglie sono tarate su pianura e Prealpi.
+- Posizione e altezza dei repeater esistenti sono quelle dichiarate sulla mappa, spesso imprecise.
+- Strade senza divieti in OSM contano come carrozzabili; chiusure invernali non modellate.
+- Al massimo due nodi nuovi per catena; nessuna soluzione ridondata.
+- Permessi, proprietà dei terreni e manutenzione restano verifiche manuali.

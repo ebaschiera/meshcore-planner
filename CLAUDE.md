@@ -1,0 +1,61 @@
+# CLAUDE.md
+
+Istruzioni per Claude Code su questo repository. Panoramica del progetto in [README.md](README.md),
+storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.md).
+
+## Comandi
+
+- Test: `.venv/bin/python -m pytest -q tests` (~2 s, nessun accesso di rete). Lanciarli dopo ogni modifica.
+- Scenari: `.venv/bin/python -m mcplan.search config/<scenario>.toml` (testo + GeoJSON, ~30 s) e
+  `.venv/bin/python -m mcplan.report config/<scenario>.toml` (HTML, ~70 s). `report` non riscrive
+  `out/*.txt`: per aggiornare entrambi lanciare tutti e due.
+- Usare sempre il venv `.venv/bin/python`; niente `pip install` globali né sudo.
+
+## Convenzioni
+
+- Documentazione, testi del report e della web app, messaggi all'utente: **italiano**.
+  Codice, commenti, docstring e messaggi di commit: **inglese**.
+- Dopo un risultato rilevante aggiornare `PLAN.md` (diario datato, cifre reali) e spuntare/annotare
+  `ROADMAP.md`. Le date sono assolute (AAAA-MM-GG).
+- I risultati di taratura vanno in `data/` con la data nel nome; `cache/` e `out/` non si versionano.
+- Le decisioni di modello (soglie, perdite empiriche, ordine delle chiavi di ricerca) cambiano la
+  catena raccomandata: dopo averle toccate rigenerare gli scenari Santa Fosca e confrontare con la
+  versione precedente, spiegando nel commit o in `PLAN.md` cosa è cambiato e perché.
+- I test non devono usare la rete: simulare `nodes.fetch`, `cand_mod.build`, `compute_links`, il DB
+  del bot (SQLite temporaneo) con `monkeypatch`, come nei test esistenti.
+
+## Trappole note
+
+- `last_advert` della mappa è l'orologio del nodo (spesso 2024/1970): la freschezza usa
+  `nodes.last_heard()` (`updated_date`). Non tornare a `last_advert`.
+- Gli hash dei percorsi del bot sono prefissi della chiave pubblica: usare solo hop ≥ 2 byte che
+  corrispondono a **un solo** repeater mappato. Hash a 1 byte e ambigui vanno scartati.
+- Le coppie "mai viste adiacenti" dal bot sono negativi **deboli** (deduplicazione del flood): non
+  presentarle come falsi positivi certi.
+- Archi osservati oltre 150 km sono collisioni di hash o propagazione anomala: mai pianificarci sopra.
+- I pool di processi usano il contesto `spawn` (il fork da un thread del server web può bloccarsi);
+  le funzioni passate ai worker devono essere a livello di modulo.
+- Non usare `pkill -f "uvicorn mcplan..."`: il pattern corrisponde anche alla shell che lo lancia.
+  Cercare il processo con `ps aux | grep "[.]venv/bin/uvicorn"`.
+- Se cambiano le regole dell'accessibilità, incrementare `access.CACHE_VERSION` invece di cancellare
+  `cache/`: riscaricare i dati da Overpass costa molti minuti.
+- Overpass è lento e a volte rifiuta: `osm.py` ha failover tra endpoint, non aggiungere retry aggressivi.
+
+## Messa in servizio
+
+Dopo modifiche che cambiano i risultati o l'interfaccia, se l'utente lo chiede:
+
+1. Container della web app (LAN, porta 8099): `docker compose up -d --build` in
+   `~/docker/meshcore-planner`. Verificare con `docker ps` e una chiamata a `/api/repeaters`.
+2. Report pubblicati come artifact claude.ai privati: rigenerare l'HTML e ripubblicare lo stesso file
+   sullo stesso artifact.
+   - `out/scenario_santa_fosca.html` → `SYQy1Y5AD9RQckAyZ3xcjQ`
+   - `out/scenario_santa_fosca_discreto.html` → `NJPTyH8DYWceitxr4QpRdy`
+3. Controllo visivo del report senza browser: `chrome-headless-shell` di Playwright in
+   `~/.cache/ms-playwright/` con `--dump-dom` o `--screenshot`.
+
+## Privacy
+
+Il repository ha un remote GitHub. Non aggiungere dati personali (indirizzi, nomi, email) oltre a
+quelli già presenti negli scenari. Prima di versionare misure sul campo controllare coordinate e
+metadati delle foto (vedi `FIELD_TEST_PROTOCOL.md`).
