@@ -86,44 +86,69 @@ def _xy(lat, lon):
     return (np.asarray(lon) * 111_320 * math.cos(math.radians(LAT0)), np.asarray(lat) * 110_574)
 
 
+def _parse_network(tiles, max_sac: str):
+    """Overpass tiles -> (node ids, lat, lon, [(way node ids, car_ok, walk_ok)]).
+
+    Each tile is reduced to arrays before the next one is read, so only one tile's JSON is in
+    memory at a time. Elements repeated across tiles are kept once; nodes and ways keep their order
+    of first appearance, so the graph is the same as when the tiles were merged up front.
+    """
+    ids, lat, lon = [], [], []
+    wnodes, wflags = {}, {}
+    for elements in tiles:
+        ti, tla, tlo = [], [], []
+        for e in elements:  # ways come twice: skel (nodes, no tags) and tags (no nodes)
+            if e["type"] == "node":
+                ti.append(e["id"])
+                tla.append(e["lat"])
+                tlo.append(e["lon"])
+            elif e["type"] == "way":
+                wid = e["id"]
+                if "nodes" in e and wid not in wnodes:
+                    wnodes[wid] = np.array(e["nodes"], dtype=np.int64)
+                if "tags" in e and wid not in wflags:
+                    wflags[wid] = (_car_ok(e["tags"]), _walk_ok(e["tags"], max_sac))
+        del elements  # release this tile before the generator loads the next one
+        ids.append(np.array(ti, dtype=np.int64))
+        lat.append(np.array(tla, dtype=float))
+        lon.append(np.array(tlo, dtype=float))
+    ids, lat, lon = np.concatenate(ids), np.concatenate(lat), np.concatenate(lon)
+    if not len(ids):
+        raise RuntimeError("nessun nodo raggiungibile: rete OSM vuota o parsing errato")
+    _, first = np.unique(ids, return_index=True)
+    keep = np.sort(first)
+    ways = [(wn, *wflags.get(wid, (False, True))) for wid, wn in wnodes.items()]
+    return ids[keep], lat[keep], lon[keep], ways
+
+
 def build(bbox, max_sac: str = "mountain_hiking", log=None) -> AccessModel:
     key = ROOT / "cache" / f"access_v{CACHE_VERSION}_{'_'.join(map(str, bbox))}_{max_sac}.pkl"
     if key.exists():
         return pickle.loads(key.read_bytes())
-    data = osm.ways_network(bbox, log=log)
+    ids, lat, lon, ways = _parse_network(osm.ways_tiles(bbox, log=log), max_sac)
     if log:
         log("calcolo tempi a piedi sulla rete dei sentieri...")
-    nodes, wnodes, wtags = {}, {}, {}
-    for e in data["elements"]:  # ways come twice: skel (nodes, no tags) and tags (no nodes)
-        if e["type"] == "node":
-            nodes[e["id"]] = (e["lat"], e["lon"])
-        elif e["type"] == "way":
-            if "nodes" in e:
-                wnodes[e["id"]] = e["nodes"]
-            if "tags" in e:
-                wtags[e["id"]] = e["tags"]
-    ways = [{"nodes": v, "tags": wtags.get(k, {})} for k, v in wnodes.items()]
-    ids = np.fromiter(nodes.keys(), dtype=np.int64)
-    idx = {nid: i for i, nid in enumerate(ids)}
-    lat = np.array([nodes[i][0] for i in ids])
-    lon = np.array([nodes[i][1] for i in ids])
     z = dem.elevation(lat, lon)
     z = np.where(np.isnan(z), 0, z)
     x, y = _xy(lat, lon)
 
+    # node id -> index, through the sorted ids (a dict of millions of ints costs hundreds of MB)
+    by_id = np.argsort(ids, kind="stable")
+    sorted_ids = ids[by_id]
     src, dst, car = [], [], np.zeros(len(ids), bool)
-    for w in ways:
-        t = w.get("tags", {})
-        nl = [idx[n] for n in w["nodes"] if n in idx]
+    for wn, car_ok, walk_ok in ways:
+        pos = np.minimum(np.searchsorted(sorted_ids, wn), len(ids) - 1)
+        nl = by_id[pos[sorted_ids[pos] == wn]]
         if len(nl) < 2:
             continue
-        if _car_ok(t):
+        if car_ok:
             car[nl] = True
-        if not _walk_ok(t, max_sac):
+        if not walk_ok:
             continue
-        a, b = np.array(nl[:-1]), np.array(nl[1:])
+        a, b = nl[:-1], nl[1:]
         src += [a, b]
         dst += [b, a]
+    del ways
     src, dst = np.concatenate(src), np.concatenate(dst)
     dist = np.hypot(x[dst] - x[src], y[dst] - y[src])
     dz = z[dst] - z[src]
@@ -134,6 +159,7 @@ def build(bbox, max_sac: str = "mountain_hiking", log=None) -> AccessModel:
     sources = np.flatnonzero(car)
     tmin, pred, _ = dijkstra(g, directed=True, indices=sources, min_only=True,
                              return_predecessors=True)
+    del g, src, dst, dist, dz, slope, minutes  # free the graph before the KD-tree and the pickle
     # D+ along best path: process nodes in order of time, climb = climb[pred] + max(dz,0)
     climb = np.full(n, np.inf)
     climb[car] = 0
@@ -149,5 +175,6 @@ def build(bbox, max_sac: str = "mountain_hiking", log=None) -> AccessModel:
         raise RuntimeError("nessun nodo raggiungibile: rete OSM vuota o parsing errato")
     m = AccessModel(lat[reach], lon[reach], z[reach], tmin[reach], climb[reach],
                     cKDTree(np.c_[x[reach], y[reach]]), max_sac)
-    key.write_bytes(pickle.dumps(m))
+    with key.open("wb") as f:  # stream: dumps() would hold the whole pickle in memory
+        pickle.dump(m, f)
     return m

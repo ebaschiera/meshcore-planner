@@ -83,20 +83,17 @@ def _tiles(bbox):
             yield (round(i * TILE, 2), round(j * TILE, 2), round((i + 1) * TILE, 2), round((j + 1) * TILE, 2))
 
 
-def ways_network(bbox, log=None) -> dict:
-    """Highway network for bbox, fetched and cached in fixed 0.25° tiles (merged, de-duplicated)."""
+def ways_tiles(bbox, log=None):
+    """Highway network for bbox, fetched and cached in fixed 0.25° tiles.
+
+    Yields each tile's element list in turn; tiles overlap at their borders, so the caller must
+    de-duplicate. Merging all tiles as dicts first needs several GB in mountain areas.
+    """
     tiles = list(_tiles(bbox))
-    seen, elements = set(), []
     for k, t in enumerate(tiles, 1):
         if log:
             log(f"rete sentieri OSM: riquadro {k}/{len(tiles)}")
-        for e in _ways_tile(t, log=log)["elements"]:
-            key = (e["type"], e["id"], "nodes" in e, "tags" in e)
-            if key in seen:
-                continue
-            seen.add(key)
-            elements.append(e)
-    return {"elements": elements}
+        yield _ways_tile(t, log=log)["elements"]
 
 
 def _ways_tile(bbox, log=None) -> dict:

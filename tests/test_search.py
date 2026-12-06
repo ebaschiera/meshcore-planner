@@ -235,3 +235,26 @@ def test_discreet_issues_and_preference():
     s_hut, _ = search.chain_score([hook, hut, target], L, {"hook": hook}, prefer_discreet=False)
     s_peak, _ = search.chain_score([hook, peak, target], L, {"hook": hook}, prefer_discreet=False)
     assert s_hut < s_peak
+
+
+def test_parse_network_merges_overlapping_tiles():
+    from mcplan.access import _parse_network
+
+    def node(i, lat):
+        return {"type": "node", "id": i, "lat": lat, "lon": 12.0}
+
+    tile1 = [node(3, 46.3), node(1, 46.1), node(2, 46.2),
+             {"type": "way", "id": 10, "nodes": [1, 2, 3]},
+             {"type": "way", "id": 10, "tags": {"highway": "residential"}}]
+    # the way crosses the tile border: it comes again with its nodes, plus a new path
+    tile2 = [node(2, 46.2), node(3, 46.3), node(4, 46.4),
+             {"type": "way", "id": 10, "nodes": [1, 2, 3]},
+             {"type": "way", "id": 10, "tags": {"highway": "residential"}},
+             {"type": "way", "id": 11, "nodes": [3, 4]},
+             {"type": "way", "id": 11, "tags": {"highway": "path", "sac_scale": "alpine_hiking"}},
+             {"type": "way", "id": 12, "nodes": [4, 2]}]
+    ids, lat, lon, ways = _parse_network(iter([tile1, tile2]), "mountain_hiking")
+    assert ids.tolist() == [3, 1, 2, 4]  # first appearance order, no duplicates
+    assert lat.tolist() == [46.3, 46.1, 46.2, 46.4]
+    assert [(w.tolist(), car, walk) for w, car, walk in ways] == [
+        ([1, 2, 3], True, True), ([3, 4], False, False), ([4, 2], False, True)]

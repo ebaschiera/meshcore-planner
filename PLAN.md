@@ -469,6 +469,21 @@ struttura" non vuol dire terreno senza proprietario (Comune, Regole, privati).
 - Artifact SYQy1… e NJPTy… rigenerati e ripubblicati il 24/11 (con aggancio alla rete). Catene invariate;
   scenari CLI: 30 repeater collegati, escluso solo `QDP 12 RPT BB TV`.
 
+### 2026-12-06: job Falcade ucciso per memoria (OOM)
+- Job web "Falcade" (46.360 N, 11.879 E, raggio 30 km) interrotto dopo ~2 min: il kernel ha ucciso
+  uvicorn al limite di 2 GB del container (anon-rss 2.09 GB, exit 137), Docker l'ha riavviato e il job è
+  finito in "interrotto da un riavvio del servizio".
+- Causa: `access.build` univa i 15 riquadri sentieri (2.55 M elementi, 2.1 M nodi: Dolomiti fitte) in
+  un'unica lista di dict Python prima di costruire il grafo. Picco della sola fase: 2.63 GB.
+- Fix: `osm.ways_tiles` restituisce un riquadro alla volta, `access._parse_network` lo riduce subito ad
+  array numpy (dedup fra riquadri con lo stesso ordine di prima apparizione); id→indice con
+  `searchsorted` invece di un dict; grafo liberato prima di KD-tree e pickle, scritto in streaming.
+  Picco della fase 2.63 GB → 0.84 GB; modello di accessibilità identico bit per bit (lat, lon, z,
+  minuti, dislivello) al codice precedente.
+- Job completo in locale: picco processo + worker 1.53 GB a cache fredda, 1.3 GB con accessibilità in
+  cache (fase link). Risultato: 2 nuovi nodi, GODZILLA Test → Col della Boia → Cima Venegiotta →
+  Falcade, peggiore 20.6 dB.
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 
