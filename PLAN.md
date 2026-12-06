@@ -321,6 +321,9 @@ Revisione del report sezione per sezione (lettori: autore e amici radioamatori, 
   delle ore spento limitata ai mesi in cui almeno una soluzione si spegne (prima i 12 mesi non stavano
   nella scheda e novembre-dicembre restavano nascosti dallo scorrimento); temperatura e produzione in
   una sezione chiusa.
+- Note finali rinominate "Ipotesi e limiti" (margine, taratura, accesso, rete esistente, batterie);
+  definizione del margine apribile accanto alla cifra in testa; le opzioni con box isolato portano un
+  asterisco perché il riscaldamento al sole è stimato, non misurato.
 
 ## Fase 2 — stato (2026-11-23): fatta, primo risultato sul caso Santa Fosca
 

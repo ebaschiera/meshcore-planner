@@ -52,6 +52,9 @@ header { display: grid; gap: 12px }
 .fact { display: grid; gap: 2px }
 .fact b { font: 600 1.6rem/1 var(--f-display) }
 .fact span { font-size: .8rem; color: var(--muted) }
+.q { font: 600 .72rem/1 var(--f-body); width: 1.4em; height: 1.4em; margin-left: 4px; border-radius: 50%; border: 1px solid currentColor;
+     background: none; color: var(--muted); cursor: pointer; padding: 0; vertical-align: 1px }
+#mhelp { font-size: .85rem; max-width: 72ch; margin: 8px 0 0 }
 #lede { font-size: 1.08rem; max-width: 72ch; margin: 4px 0 6px; text-wrap: pretty }
 .legend .sub { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; margin-left: 4px }
 .legend .sub > span { white-space: nowrap }
@@ -124,6 +127,7 @@ table.solar { font-size: .8rem } table.solar td:first-child { white-space: nowra
     <h1></h1>
     <p id="lede"></p>
     <div class="facts" id="facts"></div>
+    <p id="mhelp" class="muted" hidden>Margine: quanti dB il segnale previsto supera la soglia di decodifica (SF8), dopo 15 dB di perdite empiriche. Almeno 10 dB: promettente; tra 0 e 10: marginale; sotto 0 il salto non chiude. Dettagli in fondo, in “Ipotesi e limiti”.</p>
   </header>
 
   <section>
@@ -151,13 +155,13 @@ table.solar { font-size: .8rem } table.solar td:first-child { white-space: nowra
   </section>
 
   <section class="notes">
-    <h2>Come leggere i numeri</h2>
+    <h2>Ipotesi e limiti</h2>
     <ul>
-      <li>Margine = SNR previsto nel verso peggiore meno la soglia di demodulazione SF8 (−10 dB), dopo una perdita di sistema di 15 dB tarata sui link reali visti da Mirano. Sopra 10 dB il link è <b>promettente secondo il modello</b>, tra 0 e 10 <b>marginale</b>. Non è una garanzia di funzionamento sul campo.</li>
-      <li>Il modello è stato tarato tra pianura e Prealpi: in Dolomiti non ci sono ancora misure. Prima di comprare tutto, provare sul posto la tratta più lunga.</li>
-      <li>I tempi a piedi sono calcolati sui sentieri OpenStreetMap con la funzione di Tobler. Le strade senza divieti segnati contano come carrozzabili: rivedere a mano l'accesso dei siti scelti.</li>
-      <li id="note-reach">Come repeater esistenti contano solo quelli <b>collegati alla rete verificata</b>: nodi della catena controllata a mano o visti nei percorsi reali dei pacchetti (meshcore-bot), più quelli che il modello prevede raggiungibili da questi, salto dopo salto. Un collegamento previsto fra due repeater esistenti resta un'ipotesi, perché antenne e altezze sono stimate (3 dBi, 3 m). Clic su un repeater per vedere il percorso.</li>
-      <li>Le 18650 del P1-Pro non si caricano sotto 0 °C. Le varianti solari mostrano il P1-Pro nudo, in un box isolato al sole (ipotesi termica non misurata) e un nodo autocostruito con celle LTO.</li>
+      <li><b>Margine</b>: SNR previsto nel verso peggiore meno la soglia di demodulazione SF8 (−10 dB), dopo una perdita di sistema di 15 dB tarata sui link reali visti da Mirano. Sopra 10 dB il salto è <b>promettente secondo il modello</b>, tra 0 e 10 <b>marginale</b>, sotto 0 non chiude.</li>
+      <li><b>Taratura</b>: il modello è tarato tra pianura e Prealpi; in Dolomiti non ci sono ancora misure. Prima di comprare tutto, provare sul posto la tratta più lunga.</li>
+      <li><b>Accesso</b>: tempi a piedi sui sentieri OpenStreetMap con la funzione di Tobler. Le strade senza divieti segnati contano come carrozzabili: rivedere a mano l'accesso dei siti scelti.</li>
+      <li id="note-reach"><b>Rete esistente</b>: contano solo i repeater collegati alla rete verificata, cioè controllati a mano, visti dal bot nei percorsi reali o previsti raggiungibili da questi. I collegamenti solo previsti restano ipotesi (antenne e altezze stimate: 3 dBi, 3 m). Clic su un repeater della mappa per vederne il percorso.</li>
+      <li><b>Batterie</b>: le 18650 del P1-Pro non si caricano sotto 0 °C, le celle LTO fino a −20 °C. Il riscaldamento del box isolato al sole è stimato, non misurato: le opzioni con il box (*) vanno verificate con un registratore di temperatura.</li>
     </ul>
   </section>
 </div>
@@ -196,14 +200,17 @@ $("#lede").textContent = lede(c1);
 if (D.source) {
   $("#lg-active").textContent = "repeater attivo";
   $("#lg-predicted").hidden = true;
-  $("#note-reach").textContent = "I repeater esistenti possono essere usati come nodi intermedi. Antenne e altezze sono stimate.";
+  $("#note-reach").innerHTML = "<b>Rete esistente</b>: i repeater esistenti possono essere usati come nodi intermedi. Antenne e altezze sono stimate.";
 }
 const walks = c1.nodes.filter(k => D.sites[k].role === "new").map(k => D.sites[k].walk);
 $("#facts").innerHTML = [
   [c1.new, c1.new === 1 ? "repeater nuovo" : "repeater nuovi"],
-  [c1.worst.toFixed(1) + " dB", `margine del salto più debole (soglia ${D.minMargin} dB)`],
+  [c1.worst.toFixed(1) + " dB", `margine del salto più debole (soglia ${D.minMargin} dB)<button class="q" aria-controls="mhelp" aria-expanded="false" title="Che cos'è il margine?">?</button>`],
   ...(walks.length ? [[Math.max(...walks) + " min", "a piedi fino al sito più lontano dalla strada"]] : []),
 ].map(([b, s]) => `<div class="fact"><b class="num">${b}</b><span>${s}</span></div>`).join("");
+$("#facts .q")?.addEventListener("click", e => {
+  const open = $("#mhelp").hidden; $("#mhelp").hidden = !open; e.currentTarget.setAttribute("aria-expanded", open);
+});
 
 // ---------- map ----------
 const map = L.map("map", {zoomSnap: .25, attributionControl: true, maxBounds: D.bounds, maxBoundsViscosity: .8});
@@ -467,8 +474,8 @@ function radioParamsHTML() {
 const MESI = ["G","F","M","A","M","G","L","A","S","O","N","D"];
 const MESE = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
 const WINTER = [6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5];       // July→June, so a winter is contiguous
-const SOLAR_NAME = {A: "P1-Pro nudo", B: "P1-Pro in box isolato al sole", C: "autocostruito LTO",
-                    D: "box isolato, consumo ridotto a 0.6 Wh/g"};
+const SOLAR_NAME = {A: "P1-Pro nudo", B: "P1-Pro in box isolato al sole*", C: "autocostruito LTO",
+                    D: "box isolato*, consumo ridotto a 0.6 Wh/g"};
 function cellCls(v) { return v === 0 ? "z" : v < 50 ? "h1" : "h2"; }
 function offSpan(off) {           // "da dicembre a marzo" over the months with any outage
   const on = WINTER.filter(m => off[m] >= .5);
@@ -498,7 +505,9 @@ function solarHTML(sol) {
         ${row("PV persa sotto 0 °C", A.blocked, v => Math.round(v * 100) + "%")}</tbody></table></div>
     <p class="muted" style="font-size:.8rem">Sotto 0 °C le 18650 del P1-Pro non si caricano: la produzione di quelle ore va persa.</p>
   </details>`;
-  return `<ul class="solar-sum">${summary}</ul>${offTable}${why}`;
+  const star = keys.some(x => (SOLAR_NAME[x] || "").includes("*"))
+    ? `<p class="muted" style="font-size:.8rem;margin:0">* riscaldamento del box al sole stimato, non misurato.</p>` : "";
+  return `<ul class="solar-sum">${summary}</ul>${offTable}${star}${why}`;
 }
 function renderSites(c) {
   const keys = c.nodes.filter(k => D.sites[k].role === "new").concat(["target"]);
