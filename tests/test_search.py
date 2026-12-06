@@ -124,7 +124,8 @@ def test_explicit_source_uses_active_repeater_as_a_relay(monkeypatch):
 
     monkeypatch.setattr(search, "compute_links", fake_links)
     best, _, _ = search.run(cfg, log=lambda _: None)
-    score, _, chain = best[0]
+    score, _, chain, alts = best[0]
+    assert alts == []
     assert [n.role for n in chain] == ["source", "existing", "target"]
     assert chain[0].station.h_agl == 5
     assert score[0] == 0
@@ -153,3 +154,26 @@ def test_chain_score_breaks_shared_bottleneck_ties_on_remaining_hops():
     assert s_far[:6] == s_near[:6]          # same bottleneck: tie before the new key
     assert s_near < s_far
     assert len(hops) == 3
+
+    # the bot's evidence on the anchor comes before the remaining margins
+    far.info.update(bot_paths=60, bot_days=12)
+    near.info.update(bot_paths=4, bot_days=4)
+    s_far, _ = search.chain_score([far, col, mast, thule], L, by_key)
+    s_near, _ = search.chain_score([near, col, mast, thule], L, by_key)
+    assert s_far < s_near
+    near.info.update(bot_paths=30, bot_days=8)   # both well observed: the stronger hop wins again
+    s_near, _ = search.chain_score([near, col, mast, thule], L, by_key)
+    assert s_near < s_far
+
+
+def test_anchor_evidence_classes():
+    from mcplan import search
+
+    def node(**info):
+        return search.Node("k", "k", 46, 12, "backbone", None, info=info)
+
+    assert search.anchor_evidence(node(bot_paths=5, bot_days=3)) == 0
+    assert search.anchor_evidence(node(bot_paths=40, bot_days=2)) == 1
+    assert search.anchor_evidence(node(bot_paths=1, bot_days=1)) == 1
+    assert search.anchor_evidence(node()) == 2
+    assert search.anchor_evidence(search.Node("s", "s", 46, 12, "source", None)) == 2

@@ -338,7 +338,7 @@ function hookLabel(c) {
   return pred ? `aggancio presunto · ${pred} ${pred === 1 ? "salto previsto" : "salti previsti"}` : "aggancio osservato";
 }
 function renderList(sel) {
-  $("#chains").innerHTML = `<h2>Catene</h2><p class="muted" style="font-size:.85rem">Ordinate per nodi nuovi, qualità del link peggiore, aggancio verificato e tempo d'accesso.</p>` +
+  $("#chains").innerHTML = `<h2>Catene</h2><p class="muted" style="font-size:.85rem">Ordinate per nodi nuovi, qualità del link peggiore, aggancio verificato, tempo d'accesso e quanto spesso il bot vede il repeater d'aggancio.</p>` +
     D.chains.map((c, i) => {
       const route = c.nodes.map(k => short(name(k))).join(" → ");
       return `<button class="chain" data-i="${i}" aria-pressed="${c === sel}">
@@ -357,6 +357,8 @@ function renderDetail(c) {
   const reachBox = D.source ? "" : `<div class="reach"><span class="eyebrow">Aggancio alla rete</span>
     <h3>${esc(short(hook.name))}</h3>
     ${hook.reach ? (hook.reach.depth > 0 ? reachListHTML(hook) : `<p>${reachStep(hook)}</p>`) : `<p class="muted">${reachStep(hook)}</p>`}
+    ${hook.botPaths !== undefined ? `<p class="muted" style="font-size:.82rem">Visto dal bot in <span class="num">${hook.botPaths}</span> percorsi di advert (${hook.botDays} ${hook.botDays === 1 ? "giorno" : "giorni"}).</p>` : ""}
+    ${c.altHooks?.length ? `<p style="font-size:.85rem">Stessi siti nuovi, altri agganci possibili:</p><ul style="font-size:.85rem">${c.altHooks.map(a => `<li><b>${esc(short(a.name))}</b> — <span class="num">${a.km} km, margine ${a.margin} dB, bot ${a.botPaths} percorsi</span></li>`).join("")}</ul>` : ""}
     ${predicted ? `<p class="muted" style="font-size:.82rem">I salti “solo previsti” fra repeater esistenti non sono mai stati osservati. Prima di contarci, verificarli: vicini del repeater d'aggancio, oppure un trace dalla rete verificata.</p>` : ""}
   </div>`;
   $("#detail").innerHTML = reachBox + `<h2>Tratte della catena ${c.rank}</h2>` + c.hops.map(h => `

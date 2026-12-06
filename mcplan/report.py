@@ -105,6 +105,8 @@ def _node_json(n):
     }
     if n.info:
         o["proven"] = bool(n.info.get("proven"))
+        if "bot_paths" in n.info:
+            o["botPaths"], o["botDays"] = n.info["bot_paths"], n.info["bot_days"]
         o["last"] = (n.info.get("last_heard") or "")[:10]
         o["freshness"] = n.info.get("freshness")
         if n.info.get("reach"):
@@ -230,8 +232,8 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     new_hw = cfg["hardware"]["p1pro"]
     min_margin_db = float(cfg["constraints"].get("min_margin_db", Radio().reliable_margin_db))
     log("scenari di incertezza per le catene migliori...")
-    for rank, (s, hops, ch) in enumerate(best[:top], 1):
-        n_new, cls, n_dorm, predicted_hops, _, negworst, _ = s
+    for rank, (s, hops, ch, alt) in enumerate(best[:top], 1):
+        n_new, cls, n_dorm, predicted_hops, _, negworst, *_ = s
         hj = []
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
             hj.append({"from": a.key, "to": b.key, "km": round(h.dist_km, 1),
@@ -256,6 +258,9 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                        "proven": ch[0].role != "source" and predicted_hops == 0,
                        "predictedHops": predicted_hops,
                        "robust": robust, "hook": ch[0].name,
+                       "altHooks": [{"name": a.name, "km": round(h.dist_km, 1),
+                                     "margin": round(h.margin_db["bull"], 1),
+                                     "botPaths": (a.info or {}).get("bot_paths", 0)} for a, h in alt[:3]],
                        "nodes": [n.key for n in ch], "hops": hj,
                        "antennaScenarios": _antenna_scenarios(ch, hops, new_hw["ant_dbi"]),
                        "uncertaintyScenarios": uncertainty})

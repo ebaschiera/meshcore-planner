@@ -29,6 +29,8 @@ from .observed import BOT_DB, _km
 
 ROOT = Path(__file__).resolve().parent.parent
 MARGIN_BINS = (-math.inf, 0.0, 10.0, 20.0, 30.0, math.inf)
+MIN_ROWS = 5      # a repeater is "well observed" when it appears in at least this many advert paths
+MIN_DAYS = 3      # ... on at least this many distinct days
 
 
 @dataclass
@@ -267,8 +269,8 @@ def report(obs, good, pairs, errors, s, max_km, min_rows, min_days, h=3.0, clutt
 def main():
     ap = argparse.ArgumentParser(description="Negativi deboli dal DB del meshcore-bot")
     ap.add_argument("--max-km", type=float, default=60.0)
-    ap.add_argument("--min-rows", type=int, default=5, help="percorsi minimi per nodo")
-    ap.add_argument("--min-days", type=int, default=3, help="giorni distinti minimi per nodo")
+    ap.add_argument("--min-rows", type=int, default=MIN_ROWS, help="percorsi minimi per nodo")
+    ap.add_argument("--min-days", type=int, default=MIN_DAYS, help="giorni distinti minimi per nodo")
     ap.add_argument("--h", type=float, default=3.0)
     ap.add_argument("--clutter", type=float, default=60.0)
     ap.add_argument("--workers", type=int, default=4)

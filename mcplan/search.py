@@ -141,6 +141,10 @@ def load_nodes(cfg, log=None):
                                         "height_source_type": "assumed"}),
                         info=dict(n, proven=False))
             (backbone if role == "backbone" else reusable).append(node)
+    if bb and bb.get("proven_from_bot", True):
+        activity = bot_activity()
+        for n in backbone + reusable:
+            n.info["bot_paths"], n.info["bot_days"] = activity.get(n.key, (0, 0))
     c = cfg["constraints"]
     disc = cfg.get("discreet", {})
     sites = cand_mod.build(tuple(gap), c["max_sac"], with_dem_points=disc.get("dem_points", False), log=log)
@@ -167,6 +171,26 @@ def load_nodes(cfg, log=None):
                                         "height_source": "altezza hardware configurata",
                                         "height_source_type": "assumed"}), site=s))
     return target, [source] if source else backbone, reusable, new
+
+
+def bot_activity() -> dict[str, tuple[int, int]]:
+    """8-char key prefix -> (advert paths, distinct days) in which the bot saw the repeater."""
+    try:
+        from .negatives import observations
+        obs = observations(nodes_mod.repeaters())
+    except Exception:
+        return {}
+    return {k[:8]: (a.rows, len(a.days)) for k, a in obs.nodes.items()}
+
+
+def anchor_evidence(node) -> int:
+    """Bot evidence for a chain's first node: 0 well observed, 1 seen less often, 2 never seen."""
+    from .negatives import MIN_DAYS, MIN_ROWS
+    info = node.info or {}
+    rows, days = info.get("bot_paths", 0), info.get("bot_days", 0)
+    if rows >= MIN_ROWS and days >= MIN_DAYS:
+        return 0
+    return 1 if rows > 0 else 2
 
 
 def observed_pairs() -> set[frozenset]:
@@ -248,9 +272,9 @@ def chain_score(ch, L, backbone_by_key):
     """Lexicographic rank of a chain (lower is better) and its hop results.
 
     Keys: new nodes, verdict class of the worst hop, dormant nodes, predicted hops to the verified
-    network, walking time in 15-minute steps, worst margin. Chains that still tie are compared on the
-    remaining margins from the weakest up, so two anchors sharing the same bottleneck are ordered by
-    their own hop instead of by map order.
+    network, walking time in 15-minute steps, worst margin. Chains that still tie prefer an anchor the
+    bot sees often (``anchor_evidence``), then compare the remaining margins from the weakest up, so
+    two anchors sharing the same bottleneck are never ordered by map order.
     """
     hops = [L[(a.key, b.key)] for a, b in zip(ch, ch[1:])]
     margins = sorted(h.margin_db["bull"] for h in hops)
@@ -260,7 +284,7 @@ def chain_score(ch, L, backbone_by_key):
     maxwalk = max((n.site.walk_min for n in news), default=0)
     predicted = predicted_hops_to_proven(ch[0], backbone_by_key)
     return (len(news), CLASS_RANK[verdict(worst)], len(dorm), predicted, round(maxwalk / 15),
-            -worst, tuple(-m for m in margins[1:])), hops
+            -worst, anchor_evidence(ch[0]), tuple(-m for m in margins[1:])), hops
 
 
 def compute_links(pairs, workers=4):
@@ -366,11 +390,14 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     backbone_by_key = {n.key: n for n in backbone}
 
     scored = sorted(((chain_score(ch, L, backbone_by_key), ch) for ch in chains), key=lambda x: x[0][0])
-    # diversity: best chain per set of relay nodes, keep first per relay set
-    seen, best, per_site = set(), [], {}
+    # diversity: best chain per set of relay nodes, keep first per relay set; the anchors of the
+    # chains it hides are kept as alternatives (same new sites, different existing repeater)
+    seen, best, per_site, alts = set(), [], {}, {}
     for (s, hops), ch in scored:
         relays = tuple(n.key for n in ch[1:-1])
         if relays in seen:
+            if relays in alts and ch[0].key not in {a.key for a, _ in alts[relays]}:
+                alts[relays].append((ch[0], hops[0]))
             continue
         seen.add(relays)
         # diversity: at most 2 chains sharing the same relay node
@@ -378,7 +405,8 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
             continue
         for k in relays:
             per_site[k] = per_site.get(k, 0) + 1
-        best.append((s, hops, ch))
+        alts[relays] = []
+        best.append((s, hops, ch, alts[relays]))
     # diagnostics
     print("\nrelay che vedono il target (margine verso il target):")
     for n in sorted(t_ok, key=lambda n: -L[(target.key, n.key)].margin_db["bull"]):
@@ -397,16 +425,21 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
 def describe(best, top=15):
     class_label = ["promettente (modello)", "marginale", "non idoneo"]
     lines = []
-    for i, (s, hops, ch) in enumerate(best[:top], 1):
-        n_new, cls, n_dorm, predicted, _, negworst, _ = s
+    for i, (s, hops, ch, alt) in enumerate(best[:top], 1):
+        n_new, cls, n_dorm, predicted, _, negworst, *_ = s
         origin = ("partenza configurata" if ch[0].role == "source" else
                   f"aggancio: {'PRESUNTO' if predicted else 'osservato/verificato'} ({predicted} salti previsti)")
         lines.append(f"\n#{i}  nuovi nodi: {n_new}  dormienti: {n_dorm}  "
                      f"link peggiore: {-negworst:.1f} dB ({class_label[cls]})  "
                      f"{origin}: {ch[0].name}")
+        if ch[0].role != "source":
+            lines.append(f"    aggancio visto dal bot in {(ch[0].info or {}).get('bot_paths', 0)} percorsi")
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
             lines.append(f"    {a.name[:34]:34s} -> {b.name[:34]:34s} {h.dist_km:5.1f} km  "
                          f"F1 {h.min_fresnel_ratio:5.2f}  margine {h.margin_db['bull']:5.1f} dB")
+        for a, h in alt[:3]:
+            lines.append(f"      aggancio alternativo: {a.name[:34]:34s} {h.dist_km:5.1f} km  "
+                         f"margine {h.margin_db['bull']:5.1f} dB  bot {(a.info or {}).get('bot_paths', 0)} percorsi")
         for n in ch:
             if n.role == "new":
                 st = n.site
@@ -424,7 +457,7 @@ def describe(best, top=15):
 
 def to_geojson(best, top=15) -> dict:
     feats = []
-    for i, (s, hops, ch) in enumerate(best[:top], 1):
+    for i, (s, hops, ch, _) in enumerate(best[:top], 1):
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
             feats.append({"type": "Feature", "geometry": {"type": "LineString",
                           "coordinates": [[a.lon, a.lat], [b.lon, b.lat]]},

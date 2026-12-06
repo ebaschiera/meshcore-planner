@@ -243,6 +243,14 @@ Risultati (`data/calibration_negatives_2026-12-06.txt`, coppie in `data/observed
   discreta (Tambre invece di APOLLO 26). Riserva: Tambre è collegato alla rete (advert visti via
   Conan_BL, Meano, Lamon) ma compare in soli 4 percorsi in 13 giorni, contro 60 di Sospirolo; la
   deduplicazione per insieme di relay nasconde l'alternativa Sospirolo dalla lista.
+- Evidenza dell'aggancio (`search.anchor_evidence`): prima dello spareggio sui margini, il repeater
+  d'aggancio ben osservato dal bot (≥5 percorsi in ≥3 giorni, come in `mcplan.negatives`) batte quello
+  visto di rado, che batte quello mai visto. Fra due ben osservati decide il margine. Ogni catena
+  conserva fino a 3 agganci alternativi per gli stessi siti nuovi (testo e report). Risultato: prima
+  catena **Sommaval_BL → Col Mat → traliccio Fertazza → Thule** (49 percorsi, 24,2 dB verso Col Mat;
+  link peggiore 18,0 dB), alternative Sospirolo (54 percorsi, 21,9 dB) e Meano; discreta
+  Sommaval → Col Mat → Monte Pore → Thule (16,6 dB). Tambre (4 percorsi) non è più fra i primi.
+  Report ripubblicati il 2026-12-06.
 
 ## Fase 2 — stato (2026-11-23): fatta, primo risultato sul caso Santa Fosca
 
