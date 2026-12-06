@@ -237,6 +237,12 @@ Risultati (`data/calibration_negatives_2026-12-06.txt`, coppie in `data/observed
   agganciava a `IT-VEN-BL Tambre` invece che a Sospirolo, con lo stesso link peggiore (18,0 dB
   Col Mat → traliccio Fertazza). Prima catena ora: Sospirolo → Col Mat → traliccio Fertazza → Thule;
   discreta invariata (APOLLO 26 → Col Mat → Monte Pore → Thule, 16,6 dB).
+- Spareggio (`search.chain_score`): a parità di chiavi, catene confrontate sugli altri margini dal più
+  debole in su. Le catene che condividono il collo di bottiglia Col Mat → Fertazza ora partono da
+  `IT-VEN-BL Tambre` (10 km, 29,2 dB verso Col Mat) invece che da Sospirolo (23 km, 21,9 dB); idem la
+  discreta (Tambre invece di APOLLO 26). Riserva: Tambre è collegato alla rete (advert visti via
+  Conan_BL, Meano, Lamon) ma compare in soli 4 percorsi in 13 giorni, contro 60 di Sospirolo; la
+  deduplicazione per insieme di relay nasconde l'alternativa Sospirolo dalla lista.
 
 ## Fase 2 — stato (2026-11-23): fatta, primo risultato sul caso Santa Fosca
 

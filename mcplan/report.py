@@ -231,7 +231,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     min_margin_db = float(cfg["constraints"].get("min_margin_db", Radio().reliable_margin_db))
     log("scenari di incertezza per le catene migliori...")
     for rank, (s, hops, ch) in enumerate(best[:top], 1):
-        n_new, cls, n_dorm, predicted_hops, _, negworst = s
+        n_new, cls, n_dorm, predicted_hops, _, negworst, _ = s
         hj = []
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
             hj.append({"from": a.key, "to": b.key, "km": round(h.dist_km, 1),

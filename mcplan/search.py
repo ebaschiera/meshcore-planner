@@ -244,6 +244,25 @@ def predicted_hops_to_proven(node, by_key: dict[str, Node]) -> int:
     return count
 
 
+def chain_score(ch, L, backbone_by_key):
+    """Lexicographic rank of a chain (lower is better) and its hop results.
+
+    Keys: new nodes, verdict class of the worst hop, dormant nodes, predicted hops to the verified
+    network, walking time in 15-minute steps, worst margin. Chains that still tie are compared on the
+    remaining margins from the weakest up, so two anchors sharing the same bottleneck are ordered by
+    their own hop instead of by map order.
+    """
+    hops = [L[(a.key, b.key)] for a, b in zip(ch, ch[1:])]
+    margins = sorted(h.margin_db["bull"] for h in hops)
+    worst = margins[0]
+    news = [n for n in ch if n.role == "new"]
+    dorm = [n for n in ch if n.role == "dormant"]
+    maxwalk = max((n.site.walk_min for n in news), default=0)
+    predicted = predicted_hops_to_proven(ch[0], backbone_by_key)
+    return (len(news), CLASS_RANK[verdict(worst)], len(dorm), predicted, round(maxwalk / 15),
+            -worst, tuple(-m for m in margins[1:])), hops
+
+
 def compute_links(pairs, workers=4):
     import multiprocessing as mp
     out = {}
@@ -346,18 +365,7 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     print(f"catene trovate: {len(chains)}  ({time.time()-t0:.0f}s)")
     backbone_by_key = {n.key: n for n in backbone}
 
-    def score(ch):
-        hops = [L[(a.key, b.key)] for a, b in zip(ch, ch[1:])]
-        margins = [h.margin_db["bull"] for h in hops]
-        worst = min(margins)
-        news = [n for n in ch if n.role == "new"]
-        dorm = [n for n in ch if n.role == "dormant"]
-        maxwalk = max((n.site.walk_min for n in news), default=0)
-        predicted = predicted_hops_to_proven(ch[0], backbone_by_key)
-        return (len(news), CLASS_RANK[verdict(worst)], len(dorm), predicted, round(maxwalk / 15),
-                -worst), hops
-
-    scored = sorted(((score(ch), ch) for ch in chains), key=lambda x: x[0][0])
+    scored = sorted(((chain_score(ch, L, backbone_by_key), ch) for ch in chains), key=lambda x: x[0][0])
     # diversity: best chain per set of relay nodes, keep first per relay set
     seen, best, per_site = set(), [], {}
     for (s, hops), ch in scored:
@@ -390,7 +398,7 @@ def describe(best, top=15):
     class_label = ["promettente (modello)", "marginale", "non idoneo"]
     lines = []
     for i, (s, hops, ch) in enumerate(best[:top], 1):
-        n_new, cls, n_dorm, predicted, _, negworst = s
+        n_new, cls, n_dorm, predicted, _, negworst, _ = s
         origin = ("partenza configurata" if ch[0].role == "source" else
                   f"aggancio: {'PRESUNTO' if predicted else 'osservato/verificato'} ({predicted} salti previsti)")
         lines.append(f"\n#{i}  nuovi nodi: {n_new}  dormienti: {n_dorm}  "

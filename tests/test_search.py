@@ -132,3 +132,24 @@ def test_explicit_source_uses_active_repeater_as_a_relay(monkeypatch):
     cfg["source"]["sector_deg"] = [180, 360]
     best, _, _ = search.run(cfg, log=lambda _: None)
     assert best == []
+
+
+def test_chain_score_breaks_shared_bottleneck_ties_on_remaining_hops():
+    from types import SimpleNamespace
+    from mcplan import search
+
+    def node(key, role, walk=40):
+        site = SimpleNamespace(walk_min=walk) if role == "new" else None
+        return search.Node(key, key, 46, 12, role, None, site=site, info={"reach": {"how": "proven"}})
+
+    far, near = node("far", "backbone"), node("near", "backbone")
+    col, mast, thule = node("col", "new"), node("mast", "new"), node("thule", "target")
+    margins = {("far", "col"): 21.9, ("near", "col"): 29.2, ("col", "mast"): 18.0,
+               ("mast", "thule"): 40.0}
+    L = {k: SimpleNamespace(margin_db={"bull": m}) for k, m in margins.items()}
+    by_key = {n.key: n for n in (far, near)}
+    s_far, _ = search.chain_score([far, col, mast, thule], L, by_key)
+    s_near, hops = search.chain_score([near, col, mast, thule], L, by_key)
+    assert s_far[:6] == s_near[:6]          # same bottleneck: tie before the new key
+    assert s_near < s_far
+    assert len(hops) == 3
