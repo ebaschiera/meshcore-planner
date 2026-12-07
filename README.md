@@ -162,6 +162,9 @@ scenario.
 .venv/bin/python -m mcplan.calibrate --edges    # link osservati dal bot
 .venv/bin/python -m mcplan.negatives --out data/calibration_negatives_AAAA-MM-GG.txt
 .venv/bin/python -m mcplan.measurements data/misure_campo.csv   # valida un CSV di misure sul campo
+# prova in solitaria: cosa ha registrato il bot (entro 2 giorni) + bozza CSV
+.venv/bin/python -m mcplan.fieldbot --name TEST-VS --start 2026-12-14T09:30Z --end 2026-12-14T10:30Z \
+    --fixed 0221f1 --csv data/misure_vallon_scuro.csv
 ```
 
 ### Web app
@@ -221,6 +224,7 @@ mcplan/
   calibrate.py     taratura su SNR e link osservati
   negatives.py     negativi deboli dal bot, capacità discriminante
   measurements.py  validazione delle misure sul campo
+  fieldbot.py      estrazione dal DB del bot di una prova sul campo in solitaria
 config/            scenari TOML e trasmettitori verificati (transmitters.toml)
 data/              misure e risultati di taratura versionati
 tests/             pytest (senza rete: le sorgenti esterne sono simulate)

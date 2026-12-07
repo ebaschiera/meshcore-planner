@@ -62,6 +62,9 @@ verificare la raccolta e la validazione dei dati.
 - [x] Definire un protocollo di misura ripetibile: hardware, potenza, antenna, quota, orientamento,
   meteo, RSSI/SNR e risultato positivo/negativo.
 - [ ] Provare prima Fertazza–Thule, poi Col Mat–Fertazza.
+- [ ] Prima prova in solitaria a Cima Vallon Scuro verso il ripetitore Mirano (checklist in
+  `FIELD_TEST_PROTOCOL.md` §7): trace dal telefono più registro del bot, estratto con
+  `mcplan.fieldbot`.
 - [ ] Raccogliere anche coppie negative, non soltanto link osservati (negativi **deboli** dal bot
   fatti il 2026-12-06; mancano negativi verificati sul campo).
 - [ ] Stimare errore, falsi positivi e falsi negativi per classe LOS/Fresnel/diffrazione (parziale:
