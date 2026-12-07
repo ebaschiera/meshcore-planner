@@ -75,6 +75,10 @@ def test_job_rejects_coincident_endpoints():
 
     with pytest.raises(ValueError, match="coordinate diverse"):
         JobParams(lat=46.0, lon=12.0, source={"lat": 46.0, "lon": 12.0})
+    # 2026-12-07: the departure's coordinates typed in the arrival's fields, 75 m apart
+    with pytest.raises(ValueError, match="a 75 m"):
+        JobParams(lat=45.4893, lon=12.1175, source={"lat": 45.48878, "lon": 12.11689})
+    JobParams(lat=46.02, lon=12.0, source={"lat": 46.0, "lon": 12.0})       # 2.2 km: fine
 
 
 def test_rf_options_reach_the_scenario():

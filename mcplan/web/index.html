@@ -91,8 +91,8 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         <legend>Punto di partenza</legend>
         <label>Nome<input id="source_name" value="Partenza" maxlength="60" required></label>
         <div class="row">
-          <label>Latitudine<input id="source_lat" type="number" step="any" min="35" max="48" required></label>
-          <label>Longitudine<input id="source_lon" type="number" step="any" min="6" max="19" required></label>
+          <label>Latitudine della partenza<input id="source_lat" type="number" step="any" min="35" max="48" required></label>
+          <label>Longitudine della partenza<input id="source_lon" type="number" step="any" min="6" max="19" required></label>
         </div>
         <button id="pick-source" type="button" aria-pressed="false">Scegli la partenza sulla mappa</button>
         <div class="row">
@@ -103,8 +103,8 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
       </fieldset>
       <label>Nome dell’arrivo<input id="name" name="name" value="Arrivo" maxlength="60" required></label>
       <div class="row">
-        <label>Latitudine<input id="lat" name="lat" type="number" step="0.00001" required></label>
-        <label>Longitudine<input id="lon" name="lon" type="number" step="0.00001" required></label>
+        <label>Latitudine dell’arrivo<input id="lat" name="lat" type="number" step="0.00001" required></label>
+        <label>Longitudine dell’arrivo<input id="lon" name="lon" type="number" step="0.00001" required></label>
       </div>
       <div class="row">
         <label>Antenna sopra il suolo (m)<input id="h_agl" name="h_agl" type="number" step="0.5" min="0.5" max="30" value="3"></label>
@@ -333,6 +333,11 @@ $("#f").addEventListener("submit", async ev => {
       const el = $("#source_" + k);
       return [k, el.type === "number" ? el.valueAsNumber : el.value];
     }));
+    const km = map.distance([body.source.lat, body.source.lon], [body.lat, body.lon]) / 1000;
+    if (km < 1) {
+      $("#formmsg").textContent = `Partenza e arrivo sono a ${Math.round(km * 1000)} m: controlla le coordinate dell’arrivo.`;
+      return;
+    }
   }
   body.max_new_nodes = +body.max_new_nodes;
   $("#go").disabled = true; $("#formmsg").textContent = "";

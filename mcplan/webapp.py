@@ -14,6 +14,7 @@ import traceback
 import uuid
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
@@ -23,9 +24,13 @@ from .antennas import resolve as resolve_antenna
 from . import ENGINE_VERSION
 from . import nodes as nodes_mod
 from . import report as report_mod
+from . import search as search_mod
 
 ROOT = Path(__file__).resolve().parent.parent
 JOBS = ROOT / "out" / "jobs"
+# a departure this close to the arrival is a mistake in the form (e.g. the departure's coordinates
+# typed in the arrival's fields), not a planning question
+MIN_ENDPOINT_KM = 1.0
 WEB = Path(__file__).with_name("web")
 DEFAULT_PROVEN = ["IT-VEN-Sospirolo-L", "IT-VEN-Sommaval_BL", "APOLLO 26", "QDP RPT 1 Cesen TV",
                   "MEANO_OSSERVATORE", "Feltre Repeater", "Argo", "Greyhound", "Labrador", "3QFH"]
@@ -80,8 +85,13 @@ class JobParams(BaseModel):
     def validate_job(self):
         if self.active_days > self.dormant_days:
             raise ValueError("active_days non può superare dormant_days")
-        if self.source and (self.source.lat, self.source.lon) == (self.lat, self.lon):
-            raise ValueError("Partenza e arrivo devono avere coordinate diverse")
+        if self.source:
+            km = search_mod._km(SimpleNamespace(lat=self.source.lat, lon=self.source.lon),
+                                SimpleNamespace(lat=self.lat, lon=self.lon))
+            if km < MIN_ENDPOINT_KM:
+                raise ValueError(f"Partenza e arrivo sono a {km * 1000:.0f} m: devono avere coordinate "
+                                 f"diverse, ad almeno {MIN_ENDPOINT_KM:.0f} km. Controlla le coordinate "
+                                 "dell'arrivo")
         return self
 
 
