@@ -508,6 +508,25 @@ struttura" non vuol dire terreno senza proprietario (Comune, Regole, privati).
   scartati 10 → 42 (tutto l'Alto Adige); 1° catena ora Sommaval → Col Mat → Monte Pore → Thule, 2 nodi
   nuovi, 16,6 dB, aggancio visto dal bot in 50 percorsi; 2°–3° via Eagle repeater (15,5 dB).
 
+### 2026-12-06: primo campione di taratura dall'analyzer MeshCore Italia
+- Fonti nuove esaminate: live map (https://livemapnew.meshcoreitalia.it, meshcore-mqtt-live-map: archi
+  osservati da ~90 osservatori MQTT, peer a 24 h, nessun SNR) e analyzer (https://analyzer.meshcoreitalia.it,
+  CoreScope: 439 osservatori, ~500k pacchetti/giorno, RSSI/SNR per ricezione, noise floor per
+  osservatore, grafo dei vicini con SNR medio). L'API pacchetti conserva solo ~10 minuti.
+- Campione di 2 ore (15 scaricamenti): 42 383 ricezioni flood → dopo i filtri (hash >= 2 byte univoci,
+  osservatore posizionato e sul preset EU, DEM disponibile, niente segnali sopra lo spazio libero)
+  197 tratte, 15 596 ricezioni, 49 osservatori. Riepilogo: `data/calibration_analyzer_2026-12-06.txt`.
+- Errori di dati prima che di modello: osservatori a 433 MHz, posizioni dichiarate false (-23 dBm a
+  "2,8 km"); 34 tratte su 231 più forti dello spazio libero.
+- Risultato (Bullington, tratte previste > -120 dBm, n = 123): modello ottimista di 13,8 dB in mediana
+  oltre ai 15 dB di perdita di sistema, dev. std 19 dB, Spearman +0,28 (+0,47 sulle tratte in vista).
+  Dipende dalla distanza: -17 dB sotto 10 km (osservatori urbani), -4 dB a 30-60 km (n = 18, dev. std 13).
+- Non basta per ritoccare il modello: poche tratte lunghe, posizioni e stazioni non verificate, 2 ore.
+  Indica però che sulle tratte brevi in città 15 dB sono pochi, e che il margine "affidabile" di 10 dB
+  sulle tratte lunghe potrebbe valere qualche dB in meno.
+- Inconveniente: un controllo dei tile ha chiamato `dem._tile_path`, che scarica: +20 tile DEM
+  (N37-N47, E07-E15), cache da 1,3 a 2,9 GB. Tenuti per le prossime raccolte su scala nazionale.
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 

@@ -68,6 +68,11 @@ verificare la raccolta e la validazione dei dati.
   `mcplan.negatives`, vedi sotto; il tasso di falsi positivi resta solo un limite superiore).
 - [ ] Calibrare soglie probabilistiche, senza usare una sola perdita empirica globale come garanzia.
 
+Analyzer MeshCore Italia (2026-12-06, `data/calibration_analyzer_2026-12-06.txt`): 2 ore, 197 tratte con
+RSSI misurato da 49 osservatori. Modello ottimista di ~14 dB oltre la perdita di sistema (dev. std 19 dB),
+meno sulle tratte lunghe (-4 dB a 30-60 km, n = 18). Servono una raccolta di più giorni, concordata con
+MeshCore Italia, e posizioni verificate degli osservatori prima di usarlo per tarare.
+
 Negativi deboli (2026-12-06, `data/calibration_negatives_2026-12-06.txt`): 13 giorni di advert del bot,
 109 repeater ben osservati, 1624 coppie entro 60 km (346 osservate). La frazione osservata cresce col
 margine previsto (6% sotto 0 dB, 42% a 10–20, 77% sopra 30); AUC 0,83, 0,90 tra nodi Prealpi/Dolomiti.
