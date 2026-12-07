@@ -540,6 +540,24 @@ struttura" non vuol dire terreno senza proprietario (Comune, Regole, privati).
   IT-EMR-MOL2-BO-Rep dal 2026-11-27, IW3HDB RPT Oriago dal 2026-11-28). Eagle scade il 2026-12-08.
   Scenari CLI Santa Fosca (normale e discreto) identici.
 
+### 2026-12-07: un salto solo previsto verso la rete verificata conta come un nodo (motore 2.0)
+- Problema (ROADMAP Fase 3): la graduatoria metteva al primo posto il numero di nodi nuovi e i salti
+  solo previsti fra aggancio e rete verificata solo come criterio di spareggio. Una catena con 1 nodo
+  e aggancio presunto batteva quindi una con 2 nodi e aggancio verificato.
+- Regola: un salto solo previsto sotto `predicted_hop_strong_db` (30 dB, sezione `[backbone]`) conta
+  come `predicted_hop_cost` nodi nuovi (1): se non funziona serve un nodo per colmarlo. Il primo
+  criterio diventa "nodi nuovi + salti deboli"; a parità vince la catena con meno salti deboli, poi
+  quella con meno nodi nuovi. I salti previsti sopra 30 dB non costano un nodo ma restano spareggio.
+- Soglia di 30 dB dai negativi deboli del bot (`data/calibration_negatives_2026-12-06.txt`): coppie
+  viste adiacenti 42% a 10–20 dB, 54% a 20–30, 77% oltre 30. Sono limiti inferiori (deduplicazione del
+  flood): da rivedere con la taratura dell'analyzer e le prove sul campo.
+- Limite: il percorso verso la rete verificata è quello della BFS di `connected_backbone` (meno salti),
+  non quello con meno salti deboli. Un repeater raggiunto con 1 salto previsto può avere anche un
+  percorso più lungo di soli link osservati, che la regola non vede.
+- Confronto: scenari CLI Santa Fosca (normale e discreto) e job web Santa Fosca del 2026-12-07
+  (raggio 30 km) identici. Nessuna catena in classifica usava un aggancio presunto: in quei job
+  nessun sito vede insieme il target e il backbone, e l'Alto Adige è escluso dalla 1.1.
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 

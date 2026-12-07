@@ -94,8 +94,9 @@ corrispondono a prestazioni misurate.
 - [ ] Offrire una soluzione minima e una ridondata, evitando un singolo punto di guasto.
 - [x] Considerare verificato dal bot solo un repeater ricevuto con regolarità, non uno visto una volta
   come hop (2026-12-06, motore 1.1: escludeva per errore l'isola altoatesina).
-- [ ] Decidere quanto pesa un aggancio solo previsto rispetto a un nodo nuovo: oggi una catena con 1
-  nodo e aggancio presunto batte una con 2 nodi e aggancio verificato.
+- [x] Decidere quanto pesa un aggancio solo previsto rispetto a un nodo nuovo (2026-12-07, motore 2.0):
+  ogni salto solo previsto sotto 30 dB fra aggancio e rete verificata conta come un nodo nuovo, e a
+  parità vince l'aggancio verificato. Soglia da rivedere con la taratura della Fase 2.
 - [ ] Leggere gli archi del bot su un riquadro più ampio (oggi 10,5–14,2 E): i ponti via Emilia e Lombardia
   restano invisibili.
 

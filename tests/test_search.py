@@ -97,6 +97,50 @@ def test_predicted_hops_to_proven_counts_only_model_edges():
     assert search.predicted_hops_to_proven(observed, nodes) == 0
     assert search.predicted_hops_to_proven(predicted2, nodes) == 2
 
+    # weak = below the strong threshold, or with no recorded margin
+    predicted.info["reach"]["margin"] = 35.0
+    assert search.weak_predicted_hops(predicted, nodes, strong_db=30) == 0
+    assert search.weak_predicted_hops(predicted2, nodes, strong_db=30) == 1
+    predicted2.info["reach"]["margin"] = 12.0
+    assert search.weak_predicted_hops(predicted2, nodes, strong_db=30) == 1
+    assert search.weak_predicted_hops(predicted2, nodes, strong_db=40) == 2
+
+
+def test_weak_predicted_anchor_costs_a_new_node():
+    from types import SimpleNamespace
+    from mcplan import search
+
+    def node(key, role, reach=None):
+        site = SimpleNamespace(walk_min=30) if role == "new" else None
+        return search.Node(key, key, 46, 12, role, None, site=site, info={"reach": reach})
+
+    seed = node("seed", "backbone", {"how": "proven"})
+    presumed = node("presumed", "backbone", {"how": "predicted", "via": "seed", "margin": 14.0})
+    n1, n2, target = node("n1", "new"), node("n2", "new"), node("target", "target")
+    by_key = {n.key: n for n in (seed, presumed)}
+    L = {k: SimpleNamespace(margin_db={"bull": 20.0})
+         for k in (("presumed", "n1"), ("n1", "target"), ("seed", "n2"), ("n2", "n1"))}
+    one_presumed = [presumed, n1, target]
+    two_verified = [seed, n2, n1, target]
+
+    s1, _ = search.chain_score(one_presumed, L, by_key)
+    s2, _ = search.chain_score(two_verified, L, by_key)
+    assert (s1.cost, s1.weak_predicted, s1.new) == (2, 1, 1)
+    assert (s2.cost, s2.weak_predicted, s2.new) == (2, 0, 2)
+    assert s2 < s1                     # same cost: the verified anchor wins
+
+    presumed.info["reach"]["margin"] = 32.0      # strong predicted hop: no extra node
+    s1, _ = search.chain_score(one_presumed, L, by_key)
+    assert (s1.cost, s1.weak_predicted, s1.predicted) == (1, 0, 1)
+    assert s1 < s2
+
+    presumed.info["reach"]["margin"] = 14.0      # cost 0: back to counting new nodes only
+    s1, _ = search.chain_score(one_presumed, L, by_key, predicted_cost=0)
+    s2, _ = search.chain_score(two_verified, L, by_key, predicted_cost=0)
+    assert s1 < s2
+    s1, _ = search.chain_score(one_presumed, L, by_key, predicted_strong_db=10)
+    assert s1.weak_predicted == 0
+
 
 def test_explicit_source_uses_active_repeater_as_a_relay(monkeypatch):
     from types import SimpleNamespace
@@ -155,7 +199,8 @@ def test_chain_score_breaks_shared_bottleneck_ties_on_remaining_hops():
     by_key = {n.key: n for n in (far, near)}
     s_far, _ = search.chain_score([far, col, mast, thule], L, by_key)
     s_near, hops = search.chain_score([near, col, mast, thule], L, by_key)
-    assert s_far[:7] == s_near[:7]          # same bottleneck: tie up to the worst margin
+    worst = s_far._fields.index("neg_worst")
+    assert s_far[:worst] == s_near[:worst]  # same bottleneck: tie up to the worst margin
     assert s_near < s_far
     assert len(hops) == 3
 

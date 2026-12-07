@@ -1,10 +1,8 @@
 """Find chains from a configured source or the backbone to a target.
 
-Ranking (lexicographic):
-  1. number of NEW nodes (dormant existing repeaters count as 0 but are reported)
-  2. worst-link class (reliable > marginal)
-  3. accessibility: max walking time among new nodes (bucketed by 15 min)
-  4. worst-link margin
+Ranking: lexicographic, see ChainScore. First key: new nodes plus the weak model-only hops that tie
+the anchor to the verified network, each counted as a node (dormant repeaters count as 0 but are
+reported); then worst-link class, dormant repeaters, weak predicted hops, ..., walking time, margins.
 """
 from __future__ import annotations
 
@@ -30,6 +28,13 @@ CLASS_RANK = {"reliable": 0, "marginal": 1, "no": 2}
 
 
 BOT_RECENT_DAYS = 7.0   # bot evidence counts only if the bot heard the repeater this recently
+# A model-only hop between the anchor and the verified network is a node we may have to install if
+# it fails: below this margin it costs PREDICTED_HOP_COST new nodes in the ranking ([backbone]
+# predicted_hop_strong_db / predicted_hop_cost). Bot pairs within 60 km were seen adjacent 42% of
+# the time at 10-20 dB, 54% at 20-30 dB and 77% above 30 dB
+# (data/calibration_negatives_2026-12-06.txt, weak negatives: lower bounds).
+PREDICTED_HOP_STRONG_DB = 30.0
+PREDICTED_HOP_COST = 1.0
 
 
 @dataclass
@@ -341,24 +346,43 @@ def connected_backbone(backbone, maxkm, workers=4, log=print, min_margin_db=10.0
     return kept, dropped
 
 
-def predicted_hops_to_proven(node, by_key: dict[str, Node]) -> int:
-    """Count model-only edges in the recorded path from a backbone node to a proven seed."""
-    count, seen, cur = 0, set(), node
+def predicted_path_margins(node, by_key: dict[str, Node]) -> list[float | None]:
+    """Margins of the model-only edges in the recorded path from a backbone node to a proven seed
+    (None when the path did not record one)."""
+    out, seen, cur = [], set(), node
     while cur and cur.key not in seen:
         seen.add(cur.key)
         reach = (cur.info or {}).get("reach") or {}
         if reach.get("how") == "predicted":
-            count += 1
+            out.append(reach.get("margin"))
         via = reach.get("via")
         cur = by_key.get(via) if via else None
-    return count
+    return out
+
+
+def predicted_hops_to_proven(node, by_key: dict[str, Node]) -> int:
+    """Count model-only edges in the recorded path from a backbone node to a proven seed."""
+    return len(predicted_path_margins(node, by_key))
+
+
+def weak_predicted_hops(node, by_key: dict[str, Node],
+                        strong_db: float = PREDICTED_HOP_STRONG_DB) -> int:
+    """Model-only edges to a proven seed whose predicted margin is below ``strong_db``."""
+    return sum(1 for m in predicted_path_margins(node, by_key) if m is None or m < strong_db)
 
 
 class ChainScore(NamedTuple):
-    """Lexicographic rank of a chain: lower is better, fields compared in this order."""
-    new: int                 # new nodes to install
+    """Lexicographic rank of a chain: lower is better, fields compared in this order.
+
+    A weak model-only hop between the anchor and the verified network counts as a new node: if it
+    fails, bridging it takes one. At equal cost the chain with fewer such hops wins, so two new nodes
+    on a verified anchor beat one new node on a presumed one.
+    """
+    cost: float              # new nodes + weak predicted hops x predicted_hop_cost
     cls: int                 # verdict class of the worst hop (CLASS_RANK)
     dormant: int             # dormant repeaters relied upon
+    weak_predicted: int      # model-only hops to the verified network below predicted_hop_strong_db
+    new: int                 # new nodes to install
     predicted: int           # model-only hops between the anchor and the verified network
     rf_risk: int             # new sites inside a transmitter's desensitisation radius (rf.py)
     non_discreet: int        # new sites that are not discreet, when [discreet].prefer is on
@@ -368,7 +392,9 @@ class ChainScore(NamedTuple):
     rest: tuple              # -(other hop margins), weakest first
 
 
-def chain_score(ch, L, backbone_by_key, prefer_discreet: bool = True):
+def chain_score(ch, L, backbone_by_key, prefer_discreet: bool = True,
+                predicted_strong_db: float = PREDICTED_HOP_STRONG_DB,
+                predicted_cost: float = PREDICTED_HOP_COST):
     """Rank of a chain and its hop results.
 
     Chains that tie on the worst margin prefer an anchor the bot sees often, then compare the
@@ -383,9 +409,11 @@ def chain_score(ch, L, backbone_by_key, prefer_discreet: bool = True):
     dorm = [n for n in ch if n.role == "dormant"]
     maxwalk = max((n.site.walk_min for n in news), default=0)
     predicted = predicted_hops_to_proven(ch[0], backbone_by_key)
+    weak = weak_predicted_hops(ch[0], backbone_by_key, predicted_strong_db)
     rf_risk = sum(1 for n in news if getattr(n.site, "rf_risk", None))
     non_discreet = sum(1 for n in news if getattr(n.site, "not_discreet", None)) if prefer_discreet else 0
-    return ChainScore(len(news), CLASS_RANK[verdict(worst)], len(dorm), predicted, rf_risk, non_discreet,
+    return ChainScore(len(news) + predicted_cost * weak, CLASS_RANK[verdict(worst)], len(dorm), weak,
+                      len(news), predicted, rf_risk, non_discreet,
                       round(maxwalk / 15), -worst, anchor_evidence(ch[0]),
                       tuple(-m for m in margins[1:])), hops
 
@@ -493,8 +521,11 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     backbone_by_key = {n.key: n for n in backbone}
 
     prefer_discreet = bool(cfg.get("discreet", {}).get("prefer", True))
-    scored = sorted(((chain_score(ch, L, backbone_by_key, prefer_discreet), ch) for ch in chains),
-                    key=lambda x: x[0][0])
+    bb = cfg.get("backbone", {})
+    strong_db = float(bb.get("predicted_hop_strong_db", PREDICTED_HOP_STRONG_DB))
+    hop_cost = float(bb.get("predicted_hop_cost", PREDICTED_HOP_COST))
+    scored = sorted(((chain_score(ch, L, backbone_by_key, prefer_discreet, strong_db, hop_cost), ch)
+                     for ch in chains), key=lambda x: x[0][0])
     # diversity: best chain per set of relay nodes, keep first per relay set; the anchors of the
     # chains it hides are kept as alternatives (same new sites, different existing repeater)
     seen, best, per_site, alts = set(), [], {}, {}
@@ -533,7 +564,8 @@ def describe(best, top=15):
     for i, (s, hops, ch, alt) in enumerate(best[:top], 1):
         n_new, cls, n_dorm, predicted, negworst = s.new, s.cls, s.dormant, s.predicted, s.neg_worst
         origin = ("partenza configurata" if ch[0].role == "source" else
-                  f"aggancio: {'PRESUNTO' if predicted else 'osservato/verificato'} ({predicted} salti previsti)")
+                  f"aggancio: {'PRESUNTO' if predicted else 'osservato/verificato'} ({predicted} salti previsti"
+                  + (f", {s.weak_predicted} deboli contati come nodi nuovi" if s.weak_predicted else "") + ")")
         lines.append(f"\n#{i}  nuovi nodi: {n_new}  dormienti: {n_dorm}  "
                      f"link peggiore: {-negworst:.1f} dB ({class_label[cls]})  "
                      f"{origin}: {ch[0].name}")

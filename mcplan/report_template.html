@@ -351,13 +351,18 @@ function hookLabel(c) {
   const h = D.sites[c.nodes[0]];
   if (!h.reach || h.reach.how === "proven") return "aggancio presunto";
   const pred = reachPath(h).filter(x => x.reach?.how === "predicted").length;
-  return pred ? `aggancio presunto · ${pred} ${pred === 1 ? "salto previsto" : "salti previsti"}` : "aggancio osservato";
+  const weak = c.weakPredictedHops || 0;
+  return pred ? `aggancio presunto · ${pred} ${pred === 1 ? "salto previsto" : "salti previsti"}`
+                + (weak ? ` · ${weak === 1 ? "uno conta" : `${weak} contano`} come nodo nuovo` : "")
+              : "aggancio osservato";
 }
 // the order of search.ChainScore, in words
 const RANK_CRITERIA = [
-  "meno repeater nuovi",
+  `meno repeater nuovi, contando come un repeater nuovo ogni salto solo previsto sotto ${D.predictedStrong ?? 30} dB fra l'aggancio e la rete verificata`,
   "salto più debole promettente prima di marginale",
-  "meno repeater dormienti e meno salti solo previsti verso la rete verificata",
+  "meno repeater dormienti",
+  "meno salti deboli solo previsti verso la rete verificata: a parità, un repeater nuovo in più batte un aggancio presunto",
+  "meno salti solo previsti verso la rete verificata, anche forti",
   "meno siti nuovi vicini a trasmettitori potenti",
   "meno siti nuovi con strutture, rifugi o aree protette (se si preferiscono i siti discreti)",
   "cammino più breve fino al sito più lontano dalla strada, a scaglioni di 15 minuti",
