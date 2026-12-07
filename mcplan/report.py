@@ -241,9 +241,26 @@ def _antenna_scenarios(ch, hops, current_gain: float, gains=(2.0, 4.0, 6.0)) -> 
     return out
 
 
+def _alternatives_json(best, alt) -> dict | None:
+    """Ranks (1-based) of the alternative chains and a summary of the redundant pair."""
+    if alt is None:
+        return None
+    rank = lambda i: None if i is None else i + 1
+    out = {"margin": rank(alt.margin), "access": rank(alt.access),
+           "pareto": [i + 1 for i in alt.pareto], "redundant": None}
+    if alt.redundant:
+        i, j = alt.redundant
+        a, b = best[i][2], best[j][2]
+        out["redundant"] = {"ranks": [i + 1, j + 1],
+                            "new": sum(n.role == "new" for n in a + b),
+                            "worst": round(min(-best[i][0].neg_worst, -best[j][0].neg_worst), 1),
+                            "sharedHook": a[0].key == b[0].key}
+    return out
+
+
 def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     cfg = search_mod.load_cfg(cfg_path)
-    best, L, (target, backbone, reusable, new, dropped) = search_mod.run(cfg, log=log)
+    best, L, (target, backbone, reusable, new, dropped), alt = search_mod.run(cfg, log=log)
     if not best:
         raise NoChain(f"Nessuna catena trovata con al massimo {cfg['constraints']['max_new_nodes']} nodi "
                       f"nuovi ({len(new)} siti accessibili valutati). Prova ad allargare il settore "
@@ -253,7 +270,10 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     new_hw = cfg["hardware"]["p1pro"]
     min_margin_db = float(cfg["constraints"].get("min_margin_db", Radio().reliable_margin_db))
     log("scenari di incertezza per le catene migliori...")
-    for rank, (s, hops, ch, alt) in enumerate(best[:top], 1):
+    tags = search_mod.alternative_tags(alt)
+    for idx in search_mod.shown_indices(best, top, alt):
+        rank = idx + 1
+        s, hops, ch, alt_hooks = best[idx]
         n_new, cls, n_dorm, predicted_hops, negworst = s.new, s.cls, s.dormant, s.predicted, s.neg_worst
         hj = []
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
@@ -282,13 +302,14 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                        "rfRisk": s.rf_risk, "nonDiscreet": s.non_discreet,
                        "altHooks": [{"name": a.name, "km": round(h.dist_km, 1),
                                      "margin": round(h.margin_db["bull"], 1),
-                                     "botPaths": (a.info or {}).get("bot_paths", 0)} for a, h in alt[:3]],
+                                     "botPaths": (a.info or {}).get("bot_paths", 0)} for a, h in alt_hooks[:3]],
+                       "tags": tags.get(idx, []),
                        "nodes": [n.key for n in ch], "hops": hj,
                        "antennaScenarios": _antenna_scenarios(ch, hops, new_hw["ant_dbi"]),
                        "uncertaintyScenarios": uncertainty})
-    # solar for new sites (best chains first) + target
+    # solar for new sites: the first chain, then the alternatives, then the others; + target
     order = []
-    for c in chains:
+    for c in sorted(chains, key=lambda c: (c["rank"] > 1 and not c["tags"], c["rank"])):
         for k in c["nodes"]:
             if sites[k]["role"] == "new" and k not in order:
                 order.append(k)
@@ -350,7 +371,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
             "title": title, "minMargin": min_margin_db,
             "predictedStrong": float(cfg.get("backbone", {}).get("predicted_hop_strong_db",
                                                                   search_mod.PREDICTED_HOP_STRONG_DB)),
-            "chains": chains, "sites": sites, "existing": existing, "solar": solar, "radio": radio,
+            "chains": chains, "alternatives": _alternatives_json(best, alt), "sites": sites, "existing": existing, "solar": solar, "radio": radio,
             "isolated": [_node_json(n) for n in dropped],
             "img": img, "bounds": bounds,
             "stats": {"new_candidates": len(new), "backbone": 0 if source else len(backbone),

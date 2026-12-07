@@ -171,7 +171,7 @@ def test_explicit_source_uses_active_repeater_as_a_relay(monkeypatch):
         return out
 
     monkeypatch.setattr(search, "compute_links", fake_links)
-    best, _, _ = search.run(cfg, log=lambda _: None)
+    best, _, _, _ = search.run(cfg, log=lambda _: None)
     score, _, chain, alts = best[0]
     assert alts == []
     assert [n.role for n in chain] == ["source", "existing", "target"]
@@ -179,7 +179,7 @@ def test_explicit_source_uses_active_repeater_as_a_relay(monkeypatch):
     assert score[0] == 0
 
     cfg["source"]["sector_deg"] = [180, 360]
-    best, _, _ = search.run(cfg, log=lambda _: None)
+    best, _, _, _ = search.run(cfg, log=lambda _: None)
     assert best == []
 
 
@@ -511,3 +511,115 @@ def test_find_chains_reuses_free_relays_beyond_two_hops():
     assert [[n.key for n in ch] for ch in found] == [["a", "d", "n1", "n2", "t"]]
     assert search.find_chains([a], relays, t, dict(L), 10.0, max_new=2, max_relays=2, **kw) == []
     assert search.find_chains([a], relays, t, dict(L), 10.0, max_new=1, max_relays=3, **kw) == []
+
+
+def _fake_backbone_links(margins):
+    from types import SimpleNamespace
+
+    def links(pairs, workers=4):
+        out = {}
+        for a, b in pairs:
+            m = margins.get(frozenset((a.key, b.key)), -5.0)
+            out[(a.key, b.key)] = out[(b.key, a.key)] = SimpleNamespace(margin_db={"bull": m})
+        return out
+    return links
+
+
+def test_connected_backbone_prefers_fewer_weak_predicted_hops(monkeypatch):
+    """A longer path of observed or strong links beats one weak model-only hop."""
+    from mcplan import search
+
+    def node(key, lat, proven=False):
+        return search.Node(key, key, lat, 12.0, "backbone", None, info={"proven": proven})
+
+    seed, mid, far, strong, end = (node("seed", 46.0, True), node("mid", 46.1), node("far", 46.2),
+                                   node("strong", 46.05), node("end", 46.25))
+    margins = {frozenset(("seed", "far")): 15.0,           # one weak predicted hop
+               frozenset(("seed", "strong")): 35.0,        # strong predicted hops
+               frozenset(("strong", "end")): 33.0,
+               frozenset(("seed", "end")): 20.0}           # one weak hop, shorter path
+    monkeypatch.setattr(search, "compute_links", _fake_backbone_links(margins))
+    monkeypatch.setattr(search, "observed_pairs",
+                        lambda: {frozenset(("seed", "mid")), frozenset(("mid", "far"))})
+    kept, dropped = search.connected_backbone([seed, mid, far, strong, end], 60, log=lambda m: None)
+    by_key = {n.key: n for n in kept}
+    assert dropped == []
+    assert far.info["reach"]["how"] == "observed" and far.info["reach"]["via"] == "mid"
+    assert far.info["reach"]["depth"] == 2
+    assert search.weak_predicted_hops(far, by_key) == 0
+    assert end.info["reach"]["via"] == "strong" and end.info["reach"]["margin"] == 33.0
+    assert search.weak_predicted_hops(end, by_key) == 0
+    assert search.predicted_hops_to_proven(end, by_key) == 2
+
+    # with a stricter strong threshold both paths to "end" have weak hops: the shorter one wins
+    kept, _ = search.connected_backbone([seed, mid, far, strong, end], 60, log=lambda m: None,
+                                        strong_db=34)
+    assert end.info["reach"]["via"] == "seed"
+
+
+def _score(cost, worst, walk_q=0):
+    from mcplan.search import ChainScore
+    return ChainScore(cost, 0, 0, 0, int(cost), 0, 0, 0, walk_q, -worst, 0, ())
+
+
+def test_pareto_front_keeps_tradeoffs_only():
+    from mcplan.search import pareto_front
+
+    scores = [_score(1, 12, 4), _score(1, 11, 2), _score(2, 20, 4), _score(2, 11, 4),
+              _score(2, 20.3, 4), _score(1, 12.2, 4)]
+    relays = [frozenset({k}) for k in "abcdef"]
+    # #3 is dominated by #0; #4 and #5 tie with #2 and #0 once rounded to whole dB
+    assert pareto_front(scores, relays) == [0, 1, 2]
+    relays[2] = relays[0]                       # same relays, other anchor: keep the first
+    assert pareto_front(scores, relays) == [0, 1]
+    # a site near a transmitter is a trade-off of its own: 15 dB without one is not dominated by
+    # 20 dB with one
+    relays = [frozenset({k}) for k in "abcdef"]
+    scores[3] = _score(2, 15, 4)
+    assert pareto_front(scores, relays) == [0, 1, 2]
+    scores[2] = scores[2]._replace(rf_risk=1)
+    scores[4] = scores[4]._replace(non_discreet=1)
+    assert pareto_front(scores, relays) == [0, 1, 2, 3]
+
+
+def test_redundant_pair_prefers_cost_then_distinct_anchors_then_margin():
+    from mcplan.search import redundant_pair
+
+    scores = [_score(1, 15), _score(1, 25), _score(1, 24), _score(2, 30)]
+    relays = [frozenset({"x"}), frozenset({"y"}), frozenset({"z"}), frozenset({"w"})]
+    anchors = ["B", "A", "A", "A"]
+    assert redundant_pair(scores, relays, anchors) == (0, 1)     # distinct anchors beat 24 dB
+    anchors[0] = "A"
+    assert redundant_pair(scores, relays, anchors) == (1, 2)     # all on one anchor: strongest
+    relays[:3] = [frozenset({"x"})] * 3
+    assert redundant_pair(scores, relays, anchors) == (1, 3)     # needs a costlier chain
+    relays[3] = frozenset({"x", "w"})
+    assert redundant_pair(scores, relays, anchors) is None
+
+
+def test_redundant_pair_matches_brute_force():
+    import random
+    from mcplan.search import redundant_pair
+
+    rng = random.Random(7)
+    for _ in range(400):
+        n = rng.randint(1, 25)
+        scores = [_score(rng.choice([0, 1, 1, 2, 2, 3]), rng.choice(range(10, 31))) for _ in range(n)]
+        relays = [frozenset(rng.sample("abcdefgh", rng.randint(0, 3))) for _ in range(n)]
+        anchors = [rng.choice("PQR") for _ in range(n)]
+        best = None
+        for i in range(n):
+            for j in range(i + 1, n):
+                if relays[i] & relays[j]:
+                    continue
+                key = (scores[i].cost + scores[j].cost, anchors[i] == anchors[j],
+                       -min(-scores[i].neg_worst, -scores[j].neg_worst))
+                best = key if best is None or key < best else best
+        got = redundant_pair(scores, relays, anchors)
+        if best is None:
+            assert got is None
+            continue
+        i, j = got
+        assert not relays[i] & relays[j] and i != j
+        assert (scores[i].cost + scores[j].cost, anchors[i] == anchors[j],
+                -min(-scores[i].neg_worst, -scores[j].neg_worst)) == best

@@ -85,6 +85,8 @@ header { display: grid; gap: 12px }
 .chain[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent) }
 .chain .route { font-weight: 600; font-size: .92rem }
 .chain .meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: .78rem }
+.alt-box { font-size: .85rem; display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); margin-bottom: 4px }
+.alt-box p { margin: 0 } .alt-box button { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline }
 .criteria { font-size: .85rem; margin-bottom: 4px } .criteria ol { margin: 6px 0 0; padding-left: 1.3em; display: grid; gap: 2px }
 .alts { font-size: .85rem } .alts td, .alts th { padding: 3px 8px 3px 0 }
 .pill { font: 500 .72rem/1 var(--f-body); padding: 4px 7px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap }
@@ -370,10 +372,29 @@ const RANK_CRITERIA = [
   "repeater d'aggancio visto più spesso dal bot",
   "margini più alti sugli altri salti",
 ];
+const chainLink = r => `<button type="button" data-rank="${r}">catena ${r}</button>`;
+function alternativesHTML() {
+  const A = D.alternatives;
+  if (!A) return "";
+  const profiles = [[A.margin, "il salto più debole più solido"], [A.access, "il cammino più breve fino al sito più lontano"]]
+    .filter(([r]) => r && r !== 1).map(([r, t]) => `${t}: ${chainLink(r)}`);
+  const pareto = A.pareto.filter(r => r !== 1);
+  const R = A.redundant;
+  const red = R
+    ? `<p><b>Soluzione ridondata</b>: ${chainLink(R.ranks[0])} e ${chainLink(R.ranks[1])} insieme, senza repeater in comune, così un solo nodo guasto non isola l'arrivo. Servono ${R.new} repeater nuovi in tutto; salto più debole ${R.worst.toFixed(1)} dB${R.sharedHook ? "; usano lo <b>stesso aggancio</b> alla rete, che resta un punto di guasto comune" : ", con agganci diversi alla rete"}.</p>`
+    : `<p><b>Soluzione ridondata</b>: nessuna coppia di catene trovate senza repeater in comune.</p>`;
+  return `<div class="alt-box">
+    <p><b>Alternative</b> scelte fra tutte le catene trovate${profiles.length ? ": " + profiles.join("; ") : ": la catena 1 è già la più solida e la più comoda da raggiungere"}.</p>
+    ${pareto.length ? `<p class="muted">Compromessi fra repeater nuovi, siti con trasmettitori o strutture vicine, salto più debole e cammino: per ognuna, nessun'altra catena è migliore su tutti e quattro i criteri: ${pareto.map(chainLink).join(", ")}.</p>` : ""}
+    ${red}</div>`;
+}
+function tagPills(c) {
+  return (c.tags || []).filter(t => t !== "Pareto").map(t => `<span class="pill neutral">${esc(t)}</span>`).join("");
+}
 function renderList(sel) {
   $("#chains").innerHTML = `<h2>Catene</h2>
     <details class="criteria"><summary class="muted">Dalla migliore: meno repeater nuovi, salti più solidi, siti più tranquilli e più vicini alla strada.</summary>
-      <ol>${RANK_CRITERIA.map(x => `<li>${x}</li>`).join("")}</ol></details>` +
+      <ol>${RANK_CRITERIA.map(x => `<li>${x}</li>`).join("")}</ol></details>` + alternativesHTML() +
     D.chains.map((c, i) => {
       const route = c.nodes.map(k => short(name(k))).join(" → ");
       return `<button class="chain" data-i="${i}" aria-pressed="${c === sel}">
@@ -383,10 +404,13 @@ function renderList(sel) {
           ${D.source || c.proven ? "" : `<span class="pill warn">${hookLabel(c)}</span>`}
           ${c.robust ? "" : `<span class="pill bad">nel caso peggiore non chiude</span>`}
           ${c.rfRisk ? `<span class="pill warn">${c.rfRisk === 1 ? "1 sito vicino a trasmettitori" : `${c.rfRisk} siti vicini a trasmettitori`}</span>` : ""}
-          ${c.nonDiscreet ? `<span class="pill neutral">${c.nonDiscreet === 1 ? "1 sito non discreto" : `${c.nonDiscreet} siti non discreti`}</span>` : ""}</span>
+          ${c.nonDiscreet ? `<span class="pill neutral">${c.nonDiscreet === 1 ? "1 sito non discreto" : `${c.nonDiscreet} siti non discreti`}</span>` : ""}
+          ${tagPills(c)}</span>
       </button>`;
     }).join("");
   document.querySelectorAll(".chain").forEach(b => b.addEventListener("click", () => select(D.chains[+b.dataset.i])));
+  document.querySelectorAll(".alt-box [data-rank]").forEach(b => b.addEventListener("click",
+    () => select(D.chains.find(c => c.rank === +b.dataset.rank))));
 }
 function sourceHTML(src, type) {
   if (!/^https?:\/\//.test(src)) return esc(src);

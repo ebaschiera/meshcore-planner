@@ -91,13 +91,18 @@ corrispondono a prestazioni misurate.
 - [ ] Generare candidati DEM anche nella modalità normale, con pruning progressivo.
 - [x] Sostituire i casi speciali 0/1/2 relay con una ricerca multi-hop lazy sul grafo (2026-12-07,
   motore 2.1: `find_chains`, verificata contro l'enumerazione completa su grafi casuali).
-- [ ] Produrre alternative Pareto: minimo numero di nodi, massimo margine, accessibilità e resilienza.
-- [ ] Offrire una soluzione minima e una ridondata, evitando un singolo punto di guasto.
+- [x] Produrre alternative Pareto: minimo numero di nodi, massimo margine, accessibilità e resilienza
+  (2026-12-07, motore 2.2: frontiera su nodi, siti problematici, margine e cammino; la resilienza è
+  coperta dalla soluzione ridondata, non come criterio della singola catena).
+- [x] Offrire una soluzione minima e una ridondata, evitando un singolo punto di guasto (2026-12-07,
+  motore 2.2: coppia di catene senza relay in comune, agganci diversi se possibile).
 - [x] Considerare verificato dal bot solo un repeater ricevuto con regolarità, non uno visto una volta
   come hop (2026-12-06, motore 1.1: escludeva per errore l'isola altoatesina).
 - [x] Decidere quanto pesa un aggancio solo previsto rispetto a un nodo nuovo (2026-12-07, motore 2.0):
   ogni salto solo previsto sotto 30 dB fra aggancio e rete verificata conta come un nodo nuovo, e a
   parità vince l'aggancio verificato. Soglia da rivedere con la taratura della Fase 2.
+- [x] Scegliere il percorso verso la rete verificata con meno salti deboli, non con meno salti
+  (2026-12-07, motore 2.2: Dijkstra su tutti i link del backbone).
 - [ ] Leggere gli archi del bot su un riquadro più ampio (oggi 10,5–14,2 E): i ponti via Emilia e Lombardia
   restano invisibili.
 

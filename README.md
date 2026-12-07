@@ -18,6 +18,8 @@ Per ogni scenario:
 
 - una graduatoria di **catene** (repeater esistente d'aggancio → nodi nuovi → destinazione), con il
   margine di ogni tratta, il livello di evidenza dell'aggancio alla rete e gli agganci alternativi;
+- le **alternative** scelte fra tutte le catene trovate: margine massimo, accesso più facile, la
+  frontiera di Pareto e una **soluzione ridondata** (due catene senza repeater in comune);
 - per ogni **sito nuovo**: tempo e dislivello a piedi dal parcheggio più vicino, difficoltà, distanza
   dagli impianti di risalita, copertura del suolo, aree protette, croci di vetta;
 - una **simulazione solare invernale** ora per ora per i siti nuovi e per la destinazione;
@@ -46,6 +48,9 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    [meshcore-bot](https://github.com/agessaman/meshcore-bot) locale ne riceve i pacchetti con
    regolarità (almeno 5 percorsi di advert in almeno 3 giorni diversi). Gli altri valgono solo se
    raggiungibili dai verificati con link osservati o previsti. Le isole scollegate vengono scartate.
+   Per ogni repeater si sceglie il percorso verso i verificati con meno salti deboli solo previsti
+   (sotto 30 dB), poi con meno salti previsti, meno salti e il salto previsto più debole più solido:
+   una catena di link osservati batte un solo salto previsto debole.
 2. **Siti candidati** (`candidates.py`, `osm.py`, `landcover.py`). Cime, rifugi, bivacchi, tralicci
    per telecomunicazioni, stazioni degli impianti. In modalità "discreta" anche dossi senza nome
    (massimi locali del DEM), lontani da strutture e fuori dalle aree protette.
@@ -69,6 +74,13 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    espande il lato con la frontiera più piccola e scarta le coppie che supererebbero il numero di
    nodi nuovi ammesso. Con 2 nodi nuovi calcola pochi link in più della vecchia ricerca a 0/1/2
    relay; con 3 nel job web Santa Fosca servono ~40 s, con 4 ~80 s.
+   **Alternative** (`alternatives`): fra tutte le catene trovate, anche quelle che la graduatoria
+   nasconde per varietà, il report mostra la frontiera di Pareto su quattro criteri (nodi nuovi
+   contati come sopra, siti vicini a trasmettitori o non discreti, margine del salto peggiore a dB
+   interi, cammino a scaglioni di 15 minuti) e, fra queste, la catena col margine massimo e quella
+   con l'accesso più facile. La **soluzione ridondata** è la coppia di catene senza relay in comune
+   con meno nodi in tutto; a parità preferisce agganci diversi alla rete, poi il salto peggiore più
+   solido. Un solo repeater guasto non isola la destinazione, salvo l'aggancio se è lo stesso.
 6. **Solare** (`solar.py`). Simulazione oraria su più inverni con il vincolo di carica delle
    batterie Li-ion sopra 0 °C. In quota l'energia basta, ma spesso la batteria è troppo fredda per
    caricarsi.
@@ -118,6 +130,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | 1.2 | 2026-12-07 | La verifica del bot scade dopo 7 giorni di silenzio (`bot_recent_days`): un repeater che il bot non sente più non conta come verificato né come aggancio ben osservato. La freschezza usa la data più recente fra mappa e bot. Anche le catene punto-punto ricevono i dati del bot. I report segnalano i repeater silenziosi. |
 | 2.0 | 2026-12-07 | Nuovo criterio di graduatoria: ogni salto solo previsto sotto 30 dB fra l'aggancio e la rete verificata conta come un nodo nuovo (`predicted_hop_strong_db`, `predicted_hop_cost`). A parità di conto vince la catena con meno salti deboli: 2 nodi nuovi con aggancio verificato battono 1 nodo con aggancio presunto. Scenari Santa Fosca invariati. |
 | 2.1 | 2026-12-07 | Ricerca multi-hop al posto dei casi fissi 0/1/2 relay: fino a `max_relays` nodi intermedi (default nodi nuovi + 1), link calcolati su richiesta. Stessa graduatoria; possono comparire catene con più relay riutilizzati o più di 2 nodi nuovi (web app fino a 3). Scenari Santa Fosca invariati. |
+| 2.2 | 2026-12-07 | Il percorso di ogni repeater verso la rete verificata è quello con meno salti deboli solo previsti, non più quello con meno salti: un aggancio può risultare verificato o meno penalizzato. Nuove alternative accanto alla graduatoria: frontiera di Pareto, margine massimo, accesso più facile e soluzione ridondata senza relay in comune. Graduatoria degli scenari Santa Fosca invariata. |
 
 ## Dati esterni
 
@@ -251,5 +264,6 @@ cache/, out/       dati scaricati e risultati (non versionati)
 - Nessuna misura in montagna ancora: le soglie sono tarate su pianura e Prealpi.
 - Posizione e altezza dei repeater esistenti sono quelle dichiarate sulla mappa, spesso imprecise.
 - Strade senza divieti in OSM contano come carrozzabili; chiusure invernali non modellate.
-- Al massimo due nodi nuovi per catena; nessuna soluzione ridondata.
+- La soluzione ridondata evita relay in comune ma non i guasti di zona (neve, fulmini su una cresta)
+  né l'aggancio, se le due catene ne usano lo stesso.
 - Permessi, proprietà dei terreni e manutenzione restano verifiche manuali.

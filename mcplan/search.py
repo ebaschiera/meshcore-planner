@@ -7,6 +7,7 @@ reported); then worst-link class, dormant repeaters, weak predicted hops, ..., w
 from __future__ import annotations
 
 import argparse
+import heapq
 import json
 import math
 import time
@@ -295,55 +296,77 @@ def observed_pairs() -> set[frozenset]:
     return {frozenset((e["a"]["public_key"][:8], e["b"]["public_key"][:8])) for e in es}
 
 
-def connected_backbone(backbone, maxkm, workers=4, log=print, min_margin_db=10.0):
-    """Keep only backbone repeaters reachable from the proven ones.
+def connected_backbone(backbone, maxkm, workers=4, log=print, min_margin_db=10.0,
+                       strong_db=PREDICTED_HOP_STRONG_DB):
+    """Keep only backbone repeaters reachable from the proven ones, each tied to them by its best path.
 
     An active repeater on the map is not necessarily part of *our* network (e.g. a separate
-    South Tyrol cluster). BFS from the proven nodes over observed edges + predicted links
-    (verdict != "no", same criterion as the chains). Returns (kept, dropped).
+    South Tyrol cluster). Edges: pairs seen adjacent by the bot, and predicted links with at least
+    ``min_margin_db`` between repeaters within ``maxkm`` (same criterion as the chains). Each kept
+    repeater records in info["reach"] its path to the proven seeds with, in this order, the fewest
+    weak model-only hops (below ``strong_db``: chain_score counts each as a new node), the fewest
+    model-only hops, the fewest hops and the strongest weakest predicted hop. Returns (kept, dropped).
     """
     seeds = [b for b in backbone if b.info.get("proven")]
     if not seeds:
         log("ATTENZIONE: nessun repeater verificato nel backbone, connettività non controllata")
         return backbone, []
     obs = observed_pairs()
+    by_key = {b.key: b for b in backbone}
+    adj: dict[str, list] = {b.key: [] for b in backbone}   # key -> [(neighbour, margin or None)]
+    pairs = []
+    for i, a in enumerate(backbone):
+        for b in backbone[i + 1:]:
+            if frozenset((a.key, b.key)) in obs:
+                adj[a.key].append((b.key, None))
+                adj[b.key].append((a.key, None))
+            elif 0 < _km(a, b) <= maxkm:
+                pairs.append((a, b))
+    log(f"link previsti fra repeater della rete: {len(pairs)}")
+    L = compute_links(pairs, workers)
+    for a, b in pairs:
+        m = float(L[(a.key, b.key)].margin_db["bull"])
+        if m >= min_margin_db:
+            m = round(m, 1)          # the value stored in reach, so weak_predicted_hops agrees
+            adj[a.key].append((b.key, m))
+            adj[b.key].append((a.key, m))
+    # Dijkstra on (weak hops, predicted hops, hops, -weakest predicted margin): each part grows
+    # along a path, so the lexicographic order is preserved by extension
+    cost = {b.key: (0, 0, 0, -math.inf) for b in seeds}
+    via: dict[str, tuple] = {}
+    heap = [(c, k) for k, c in cost.items()]
+    heapq.heapify(heap)
+    done = set()
+    while heap:
+        c, k = heapq.heappop(heap)
+        if k in done:
+            continue
+        done.add(k)
+        for v, m in adj[k]:
+            if v in done:
+                continue
+            pred = m is not None
+            nc = (c[0] + (pred and m < strong_db), c[1] + pred, c[2] + 1,
+                  max(c[3], -m) if pred else c[3])
+            if nc < cost.get(v, (math.inf,)):
+                cost[v] = nc
+                via[v] = (k, m)
+                heapq.heappush(heap, (nc, v))
     # reach: how the node is tied to the proven network (shown in the report)
     for b in backbone:
-        b.info["reach"] = ({"how": "proven", "src": b.info.get("proven_src"), "depth": 0}
-                           if b.info.get("proven") else None)
-    reached = {b.key for b in seeds}
-    frontier = seeds
-    depth = 0
-    while frontier:
-        depth += 1
-        rest = [b for b in backbone if b.key not in reached]
-        if not rest:
-            break
-        nxt = []
-        pairs = []
-        for b in rest:
-            f = next((f for f in frontier if frozenset((b.key, f.key)) in obs), None)
-            if f is not None:
-                b.info["reach"] = {"how": "observed", "via": f.key, "via_name": f.name,
-                                   "km": round(_km(f, b), 1), "depth": depth}
-                nxt.append(b)
-            else:
-                pairs += [(f, b) for f in frontier if _km(f, b) <= maxkm]
-        L = compute_links(pairs, workers)
-        best: dict[str, tuple] = {}            # strongest predicted link from the frontier
-        for f, b in pairs:
-            m = L[(f.key, b.key)].margin_db["bull"]
-            if m >= min_margin_db and (b.key not in best or m > best[b.key][1]):
-                best[b.key] = (f, m, b)
-        for f, m, b in best.values():
-            b.info["reach"] = {"how": "predicted", "via": f.key, "via_name": f.name,
-                               "km": round(_km(f, b), 1), "margin": round(float(m), 1),
-                               "verdict": verdict(m), "depth": depth}
-            nxt.append(b)
-        reached |= {b.key for b in nxt}
-        frontier = nxt
-    kept = [b for b in backbone if b.key in reached]
-    dropped = [b for b in backbone if b.key not in reached]
+        if b.info.get("proven"):
+            b.info["reach"] = {"how": "proven", "src": b.info.get("proven_src"), "depth": 0}
+        elif b.key in via:
+            f, m = via[b.key]
+            f = by_key[f]
+            b.info["reach"] = {"how": "observed" if m is None else "predicted", "via": f.key,
+                               "via_name": f.name, "km": round(_km(f, b), 1), "depth": cost[b.key][2]}
+            if m is not None:
+                b.info["reach"].update(margin=m, verdict=verdict(m))
+        else:
+            b.info["reach"] = None
+    kept = [b for b in backbone if b.key in done]
+    dropped = [b for b in backbone if b.key not in done]
     return kept, dropped
 
 
@@ -566,6 +589,106 @@ def find_chains(anchors, relays, target, L, min_margin, *, max_new: int, max_rel
     return chains
 
 
+class Alternatives(NamedTuple):
+    """Chains worth showing next to the ranking, as indices into the list they were computed on."""
+    margin: int | None            # Pareto chain with the strongest weakest hop
+    access: int | None            # Pareto chain with the shortest walk to the farthest new site
+    pareto: list[int]             # not dominated on the Pareto criteria (_criteria)
+    redundant: tuple[int, int] | None   # two chains with no relay in common
+
+
+def _criteria(s: ChainScore) -> tuple:
+    """Pareto criteria, all minimised: node cost, problem sites (near a transmitter, not discreet
+    when discreet sites are preferred), worst margin in whole dB, walk in 15-minute steps.
+
+    Rounding keeps differences below the model's resolution from multiplying the alternatives."""
+    return s.cost, s.rf_risk + s.non_discreet, -round(-s.neg_worst), s.walk_q
+
+
+def pareto_front(scores: list[ChainScore], relays: list[frozenset]) -> list[int]:
+    """Indices of the chains no other chain beats on every Pareto criterion, in ranking order.
+
+    ``scores`` is in ranking order; among equal criteria and among chains with the same relays
+    (they differ only in the anchor) the first one is kept."""
+    front, crit = [], []
+    for i in sorted(range(len(scores)), key=lambda i: (_criteria(scores[i]), i)):
+        c = _criteria(scores[i])
+        if any(all(x <= y for x, y in zip(f, c)) for f in crit):
+            continue
+        front.append(i)
+        crit.append(c)
+    out, seen = [], set()
+    for i in sorted(front):
+        if relays[i] not in seen:
+            seen.add(relays[i])
+            out.append(i)
+    return out
+
+
+def redundant_pair(scores: list[ChainScore], relays: list[frozenset],
+                   anchors: list[str]) -> tuple[int, int] | None:
+    """Two chains that share no relay, so that no single new or reused repeater cuts the target off.
+
+    Chosen by, in order: lowest total cost (ChainScore.cost of both), different anchors, strongest
+    weaker worst hop, then roughly the ranking. Disjointness is checked with bit masks over the chains of each cost
+    level, so even tens of thousands of chains take a fraction of a second."""
+    levels: dict[float, list[int]] = {}
+    for i, s in enumerate(scores):
+        levels.setdefault(round(s.cost, 6), []).append(i)
+    for lv in levels.values():
+        lv.sort(key=lambda i: (scores[i].neg_worst, i))      # strongest worst hop first
+    masks = {}
+    for c, lv in levels.items():
+        by_relay, by_anchor = {}, {}
+        for bit, i in enumerate(lv):
+            for k in relays[i]:
+                by_relay[k] = by_relay.get(k, 0) | 1 << bit
+            by_anchor[anchors[i]] = by_anchor.get(anchors[i], 0) | 1 << bit
+        masks[c] = (by_relay, by_anchor, (1 << len(lv)) - 1)
+    costs = sorted(levels)
+    for total in sorted({round(a + b, 6) for a in costs for b in costs if a <= b}):
+        for distinct in (True, False):
+            found = None                       # (weaker worst margin, rank sum, i, j)
+            for a in costs:
+                b = round(total - a, 6)
+                if b < a or b not in levels:
+                    continue
+                by_relay, by_anchor, full = masks[b]
+                lv_b = levels[b]
+                for bit_i, i in enumerate(levels[a]):
+                    wi = -scores[i].neg_worst
+                    if found and wi < found[0]:
+                        break                  # later chains of this level are weaker still
+                    m = full
+                    for k in relays[i]:
+                        m &= ~by_relay.get(k, 0)
+                    if distinct:
+                        m &= ~by_anchor.get(anchors[i], 0)
+                    if a == b:
+                        m &= ~((1 << (bit_i + 1)) - 1)       # each unordered pair once
+                    if not m:
+                        continue
+                    j = lv_b[(m & -m).bit_length() - 1]      # strongest compatible chain
+                    key = (min(wi, -scores[j].neg_worst), -(i + j), min(i, j), max(i, j))
+                    if found is None or key[:2] > found[:2]:
+                        found = key
+            if found:
+                return found[2], found[3]
+    return None
+
+
+def alternatives(scores: list[ChainScore], chains: list[list[Node]]) -> Alternatives:
+    """Profiles, Pareto front and redundant pair over every chain found (``scores`` ranked)."""
+    if not scores:
+        return Alternatives(None, None, [], None)
+    relays = [frozenset(n.key for n in ch[1:-1]) for ch in chains]
+    front = pareto_front(scores, relays)
+    margin = min(front, key=lambda i: (scores[i].neg_worst, i))
+    access = min(front, key=lambda i: (scores[i].walk_q, i))
+    return Alternatives(margin, access, front,
+                        redundant_pair(scores, relays, [ch[0].key for ch in chains]))
+
+
 def load_cfg(cfg) -> dict:
     if isinstance(cfg, dict):
         return cfg
@@ -586,10 +709,13 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     from . import dem  # pre-convert every tile in the parent (avoids .npy races in workers)
     alln = [target] + backbone + reusable + new
     dem.elevation([n.lat for n in alln], [n.lon for n in alln])
+    bb = cfg.get("backbone", {})
+    strong_db = float(bb.get("predicted_hop_strong_db", PREDICTED_HOP_STRONG_DB))
+    hop_cost = float(bb.get("predicted_hop_cost", PREDICTED_HOP_COST))
     dropped = []
     if not explicit_source and cfg["backbone"].get("require_connected", True):
         backbone, dropped = connected_backbone(backbone, c["max_link_km"], workers, log=print,
-                                               min_margin_db=min_margin)
+                                               min_margin_db=min_margin, strong_db=strong_db)
         print(f"backbone collegato ai nodi verificati: {len(backbone)}; scartati {len(dropped)} "
               f"non raggiungibili ({time.time()-t0:.0f}s)")
         if dropped:
@@ -631,19 +757,16 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     backbone_by_key = {n.key: n for n in backbone}
 
     prefer_discreet = bool(cfg.get("discreet", {}).get("prefer", True))
-    bb = cfg.get("backbone", {})
-    strong_db = float(bb.get("predicted_hop_strong_db", PREDICTED_HOP_STRONG_DB))
-    hop_cost = float(bb.get("predicted_hop_cost", PREDICTED_HOP_COST))
     scored = sorted(((chain_score(ch, L, backbone_by_key, prefer_discreet, strong_db, hop_cost), ch)
                      for ch in chains), key=lambda x: x[0][0])
     # diversity: best chain per set of relay nodes, keep first per relay set; the anchors of the
     # chains it hides are kept as alternatives (same new sites, different existing repeater)
-    seen, best, per_site, alts = set(), [], {}, {}
-    for (s, hops), ch in scored:
+    seen, shown, per_site, alts = set(), [], {}, {}
+    for i, ((s, hops), ch) in enumerate(scored):
         relays = tuple(n.key for n in ch[1:-1])
         if relays in seen:
-            if relays in alts and ch[0].key not in {a.key for a, _ in alts[relays]}:
-                alts[relays].append((ch[0], hops[0]))
+            if relays in alts and ch[0].key not in {a.key for a, _ in alts[relays][1]}:
+                alts[relays][1].append((ch[0], hops[0]))
             continue
         seen.add(relays)
         # diversity: at most 2 chains sharing the same relay node
@@ -651,8 +774,19 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
             continue
         for k in relays:
             per_site[k] = per_site.get(k, 0) + 1
-        alts[relays] = []
-        best.append((s, hops, ch, alts[relays]))
+        alts[relays] = (i, [])
+        shown.append(i)
+    # the alternatives are chosen among every chain and shown even when diversity hid them
+    alt = alternatives([sc for (sc, _), _ in scored], [ch for _, ch in scored])
+    extra = {i for i in (alt.margin, alt.access, *alt.pareto, *(alt.redundant or ())) if i is not None}
+    shown = sorted(set(shown) | extra)
+    own_alts = {i: a for i, a in alts.values()}
+    best = [(*scored[i][0], scored[i][1], own_alts.get(i, [])) for i in shown]
+    pos = {i: p for p, i in enumerate(shown)}
+    alt = Alternatives(pos.get(alt.margin), pos.get(alt.access), [pos[i] for i in alt.pareto],
+                       tuple(pos[i] for i in alt.redundant) if alt.redundant else None)
+    print(f"alternative: frontiera di Pareto {len(alt.pareto)} catene, "
+          f"coppia ridondata {'trovata' if alt.redundant else 'assente'}")
     # diagnostics
     print("\nrelay che vedono il target (margine verso il target):")
     for n in sorted(t_ok, key=lambda n: -L[(target.key, n.key)].margin_db["bull"]):
@@ -665,20 +799,76 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
         print(f"  {n.name}: verso target "
               f"{'fuori settore/distanza' if r is None else f'{r.margin_db[chr(98)+chr(117)+chr(108)+chr(108)]:.1f} dB'}; "
               f"agganci backbone: {[b.name for b in b_ok[n.key]][:3] or '-'}")
-    return best, L, (target, backbone, reusable, new, dropped)
+    return best, L, (target, backbone, reusable, new, dropped), alt
 
 
-def describe(best, top=15):
+def alternative_tags(alt: Alternatives | None) -> dict[int, list[str]]:
+    """Labels of the alternatives, by index into ``best``."""
+    tags: dict[int, list[str]] = {}
+    if alt is None:
+        return tags
+    for i, label in ((alt.margin, "margine massimo"), (alt.access, "accesso più facile")):
+        if i is not None:
+            tags.setdefault(i, []).append(label)
+    for i in alt.pareto:
+        tags.setdefault(i, []).append("Pareto")
+    for i, label in zip(alt.redundant or (), ("ridondata A", "ridondata B")):
+        tags.setdefault(i, []).append(label)
+    return tags
+
+
+def shown_indices(best, top: int, alt: Alternatives | None) -> list[int]:
+    """The first ``top`` chains plus every tagged alternative, in ranking order."""
+    return sorted(set(range(min(top, len(best)))) | set(alternative_tags(alt)))
+
+
+def describe_alternatives(best, alt: Alternatives | None) -> list[str]:
+    if alt is None or not best:
+        return []
+    def worst(i):
+        return -best[i][0].neg_worst
+    def walk(i):
+        return max((n.site.walk_min for n in best[i][2] if n.role == "new"), default=0)
+    def summary(i):
+        s = best[i][0]
+        weak = f" + {s.weak_predicted} salti previsti deboli" if s.weak_predicted else ""
+        return (f"#{i + 1}, {s.new} nodi nuovi{weak}, salto peggiore {worst(i):.1f} dB, "
+                f"a piedi {walk(i):.0f} min")
+    lines = ["\nALTERNATIVE (scelte fra tutte le catene trovate)", f"  consigliata: {summary(0)}"]
+    for i, label in ((alt.margin, "margine massimo"), (alt.access, "accesso più facile")):
+        if i is not None:
+            lines.append(f"  {label}: {summary(i)}")
+    lines.append("  frontiera di Pareto (nessun'altra catena è migliore insieme su nodi, siti problematici, "
+                 "margine e cammino): "
+                 + ", ".join(f"#{i + 1}" for i in alt.pareto))
+    if alt.redundant:
+        i, j = alt.redundant
+        a, b = best[i][2], best[j][2]
+        news = sum(n.role == "new" for n in a + b)
+        shared = a[0].key == b[0].key
+        lines.append(f"  soluzione ridondata: #{i + 1} + #{j + 1}, nessun relay in comune, {news} nodi nuovi in "
+                     f"tutto, salto peggiore {min(worst(i), worst(j)):.1f} dB, "
+                     + (f"stesso aggancio ({a[0].name})" if shared else "agganci diversi"))
+    else:
+        lines.append("  soluzione ridondata: nessuna coppia di catene senza relay in comune")
+    return lines
+
+
+def describe(best, top=15, alt: Alternatives | None = None):
     class_label = ["promettente (modello)", "marginale", "non idoneo"]
     lines = []
-    for i, (s, hops, ch, alt) in enumerate(best[:top], 1):
+    tags = alternative_tags(alt)
+    for idx in shown_indices(best, top, alt):
+        i = idx + 1
+        s, hops, ch, alt_hooks = best[idx]
         n_new, cls, n_dorm, predicted, negworst = s.new, s.cls, s.dormant, s.predicted, s.neg_worst
         origin = ("partenza configurata" if ch[0].role == "source" else
                   f"aggancio: {'PRESUNTO' if predicted else 'osservato/verificato'} ({predicted} salti previsti"
                   + (f", {s.weak_predicted} deboli contati come nodi nuovi" if s.weak_predicted else "") + ")")
         lines.append(f"\n#{i}  nuovi nodi: {n_new}  dormienti: {n_dorm}  "
                      f"link peggiore: {-negworst:.1f} dB ({class_label[cls]})  "
-                     f"{origin}: {ch[0].name}")
+                     f"{origin}: {ch[0].name}"
+                     + (f"  [{', '.join(tags[idx])}]" if idx in tags else ""))
         if ch[0].role != "source":
             lines.append(f"    aggancio visto dal bot in {(ch[0].info or {}).get('bot_paths', 0)} percorsi")
         for n in ch:
@@ -687,7 +877,7 @@ def describe(best, top=15):
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
             lines.append(f"    {a.name[:34]:34s} -> {b.name[:34]:34s} {h.dist_km:5.1f} km  "
                          f"F1 {h.min_fresnel_ratio:5.2f}  margine {h.margin_db['bull']:5.1f} dB")
-        for a, h in alt[:3]:
+        for a, h in alt_hooks[:3]:
             lines.append(f"      aggancio alternativo: {a.name[:34]:34s} {h.dist_km:5.1f} km  "
                          f"margine {h.margin_db['bull']:5.1f} dB  bot {(a.info or {}).get('bot_paths', 0)} percorsi")
         for n in ch:
@@ -705,12 +895,15 @@ def describe(best, top=15):
             if n.role == "dormant":
                 lines.append(f"      DIPENDE DA nodo dormiente {n.name} (ultima ricezione sulla mappa "
                              f"{n.info.get('last_heard', '?')[:10]})")
+    lines += describe_alternatives(best, alt)
     return "\n".join(lines)
 
 
-def to_geojson(best, top=15) -> dict:
+def to_geojson(best, top=15, alt: Alternatives | None = None) -> dict:
     feats = []
-    for i, (s, hops, ch, _) in enumerate(best[:top], 1):
+    for idx in shown_indices(best, top, alt):
+        i = idx + 1
+        s, hops, ch, _ = best[idx]
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
             feats.append({"type": "Feature", "geometry": {"type": "LineString",
                           "coordinates": [[a.lon, a.lat], [b.lon, b.lat]]},
@@ -734,14 +927,14 @@ def main():
     ap.add_argument("--top", type=int, default=15)
     ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args()
-    best, L, _ = run(a.config, a.top, a.workers)
-    txt = f"motore {ENGINE_VERSION}\n" + describe(best, a.top)
+    best, L, _, alt = run(a.config, a.top, a.workers)
+    txt = f"motore {ENGINE_VERSION}\n" + describe(best, a.top, alt)
     print(txt)
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
     stem = a.config.stem
     (out / f"{stem}.txt").write_text(txt)
-    (out / f"{stem}.geojson").write_text(json.dumps(to_geojson(best, a.top)))
+    (out / f"{stem}.geojson").write_text(json.dumps(to_geojson(best, a.top, alt)))
     print(f"\nsalvati out/{stem}.txt e out/{stem}.geojson")
 
 

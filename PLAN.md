@@ -581,6 +581,36 @@ struttura" non vuol dire terreno senza proprietario (Comune, Regole, privati).
   prime catene a 3 nodi (#6–#9, via GODZILLA Test) hanno il salto peggiore a 18,6–23,1 dB contro i
   16,6 della migliore a 2 nodi: alternative più robuste al costo di un nodo in più. Web app portata a 3 nodi al massimo.
 
+### 2026-12-07: alternative Pareto, soluzione ridondata e percorso verso la rete (motore 2.2)
+- Percorso verso la rete verificata (limite segnato nella 2.0): `connected_backbone` non usa più la
+  BFS per numero di salti. Calcola tutti i link fra repeater del backbone entro 60 km (esclusi quelli
+  già osservati dal bot) e cerca con Dijkstra il percorso con meno salti previsti sotto 30 dB, poi
+  meno salti previsti, meno salti, salto previsto più debole più solido. L'insieme dei repeater
+  collegati non cambia (stessa connettività), cambia solo il percorso registrato in `reach`.
+  Costo: scenario CLI 592 link (~1 s), job web 2017 link; tempi totali invariati (17 s e 23 s).
+- Alternative (`search.alternatives`), scelte fra tutte le catene trovate e non solo fra quelle che
+  la regola di varietà lascia in graduatoria:
+  - frontiera di Pareto su nodi nuovi (con i salti deboli come nella graduatoria), siti problematici
+    (trasmettitori vicini, non discreti), margine del salto peggiore a dB interi, cammino a scaglioni
+    di 15 minuti. Il criterio dei siti problematici serve: senza, la catena #4 via traliccio di
+    Fertazza (18,0 dB, rischio RF) dominava la #1 consigliata (16,6 dB) e la frontiera aveva solo lei;
+  - margine massimo e accesso più facile, presi dalla frontiera;
+  - soluzione ridondata: due catene senza relay in comune (nuovi o riutilizzati), con meno nodi in
+    tutto, poi agganci diversi, poi salto peggiore più solido. Ricerca a maschere di bit per livello
+    di costo: 2 s su 149 mila catene (4 nodi nuovi); verificata contro la ricerca esaustiva su 400
+    insiemi casuali.
+- Risultati, scenario Santa Fosca normale: graduatoria identica alla 2.1. Frontiera #1 e #4; margine
+  massimo #4. Ridondata #1 + #2 (Sommaval–Col Mat–Monte Pore e Eagle–Monte Mondeval–quota 2492):
+  4 nodi nuovi, salto peggiore 15,5 dB, agganci diversi. Discreto: frontiera solo #1, stessa coppia.
+- Con 3 nodi nuovi (CLI): margine massimo #5, GODZILLA Test–Col di Luna–quota 2367–Monte Pore,
+  19,6 dB contro 16,6 al costo di un nodo. Con 4: frontiera di 5 catene, fino a 22,1 dB.
+- Job web Santa Fosca del 2026-12-07: con 2 nodi identico alla 2.1; con 3 nessuna catena cambia posto,
+  ma la frontiera aggiunge due catene via Sommaval–Col Mat–Cima di Coldai (18,7 e 18,5 dB) che la
+  regola di varietà nascondeva. Nessun aggancio ha cambiato percorso: il beneficio del nuovo
+  percorso resta potenziale, su questi dati.
+- Limiti: la ridondata non evita guasti di zona (neve, fulmini sulla stessa cresta) né l'aggancio se
+  è lo stesso; la resilienza di una singola catena (agganci alternativi) non entra nella frontiera.
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 
