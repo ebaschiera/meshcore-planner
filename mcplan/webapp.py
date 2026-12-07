@@ -65,7 +65,7 @@ class JobParams(BaseModel):
     sector_from: float = Field(0, ge=0, le=360)
     sector_to: float = Field(360, ge=0, le=360)
     max_walk_min: int = Field(120, ge=15, le=300)
-    max_new_nodes: int = Field(2, ge=1, le=2)
+    max_new_nodes: int = Field(2, ge=1, le=3)
     min_link_margin_db: float = Field(10.0, ge=0, le=30)
     max_sac: str = Field("mountain_hiking", pattern="^(hiking|mountain_hiking|demanding_mountain_hiking)$")
     discreet: bool = False

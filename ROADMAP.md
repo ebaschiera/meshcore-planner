@@ -89,7 +89,8 @@ corrispondono a prestazioni misurate.
 
 - [x] Modellare sorgente e destinazione come due endpoint configurabili.
 - [ ] Generare candidati DEM anche nella modalità normale, con pruning progressivo.
-- [ ] Sostituire i casi speciali 0/1/2 relay con una ricerca multi-hop lazy sul grafo.
+- [x] Sostituire i casi speciali 0/1/2 relay con una ricerca multi-hop lazy sul grafo (2026-12-07,
+  motore 2.1: `find_chains`, verificata contro l'enumerazione completa su grafi casuali).
 - [ ] Produrre alternative Pareto: minimo numero di nodi, massimo margine, accessibilità e resilienza.
 - [ ] Offrire una soluzione minima e una ridondata, evitando un singolo punto di guasto.
 - [x] Considerare verificato dal bot solo un repeater ricevuto con regolarità, non uno visto una volta

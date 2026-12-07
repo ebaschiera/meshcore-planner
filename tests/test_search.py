@@ -394,3 +394,120 @@ def test_parse_network_merges_overlapping_tiles():
     assert lat.tolist() == [46.3, 46.1, 46.2, 46.4]
     assert [(w.tolist(), car, walk) for w, car, walk in ways] == [
         ([1, 2, 3], True, True), ([3, 4], False, False), ([4, 2], False, True)]
+
+
+def _graph(n_relays, seed, p_link=0.25, roles=("new", "new", "dormant")):
+    """Random relay graph for find_chains: hidden usable links, anchors and target links precomputed."""
+    import random
+    from types import SimpleNamespace
+    from mcplan import search
+
+    rnd = random.Random(seed)
+
+    def node(key, role):
+        return search.Node(key, key, 46 + rnd.random() * 0.2, 12 + rnd.random() * 0.2, role, None)
+
+    anchors = [node(f"a{i}", "backbone") for i in range(3)]
+    relays = [node(f"r{i}", rnd.choice(roles)) for i in range(n_relays)]
+    target = node("target", "target")
+    good = {frozenset((a.key, b.key)) for i, a in enumerate(anchors + relays + [target])
+            for b in (anchors + relays + [target])[i + 1:] if rnd.random() < p_link}
+    asked = []
+
+    def links(pairs):
+        out = {}
+        for a, b in pairs:
+            asked.append(frozenset((a.key, b.key)))
+            r = SimpleNamespace(margin_db={"bull": 20.0 if frozenset((a.key, b.key)) in good else -5.0})
+            out[(a.key, b.key)] = out[(b.key, a.key)] = r
+        return out
+
+    L = links([(target, n) for n in anchors + relays] + [(a, n) for a in anchors for n in relays])
+    asked.clear()
+    return anchors, relays, target, L, links, good, asked
+
+
+def _brute_force(anchors, relays, target, good, max_new, max_relays):
+    import itertools
+    out = set()
+    for a in anchors:
+        if frozenset((a.key, target.key)) in good:
+            out.add((a.key, target.key))
+    for k in range(1, max_relays + 1):
+        for seq in itertools.permutations(relays, k):
+            if sum(n.role == "new" for n in seq) > max_new:
+                continue
+            ch = list(seq) + [target]
+            if not all(frozenset((x.key, y.key)) in good for x, y in zip(ch, ch[1:])):
+                continue
+            for a in anchors:
+                if frozenset((a.key, seq[0].key)) in good:
+                    out.add(tuple(n.key for n in [a] + ch))
+    return out
+
+
+def test_find_chains_matches_brute_force():
+    from mcplan import search
+
+    for seed in range(12):
+        for max_new, max_relays in ((2, 2), (2, 3), (3, 3), (3, 4), (1, 4)):
+            anchors, relays, target, L, links, good, asked = _graph(9, seed)
+            chains = search.find_chains(anchors, relays, target, L, 10.0, max_new=max_new,
+                                        max_relays=max_relays, maxkm=60, links=links, log=lambda m: None)
+            got = {tuple(n.key for n in ch) for ch in chains}
+            assert len(got) == len(chains)          # no duplicates
+            assert got == _brute_force(anchors, relays, target, good, max_new, max_relays), \
+                (seed, max_new, max_relays)
+
+    # a cheaper but longer path found after a node was expanded must still reach its links
+    # (seed 166: a0 -> new -> new -> dormant -> dormant -> target was missed before relabelling)
+    anchors, relays, target, L, links, good, _ = _graph(8, 166, p_link=0.15, roles=("new", "dormant"))
+    chains = search.find_chains(anchors, relays, target, L, 10.0, max_new=2, max_relays=4, maxkm=60,
+                                links=links, log=lambda m: None)
+    assert {tuple(n.key for n in ch) for ch in chains} == _brute_force(anchors, relays, target, good, 2, 4)
+
+
+def test_find_chains_is_lazy_and_respects_the_new_node_budget():
+    from mcplan import search
+
+    anchors, relays, target, L, links, good, asked = _graph(40, 3, p_link=0.08)
+    search.find_chains(anchors, relays, target, L, 10.0, max_new=2, max_relays=2, maxkm=60,
+                       links=links, log=lambda m: None)
+    hooked = {n.key for n in relays if any(frozenset((a.key, n.key)) in good for a in anchors)}
+    sees = {n.key for n in relays if frozenset((n.key, target.key)) in good}
+    # two relays: only hooked x sees-target pairs are computed, as in the old search
+    assert all(p & hooked and p & sees for p in asked)
+    assert len(set(asked)) == len(asked)
+
+    asked.clear()
+    search.find_chains(anchors, relays, target, L, 10.0, max_new=3, max_relays=3, maxkm=60,
+                       links=links, log=lambda m: None)
+    assert 0 < len(set(asked)) < 40 * 39 // 2   # far fewer than every relay pair
+
+
+def test_find_chains_reuses_free_relays_beyond_two_hops():
+    from types import SimpleNamespace
+    from mcplan import search
+
+    def node(key, role, lon):
+        return search.Node(key, key, 46, lon, role, None)
+
+    a = node("a", "backbone", 12.0)
+    d, n1, n2 = node("d", "dormant", 12.1), node("n1", "new", 12.2), node("n2", "new", 12.3)
+    t = node("t", "target", 12.4)
+    good = {("a", "d"), ("d", "n1"), ("n1", "n2"), ("n2", "t")}
+
+    def links(pairs):
+        out = {}
+        for x, y in pairs:
+            m = 20.0 if (x.key, y.key) in good or (y.key, x.key) in good else -5.0
+            out[(x.key, y.key)] = out[(y.key, x.key)] = SimpleNamespace(margin_db={"bull": m})
+        return out
+
+    relays = [d, n1, n2]
+    L = links([(t, n) for n in [a] + relays] + [(a, n) for n in relays])
+    kw = dict(maxkm=60, links=links, log=lambda m: None)
+    found = search.find_chains([a], relays, t, dict(L), 10.0, max_new=2, max_relays=3, **kw)
+    assert [[n.key for n in ch] for ch in found] == [["a", "d", "n1", "n2", "t"]]
+    assert search.find_chains([a], relays, t, dict(L), 10.0, max_new=2, max_relays=2, **kw) == []
+    assert search.find_chains([a], relays, t, dict(L), 10.0, max_new=1, max_relays=3, **kw) == []

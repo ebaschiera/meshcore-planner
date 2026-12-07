@@ -558,6 +558,29 @@ struttura" non vuol dire terreno senza proprietario (Comune, Regole, privati).
   (raggio 30 km) identici. Nessuna catena in classifica usava un aggancio presunto: in quei job
   nessun sito vede insieme il target e il backbone, e l'Alto Adige è escluso dalla 1.1.
 
+### 2026-12-07: ricerca multi-hop con link calcolati su richiesta (motore 2.1)
+- `search.find_chains` sostituisce i tre casi fissi (0, 1, 2 relay). Limiti: `max_new_nodes` e
+  `max_relays` (nuovo, default nodi nuovi + 1) in `[constraints]`. La graduatoria non cambia.
+- Algoritmo: due ricerche a strati, una dagli agganci e una dalla destinazione, sui link sopra il
+  margine minimo. Si espande il lato con la frontiera più piccola (link fra quei nodi e tutti i
+  relay entro 60 km) finché le due profondità sommano `max_relays`, poi si collegano i nodi raggiunti
+  dai due lati. Le coppie che supererebbero i nodi nuovi ammessi non si calcolano. Infine
+  un'enumerazione in profondità con limiti inferiori (nodi nuovi e relay mancanti fino alla
+  destinazione) elenca tutte le catene valide.
+- Errore trovato e corretto durante lo sviluppo: la potatura usava il costo minimo noto al momento
+  dell'espansione; un percorso più lungo ma con meno nodi nuovi, scoperto dopo, poteva lasciare non
+  calcolato un link necessario (4 casi su 5400 nei grafi casuali). Ora ogni nodo si rispande quando
+  uno strato più profondo ne abbassa il costo. Verifica: 15 600 grafi casuali (8–9 relay, fino a 5
+  relay e 4 nodi nuovi) identici all'enumerazione completa; il caso che falliva è nei test.
+- Confronto: con `max_relays = 2` le catene degli scenari Santa Fosca e del job web del 2026-12-07
+  sono identiche alla 2.0 (cambiano solo i percorsi del bot, 50 → 51). Con il default (3 relay)
+  anche: senza repeater riutilizzabili utili un terzo relay costerebbe un terzo nodo nuovo.
+  Tempi: scenario normale 17 → 20 s, discreto 12 s, job web 26 → 30 s.
+- Job web Santa Fosca con più nodi nuovi: 3 nodi → 38 s, 36k link, 1193 catene; 4 nodi → 78 s,
+  112k link, 43k catene. Memoria del processo ~900 MB in tutti i casi (DEM e OSM, non i link). Le
+  prime catene a 3 nodi (#6–#9, via GODZILLA Test) hanno il salto peggiore a 18,6–23,1 dB contro i
+  16,6 della migliore a 2 nodi: alternative più robuste al costo di un nodo in più. Web app portata a 3 nodi al massimo.
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 

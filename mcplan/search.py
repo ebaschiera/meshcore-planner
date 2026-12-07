@@ -11,6 +11,7 @@ import json
 import math
 import time
 import tomllib
+from collections import deque
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
@@ -439,6 +440,132 @@ def compute_links(pairs, workers=4):
     return out
 
 
+MAX_CHAINS = 300_000    # enumeration guard: past this many chains the search stops and says so
+
+
+def _relax(start: dict[str, int], adj: dict[str, set], weight: dict[str, int]) -> dict[str, int]:
+    """Lowest sum of ``weight`` over paths in ``adj`` from the start nodes (start values included)."""
+    best = dict(start)
+    todo = deque(start)
+    while todo:
+        u = todo.popleft()
+        for v in adj.get(u, ()):
+            c = best[u] + weight[v]
+            if c < best.get(v, 1 << 30):
+                best[v] = c
+                todo.append(v)
+    return best
+
+
+def find_chains(anchors, relays, target, L, min_margin, *, max_new: int, max_relays: int, maxkm: float,
+                links, log=print) -> list[list[Node]]:
+    """Every chain anchor -> relays -> target whose hops all keep ``min_margin``, with at most
+    ``max_new`` new nodes and ``max_relays`` relays.
+
+    ``L`` must already hold the links from the target to anchors and relays and from the anchors to
+    the relays (sector rules apply there). Relay-relay links are computed lazily, meeting in the
+    middle: each side (anchors, target) is a layered search over usable links, and the side with
+    the smaller frontier is expanded (its frontier linked to every relay in range) until the two
+    depths add up to ``max_relays``; the nodes reached by the two sides are then linked to each
+    other. Every hop of a chain with k <= max_relays relays has an end expanded within budget on one
+    side, or joins the two sides at the split. Pairs that would exceed ``max_new`` (by a lower
+    bound of the new nodes on each side) are never computed. With ``max_relays`` = 2 this computes
+    the same links as the old 0/1/2-relay search.
+    """
+    rel = {n.key: n for n in relays}
+    weight = {k: int(n.role == "new") for k, n in rel.items()}
+    by_key = {**rel, target.key: target, **{a.key: a for a in anchors}}
+
+    def ok(a, b):
+        r = L.get((a, b))
+        return r is not None and r.margin_db["bull"] >= min_margin
+
+    adj: dict[str, set] = {k: set() for k in rel}       # usable relay-relay links
+
+    def learn(pairs):
+        for a, b in pairs:
+            if ok(a.key, b.key):
+                adj[a.key].add(b.key)
+                adj[b.key].add(a.key)
+
+    # Each side is a layered search with labels: best[k] is the fewest new nodes on a path of at most
+    # `depth` relays from the side's end to k (k included), hmin[k] the fewest relays. A node is
+    # expanded again whenever a deeper layer lowers its best: expanding links it to every relay that
+    # fits the new-node budget, so a cheaper but longer path never misses a link.
+    best = {"A": {k: weight[k] for k in rel if any(ok(a.key, k) for a in anchors)},
+            "T": {k: weight[k] for k in rel if ok(target.key, k)}}
+    hmin = {sd: {k: 1 for k in best[sd]} for sd in best}
+    front = {sd: [k for k in best[sd] if best[sd][k] <= max_new] for sd in best}
+    depth = {"A": 1, "T": 1}
+
+    def pairs_from(us, vs, limit):
+        out, seen = [], set()
+        for u in us:
+            for v in vs:
+                if u == v or (u, v) in L or frozenset((u, v)) in seen or limit(u, v):
+                    continue
+                km = _km(by_key[u], by_key[v])
+                if 0 < km <= maxkm:
+                    seen.add(frozenset((u, v)))
+                    out.append((by_key[u], by_key[v]))
+        return out
+
+    while depth["A"] + depth["T"] < max_relays and (front["A"] or front["T"]):
+        sd = "A" if front["A"] and (len(front["A"]) <= len(front["T"]) or not front["T"]) else "T"
+        fr, label = front[sd], {k: best[sd][k] for k in front[sd]}
+        pairs = pairs_from(fr, rel, lambda u, v: label[u] + weight[v] > max_new)
+        log(f"  espansione lato {'aggancio' if sd == 'A' else 'destinazione'} a {depth[sd] + 1} relay: "
+            f"{len(fr)} nodi, {len(pairs)} link")
+        L.update(links(pairs))
+        learn(pairs)
+        improved = set()
+        for u in fr:
+            for v in adj[u]:
+                c = label[u] + weight[v]
+                if c <= max_new and c < best[sd].get(v, max_new + 1):
+                    best[sd][v] = c
+                    improved.add(v)
+                    hmin[sd].setdefault(v, depth[sd] + 1)
+        depth[sd] += 1
+        front[sd] = sorted(improved)
+    # the two sides meet: any pair not linked yet that a chain within both budgets could use
+    meet = pairs_from(list(best["A"]), list(best["T"]),
+                      lambda u, v: (hmin["A"][u] + hmin["T"][v] > max_relays
+                                    or best["A"][u] + best["T"][v] > max_new))
+    log(f"link relay-relay da calcolare: {len(meet)}")
+    L.update(links(meet))
+    learn(meet)
+
+    # lower bounds towards the target over every usable link now known
+    t1 = [k for k in rel if ok(k, target.key)]
+    to_t_new = _relax({k: weight[k] for k in t1}, adj, weight)
+    to_t_hops = _relax({k: 1 for k in t1}, adj, {k: 1 for k in rel})
+    chains: list[list[Node]] = []
+
+    def extend(path, keys, n_new):
+        if len(chains) >= MAX_CHAINS:
+            return
+        last = path[-1]
+        if ok(last.key, target.key) and len(path) > 1:
+            chains.append(path + [target])
+        nxt = sorted(adj[last.key]) if last.key in rel else [k for k in rel if ok(last.key, k)]
+        for k in nxt:
+            if k in keys or k not in to_t_new:
+                continue
+            if n_new + to_t_new[k] > max_new or len(path) - 1 + to_t_hops[k] > max_relays:
+                continue
+            extend(path + [rel[k]], keys | {k}, n_new + weight[k])
+
+    for a in anchors:
+        if ok(a.key, target.key):
+            chains.append([a, target])
+        extend([a], frozenset(), 0)
+    if len(chains) >= MAX_CHAINS:
+        log(f"ATTENZIONE: troppe catene, la ricerca si ferma a {MAX_CHAINS}: "
+            "ridurre max_relays o il riquadro")
+    return chains
+
+
 def load_cfg(cfg) -> dict:
     if isinstance(cfg, dict):
         return cfg
@@ -494,29 +621,12 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     print(f"relay che vedono il target: {len(t_ok)}; relay agganciati al backbone: "
           f"{sum(1 for v in b_ok.values() if v)}")
 
-    chains = []
-    # 0 new: target <-> backbone directly
-    for b in backbone:
-        if ok(target, b):
-            chains.append([b, target])
-    # 1 relay
-    for n in t_ok:
-        if explicit_source and c["max_new_nodes"] == 0 and n.role == "new":
-            continue
-        for b in b_ok[n.key]:
-            chains.append([b, n, target])
-    # 2 relays: n1 hooked to backbone, n2 sees target
-    if explicit_source or c["max_new_nodes"] >= 2:
-        hooked = [n for n in relay if b_ok[n.key]]
-        cc_pairs = [(n1, n2) for n1 in hooked for n2 in t_ok
-                    if n1.key != n2.key and 0 < _km(n1, n2) <= maxkm
-                    and (int(n1.role == "new") + int(n2.role == "new") <= c["max_new_nodes"])]
-        print(f"link relay-relay da calcolare: {len(cc_pairs)}")
-        L.update(compute_links(cc_pairs, workers))
-        for n1, n2 in cc_pairs:
-            if ok(n1, n2):
-                for b in b_ok[n1.key]:
-                    chains.append([b, n1, n2, target])
+    max_new = int(c["max_new_nodes"])
+    max_relays = int(c.get("max_relays", max_new + 1))
+    print(f"catene con al massimo {max_new} nodi nuovi e {max_relays} relay")
+    chains = find_chains(backbone, relay, target, L, min_margin, max_new=max_new,
+                         max_relays=max_relays, maxkm=maxkm,
+                         links=lambda pairs: compute_links(pairs, workers), log=print)
     print(f"catene trovate: {len(chains)}  ({time.time()-t0:.0f}s)")
     backbone_by_key = {n.key: n for n in backbone}
 

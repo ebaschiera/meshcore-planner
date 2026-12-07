@@ -34,7 +34,7 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
                               │
                  motore radio punto-punto (profilo DEM, Fresnel, Bullington, ITM)
                               │
-                 ricerca della catena (lessicografica, ≤ 2 nodi nuovi)
+                 ricerca della catena (multi-hop, lessicografica)
                               │
                  verifica solare ──► report HTML / testo / GeoJSON
 ```
@@ -64,7 +64,11 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    solo previsti (a parità, un nodo nuovo in più batte un aggancio presunto); meno salti previsti;
    meno siti vicini a trasmettitori; meno siti non discreti (rifugi, impianti, tralicci, aree
    protette); tempo a piedi; margine del link peggiore; aggancio più osservato dal bot; margini
-   restanti. Oggi gestisce al massimo due nodi intermedi.
+   restanti. La ricerca è multi-hop: fino a `max_relays` nodi intermedi (default: nodi nuovi + 1),
+   con i link fra relay calcolati solo quando servono. Parte dai due capi (agganci e destinazione),
+   espande il lato con la frontiera più piccola e scarta le coppie che supererebbero il numero di
+   nodi nuovi ammesso. Con 2 nodi nuovi calcola pochi link in più della vecchia ricerca a 0/1/2
+   relay; con 3 nel job web Santa Fosca servono ~40 s, con 4 ~80 s.
 6. **Solare** (`solar.py`). Simulazione oraria su più inverni con il vincolo di carica delle
    batterie Li-ion sopra 0 °C. In quota l'energia basta, ma spesso la batteria è troppo fredda per
    caricarsi.
@@ -113,6 +117,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | 1.1 | 2026-12-06 | Un repeater è verificato dal bot solo se ne riceve i pacchetti con regolarità (5 percorsi in 3 giorni), non più se compare una volta in un percorso. Esclude le isole collegate solo da passaggi rari, come l'Alto Adige. |
 | 1.2 | 2026-12-07 | La verifica del bot scade dopo 7 giorni di silenzio (`bot_recent_days`): un repeater che il bot non sente più non conta come verificato né come aggancio ben osservato. La freschezza usa la data più recente fra mappa e bot. Anche le catene punto-punto ricevono i dati del bot. I report segnalano i repeater silenziosi. |
 | 2.0 | 2026-12-07 | Nuovo criterio di graduatoria: ogni salto solo previsto sotto 30 dB fra l'aggancio e la rete verificata conta come un nodo nuovo (`predicted_hop_strong_db`, `predicted_hop_cost`). A parità di conto vince la catena con meno salti deboli: 2 nodi nuovi con aggancio verificato battono 1 nodo con aggancio presunto. Scenari Santa Fosca invariati. |
+| 2.1 | 2026-12-07 | Ricerca multi-hop al posto dei casi fissi 0/1/2 relay: fino a `max_relays` nodi intermedi (default nodi nuovi + 1), link calcolati su richiesta. Stessa graduatoria; possono comparire catene con più relay riutilizzati o più di 2 nodi nuovi (web app fino a 3). Scenari Santa Fosca invariati. |
 
 ## Dati esterni
 
@@ -196,7 +201,7 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 | `[freshness]` | finestre relative in giorni: attivo, dormiente, tolleranza per orologi nel futuro |
 | `[backbone]` | riquadro della rete esistente, classi di freschezza ammesse, lista `proven` di repeater verificati, uso dei dati del bot, giorni di silenzio dopo cui il bot non verifica più (`bot_recent_days`, 7), margine sotto cui un salto solo previsto verso la rete verificata conta come nodo nuovo (`predicted_hop_strong_db`, 30 dB) e quanto conta (`predicted_hop_cost`, 1; 0 lo ignora) |
 | `[gap]` | riquadro in cui cercare siti nuovi e repeater dormienti riutilizzabili |
-| `[constraints]` | tempo massimo a piedi, fuori sentiero, difficoltà `sac_scale`, distanza massima di tratta, nodi nuovi, margine minimo, frazione di bosco |
+| `[constraints]` | tempo massimo a piedi, fuori sentiero, difficoltà `sac_scale`, distanza massima di tratta, nodi nuovi (`max_new_nodes`), nodi intermedi in tutto (`max_relays`, default nodi nuovi + 1), margine minimo, frazione di bosco |
 | `[rf]` | rischio di sordità vicino ai trasmettitori: raggi per classe (alta potenza 300 m, sconosciuto 150 m, con filtro 50 m), `exclude` per scartare invece di penalizzare, voci `known` aggiuntive |
 | `[discreet]` | siti discreti: cime e dossi lontani da strutture e fuori dalle aree protette. `prefer` (attivo di default) li mette per primi in graduatoria, `enabled` scarta tutti gli altri |
 | `[hardware.*]` | profili radio: potenza, antenna (preset con provenienza), perdite, altezza, raggio di micro-siting, `rx_filter` (passa-banda a 869 MHz) |
