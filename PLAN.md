@@ -527,6 +527,19 @@ struttura" non vuol dire terreno senza proprietario (Comune, Regole, privati).
 - Inconveniente: un controllo dei tile ha chiamato `dem._tile_path`, che scarica: +20 tile DEM
   (N37-N47, E07-E15), cache da 1,3 a 2,9 GB. Tenuti per le prossime raccolte su scala nazionale.
 
+### 2026-12-07: la verifica del bot scade dopo 7 giorni di silenzio (motore 1.2)
+- Caso: Eagle repeater (46.021, 12.134, a ~2 km da Cima Vallon Scuro), aggancio delle catene 2ª–3ª del
+  job web del 2026-12-06. Il bot lo vedeva ogni giorno dal 2026-11-26 e l'ultima volta il 2026-12-01
+  15:03; sulla mappa l'ultima ricezione è del 2026-12-03. Con 19 percorsi su 7 giorni restava "ben
+  osservato" per sempre: la soglia del motore 1.1 non guardava quanto fossero recenti le osservazioni.
+- Fix: `well_observed` richiede anche un'osservazione del bot negli ultimi 7 giorni (`bot_recent_days`
+  in `[backbone]`). Vale per i semi verificati e per `anchor_evidence`. La freschezza usa la data più
+  recente fra mappa e bot. Il bot è usato anche nelle catene punto-punto (prima solo con il backbone).
+  I report segnalano "il bot non lo sente dal …" e il testo aggiunge una riga ATTENZIONE.
+- Effetto oggi: repeater ben osservati 113 → 110 (silenziosi: IT-Ven-Monti-Vicenza-Do dal 2026-11-25,
+  IT-EMR-MOL2-BO-Rep dal 2026-11-27, IW3HDB RPT Oriago dal 2026-11-28). Eagle scade il 2026-12-08.
+  Scenari CLI Santa Fosca (normale e discreto) identici.
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 

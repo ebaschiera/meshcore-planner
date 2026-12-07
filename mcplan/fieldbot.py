@@ -14,20 +14,16 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-import os
 import re
 import sqlite3
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 from . import nodes as nodes_mod
 from .measurements import FIELDS
-from .observed import BOT_DB
+from .observed import BOT_DB, BOT_TZ
 
-# observed_paths stores naive local timestamps (the bot container runs with TZ=Europe/Rome)
-BOT_TZ = ZoneInfo(os.environ.get("MCPLAN_BOT_TZ", "Europe/Rome"))
 MIN_HASH_HEX = 4
 
 

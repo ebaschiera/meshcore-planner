@@ -1,6 +1,9 @@
+from datetime import datetime, timedelta, timezone
+
 import numpy as np
 
 from mcplan.access import _car_ok, tobler_kmh
+from mcplan.observed import BOT_TZ
 from mcplan.search import _in_sector
 
 
@@ -111,6 +114,7 @@ def test_explicit_source_uses_active_repeater_as_a_relay(monkeypatch):
     repeater = {"public_key": "abcdefgh1234", "adv_name": "Relay", "adv_lat": 46,
                 "adv_lon": 12.1, "freshness": "active"}
     monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [repeater])
+    monkeypatch.setattr(search, "bot_activity", lambda: {})
     monkeypatch.setattr(search.cand_mod, "build", lambda *a, **kw: [])
     monkeypatch.setattr(dem, "elevation", lambda *a: [])
 
@@ -156,14 +160,21 @@ def test_chain_score_breaks_shared_bottleneck_ties_on_remaining_hops():
     assert len(hops) == 3
 
     # the bot's evidence on the anchor comes before the remaining margins
-    far.info.update(bot_paths=60, bot_days=12)
-    near.info.update(bot_paths=4, bot_days=4)
+    far.info.update(bot_paths=60, bot_days=12, bot_recent=True)
+    near.info.update(bot_paths=4, bot_days=4, bot_recent=True)
     s_far, _ = search.chain_score([far, col, mast, thule], L, by_key)
     s_near, _ = search.chain_score([near, col, mast, thule], L, by_key)
     assert s_far < s_near
     near.info.update(bot_paths=30, bot_days=8)   # both well observed: the stronger hop wins again
     s_near, _ = search.chain_score([near, col, mast, thule], L, by_key)
     assert s_near < s_far
+    far.info.update(bot_recent=False)             # far went silent: its old evidence no longer counts
+    near.info.update(bot_paths=30, bot_days=8)
+    far.info.update(bot_paths=60, bot_days=12)
+    near.info.update(bot_recent=False)
+    s_far, _ = search.chain_score([far, col, mast, thule], L, by_key)
+    s_near, _ = search.chain_score([near, col, mast, thule], L, by_key)
+    assert s_near < s_far                         # both silent: back to the remaining margins
 
 
 def test_bot_verifies_only_regularly_observed_repeaters(monkeypatch):
@@ -184,11 +195,64 @@ def test_bot_verifies_only_regularly_observed_repeaters(monkeypatch):
                                                     ("cc", "Visto una volta"), ("dd", "Mai visto"))]
     monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: reps)
     monkeypatch.setattr(search.cand_mod, "build", lambda *a, **kw: [])
-    monkeypatch.setattr(search, "bot_activity", lambda: {"bb000000": (5, 3), "cc000000": (1, 1)})
+    recent = datetime.now(timezone.utc).astimezone(BOT_TZ).replace(tzinfo=None) - timedelta(days=1)
+    monkeypatch.setattr(search, "bot_activity", lambda: {"bb000000": (5, 3, recent.isoformat()),
+                                                         "cc000000": (1, 1, recent.isoformat())})
     _, backbone, _, _ = search.load_nodes(cfg)
     src = {n.name: n.info["proven_src"] for n in backbone}
     assert src == {"Lista 1": ["lista"], "Regolare": ["bot"], "Visto una volta": [], "Mai visto": []}
     assert {n.name: n.info["bot_paths"] for n in backbone}["Visto una volta"] == 1
+
+
+def test_bot_evidence_expires_after_seven_silent_days(monkeypatch):
+    """A repeater the bot heard regularly but not in the last 7 days is no longer verified."""
+    from mcplan import search
+
+    hw = {"h_agl": 3, "tx_dbm": 22, "ant_dbi": 2, "loss_db": 0.5}
+    cfg = {
+        "target": {"name": "Arrivo", "lat": 46, "lon": 12.2, "h_agl": 3, "hardware": "local"},
+        "hardware": {"local": hw, "existing": hw},
+        "backbone": {"bbox": [45.5, 11.5, 46.9, 12.6], "freshness": ["active"], "proven": []},
+        "gap": {"bbox": [45.9, 11.9, 46.1, 12.3]},
+        "constraints": {"max_link_km": 60, "max_new_nodes": 2, "max_sac": "hiking",
+                        "max_walk_min": 120, "max_offtrail_m": 150},
+    }
+    now = datetime.now(timezone.utc)
+    map_heard = (now - timedelta(days=4)).isoformat()
+    reps = [{"public_key": f"{k}0000000000", "adv_name": name, "adv_lat": 46.5, "adv_lon": 12,
+             "freshness": "active", "last_heard": map_heard}
+            for k, name in (("aa", "Attivo"), ("bb", "Silenzioso"))]
+    local = lambda days: (now - timedelta(days=days)).astimezone(BOT_TZ).replace(tzinfo=None).isoformat()
+    monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [dict(r) for r in reps])
+    monkeypatch.setattr(search.cand_mod, "build", lambda *a, **kw: [])
+    monkeypatch.setattr(search, "bot_activity", lambda: {"aa000000": (19, 7, local(1)),
+                                                         "bb000000": (19, 7, local(8))})
+    _, backbone, _, _ = search.load_nodes(cfg)
+    info = {n.name: n.info for n in backbone}
+    assert info["Attivo"]["proven_src"] == ["bot"] and "bot_silent_since" not in info["Attivo"]
+    assert info["Silenzioso"]["proven_src"] == []
+    assert info["Silenzioso"]["bot_silent_since"] == local(8)[:10]
+    assert search.anchor_evidence(backbone[1]) == 1
+    # freshness uses the most recent of map and bot
+    assert info["Attivo"].get("heard_by") == "bot"
+    assert info["Silenzioso"]["last_heard"] == map_heard and "heard_by" not in info["Silenzioso"]
+
+    cfg["backbone"]["bot_recent_days"] = 10
+    _, backbone, _, _ = search.load_nodes(cfg)
+    assert {n.name: n.info["proven_src"] for n in backbone}["Silenzioso"] == ["bot"]
+
+
+def test_bot_refresh_upgrades_stale_map_freshness():
+    from mcplan import search
+
+    now = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
+    stale = {"public_key": "aa", "last_heard": "2026-10-01T00:00:00Z", "freshness": "dormant"}
+    fresh = search.bot_refresh(stale, (9, 4, "2026-12-06T10:00:00"), {}, now)
+    assert fresh["freshness"] == "active" and fresh["heard_by"] == "bot"
+    assert fresh["last_heard"] == "2026-12-06T09:00:00Z"          # bot local time is Europe/Rome
+    newer_map = dict(stale, last_heard="2026-12-07T00:00:00Z", freshness="active")
+    assert search.bot_refresh(newer_map, (9, 4, "2026-12-06T10:00:00"), {}, now) is newer_map
+    assert search.bot_refresh(stale, None, {}, now) is stale
 
 
 def test_anchor_evidence_classes():
@@ -197,8 +261,10 @@ def test_anchor_evidence_classes():
     def node(**info):
         return search.Node("k", "k", 46, 12, "backbone", None, info=info)
 
-    assert search.anchor_evidence(node(bot_paths=5, bot_days=3)) == 0
-    assert search.anchor_evidence(node(bot_paths=40, bot_days=2)) == 1
+    assert search.anchor_evidence(node(bot_paths=5, bot_days=3, bot_recent=True)) == 0
+    assert search.anchor_evidence(node(bot_paths=5, bot_days=3, bot_recent=False)) == 1
+    assert search.anchor_evidence(node(bot_paths=5, bot_days=3)) == 1
+    assert search.anchor_evidence(node(bot_paths=40, bot_days=2, bot_recent=True)) == 1
     assert search.anchor_evidence(node(bot_paths=1, bot_days=1)) == 1
     assert search.anchor_evidence(node()) == 2
     assert search.anchor_evidence(search.Node("s", "s", 46, 12, "source", None)) == 2

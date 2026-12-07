@@ -262,7 +262,7 @@ function drawReach(n, group, opts = {}) {
 for (const n of D.existing) {
   const m = L.circleMarker([n.lat, n.lon], existStyle(n)).addTo(map)
     .bindTooltip(esc(n.name), {direction: "top", offset: [0, -4]}).bindPopup(
-    `<b>${esc(n.name)}</b><br>${reachSummary(n)}${n.reach && n.reach.depth > 0 ? reachListHTML(n) : ""}<span class="muted">ultima ricezione sulla mappa ${esc(n.last)}</span>`,
+    `<b>${esc(n.name)}</b><br>${reachSummary(n)}${n.reach && n.reach.depth > 0 ? reachListHTML(n) : ""}${heardLine(n)}`,
     {maxWidth: 340});
   m.on("popupopen", () => { reachLayer.clearLayers(); drawReach(n, reachLayer); });
   m.on("popupclose", () => reachLayer.clearLayers());
@@ -394,10 +394,15 @@ function evidenceLI(k) {
     · altezza: ${esc(e.height)} · antenna: ${sourceHTML(e.antenna, e.antennaType)}
     ${e.micrositingRadiusM ? ` · micro-siting entro ${e.micrositingRadiusM} m` : ""}</li>`;
 }
+function heardLine(n) {
+  const where = n.heardBy === "bot" ? "dal bot" : "sulla mappa";
+  const silent = n.botSilentSince ? `<br><b>Il bot non lo sente dal ${esc(n.botSilentSince)}</b>: forse spento, non conta come verificato.` : "";
+  return `<span class="muted">ultima ricezione ${where} ${esc(n.last)}</span>${silent}`;
+}
 function renderDetail(c) {
   const hook = D.sites[c.nodes[0]];
   const predicted = hook.reach && reachPath(hook).some(x => x.reach?.how === "predicted");
-  const bot = hook.botPaths ? `visto dal bot in <span class="num">${hook.botPaths}</span> percorsi su ${hook.botDays} ${hook.botDays === 1 ? "giorno" : "giorni"}` : "";
+  const bot = hook.botPaths ? `visto dal bot in <span class="num">${hook.botPaths}</span> percorsi su ${hook.botDays} ${hook.botDays === 1 ? "giorno" : "giorni"}` + (hook.botSilentSince ? `, ma <b>il bot non lo sente dal ${esc(hook.botSilentSince)}</b>` : "") : "";
   const r = hook.reach;
   const status = r?.how === "proven"
     ? `verificato (${bot || (r.src?.includes("lista") ? "nella catena controllata a mano" : "nodo di partenza")})`

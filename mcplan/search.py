@@ -15,6 +15,7 @@ import time
 import tomllib
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 from typing import NamedTuple
 from pathlib import Path
 
@@ -26,6 +27,9 @@ from .link import Radio, Station, analyze, verdict
 
 ROOT = Path(__file__).resolve().parent.parent
 CLASS_RANK = {"reliable": 0, "marginal": 1, "no": 2}
+
+
+BOT_RECENT_DAYS = 7.0   # bot evidence counts only if the bot heard the repeater this recently
 
 
 @dataclass
@@ -104,9 +108,21 @@ def load_nodes(cfg, log=None):
         raise ValueError("Partenza e arrivo devono avere coordinate diverse")
     bb = {} if source else cfg["backbone"]
     freshness_window = cfg.get("freshness", {})
+    # a repeater is verified by the bot only when its packets reach the bot regularly (a single
+    # packet relayed through it, e.g. a far island bridged once by a 150 km hop, is not enough)
+    # and recently: one that went silent keeps its past paths but is no longer trusted
+    bot_cfg = cfg.get("backbone", {})
+    use_bot = bot_cfg.get("proven_from_bot", True)
+    recent_days = float(bot_cfg.get("bot_recent_days", BOT_RECENT_DAYS))
+    activity = bot_activity() if use_bot else {}
+    now = datetime.now(timezone.utc)
+
+    def refreshed(n):
+        return bot_refresh(n, activity.get(n["public_key"][:8]), freshness_window, now)
+
     backbone = []
     repeaters = nodes_mod.repeaters(tuple(bb["bbox"]), window=freshness_window) if bb else ()
-    for n in repeaters:
+    for n in map(refreshed, repeaters):
         if n["freshness"] in bb["freshness"]:
             backbone.append(Node(n["public_key"][:8], n["adv_name"], n["adv_lat"], n["adv_lon"],
                                  "backbone", _station(n["adv_name"], n["adv_lat"], n["adv_lon"],
@@ -116,20 +132,18 @@ def load_nodes(cfg, log=None):
                                                              "height_source": "standard del modello",
                                                              "height_source_type": "assumed"}), info=n))
     proven = [p.lower() for p in bb.get("proven", [])]
-    # a repeater is verified by the bot only when its packets reach the bot regularly: a single
-    # packet relayed through it (e.g. a far island bridged once by a 150 km hop) is not enough
-    use_bot = bool(bb) and bb.get("proven_from_bot", True)
-    activity = bot_activity() if use_bot else {}
     for n in backbone:
+        n.info.update(bot_info(activity.get(n.key), now, recent_days))
         src = [lab for lab, ok in (("lista", any(n.name.lower().startswith(p) for p in proven)),
-                                   ("bot", well_observed(*activity.get(n.key, (0, 0))))) if ok]
+                                   ("bot", well_observed(n.info["bot_paths"], n.info["bot_days"],
+                                                         n.info["bot_recent"]))) if ok]
         n.info["proven"] = bool(src)
         n.info["proven_src"] = src
     bbk = {n.key for n in backbone}
     gap = cfg["gap"]["bbox"]
     reusable = []
     endpoints = {(n.lat, n.lon) for n in (source, target) if n is not None}
-    for n in nodes_mod.repeaters(tuple(gap), window=freshness_window):
+    for n in map(refreshed, nodes_mod.repeaters(tuple(gap), window=freshness_window)):
         if n["public_key"][:8] in bbk or (source and (n["adv_lat"], n["adv_lon"]) in endpoints):
             continue
         if n["freshness"] in ("active", "dormant", "unknown"):
@@ -146,7 +160,8 @@ def load_nodes(cfg, log=None):
             (backbone if role == "backbone" else reusable).append(node)
     if use_bot:
         for n in backbone + reusable:
-            n.info["bot_paths"], n.info["bot_days"] = activity.get(n.key, (0, 0))
+            if "bot_paths" not in n.info:
+                n.info.update(bot_info(activity.get(n.key), now, recent_days))
     c = cfg["constraints"]
     disc = cfg.get("discreet", {})
     rf_cfg = dict(cfg.get("rf", {}))
@@ -206,27 +221,60 @@ def known_transmitters(path: Path | None = None) -> list[dict]:
     return list(tomllib.loads(path.read_text()).get("transmitter", []))
 
 
-def bot_activity() -> dict[str, tuple[int, int]]:
-    """8-char key prefix -> (advert paths, distinct days) in which the bot saw the repeater."""
+def bot_activity() -> dict[str, tuple[int, int, str]]:
+    """8-char key prefix -> (advert paths, distinct days, last seen) for repeaters seen by the bot."""
     try:
         from .negatives import observations
         obs = observations(nodes_mod.repeaters())
     except Exception:
         return {}
-    return {k[:8]: (a.rows, len(a.days)) for k, a in obs.nodes.items()}
+    return {k[:8]: (a.rows, len(a.days), a.last) for k, a in obs.nodes.items()}
 
 
-def well_observed(rows: int, days: int) -> bool:
-    """True when the bot saw a repeater in enough advert paths over enough distinct days."""
+def bot_time(value: str | None) -> datetime | None:
+    """A bot timestamp (naive = the bot's local time) as an aware UTC datetime."""
+    from .observed import BOT_TZ
+    try:
+        t = datetime.fromisoformat(value or "")
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=BOT_TZ)).astimezone(timezone.utc)
+
+
+def bot_info(act: tuple | None, now: datetime, recent_days: float = BOT_RECENT_DAYS) -> dict:
+    """Bot evidence fields for Node.info: paths, days, last sighting, recency, silence."""
+    rows, days, last = act or (0, 0, "")
+    t = bot_time(last)
+    recent = t is not None and (now - t).total_seconds() <= recent_days * 86400
+    info = {"bot_paths": rows, "bot_days": days, "bot_last": last[:16], "bot_recent": recent}
+    if rows and not recent:
+        info["bot_silent_since"] = last[:10]
+    return info
+
+
+def bot_refresh(n: dict, act: tuple | None, window, now: datetime) -> dict:
+    """Map freshness, upgraded when the bot heard the repeater more recently than the map did."""
+    t = bot_time(act[2]) if act else None
+    heard = nodes_mod._parse_time(n.get("last_heard"))
+    if t is None or (heard is not None and heard >= t):
+        return n
+    iso = t.isoformat(timespec="seconds").replace("+00:00", "Z")
+    return dict(n, last_heard=iso, freshness=nodes_mod.freshness(iso, now=now, window=window),
+                heard_by="bot")
+
+
+def well_observed(rows: int, days: int, recent: bool) -> bool:
+    """True when the bot saw a repeater in enough advert paths over enough distinct days, and
+    heard it within the recency window (``recent``, see bot_info)."""
     from .negatives import MIN_DAYS, MIN_ROWS
-    return rows >= MIN_ROWS and days >= MIN_DAYS
+    return recent and rows >= MIN_ROWS and days >= MIN_DAYS
 
 
 def anchor_evidence(node) -> int:
-    """Bot evidence for a chain's first node: 0 well observed, 1 seen less often, 2 never seen."""
+    """Bot evidence for a chain's first node: 0 well observed, 1 seen less often or silent, 2 never seen."""
     info = node.info or {}
     rows, days = info.get("bot_paths", 0), info.get("bot_days", 0)
-    if well_observed(rows, days):
+    if well_observed(rows, days, info.get("bot_recent", False)):
         return 0
     return 1 if rows > 0 else 2
 
@@ -491,6 +539,9 @@ def describe(best, top=15):
                      f"{origin}: {ch[0].name}")
         if ch[0].role != "source":
             lines.append(f"    aggancio visto dal bot in {(ch[0].info or {}).get('bot_paths', 0)} percorsi")
+        for n in ch:
+            if (n.info or {}).get("bot_silent_since"):
+                lines.append(f"      ATTENZIONE: il bot non sente {n.name} dal {n.info['bot_silent_since']}")
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
             lines.append(f"    {a.name[:34]:34s} -> {b.name[:34]:34s} {h.dist_km:5.1f} km  "
                          f"F1 {h.min_fresnel_ratio:5.2f}  margine {h.margin_db['bull']:5.1f} dB")

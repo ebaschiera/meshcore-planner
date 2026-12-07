@@ -9,11 +9,14 @@ import math
 import os
 import sqlite3
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from . import nodes as nodes_mod
 
 BOT_DB = Path(os.environ.get("MCPLAN_BOT_DB",
                            Path.home() / "docker/meshcore-bot/data/databases/meshcore_bot.db"))
+# the bot stores naive local timestamps (its container runs with TZ=Europe/Rome)
+BOT_TZ = ZoneInfo(os.environ.get("MCPLAN_BOT_TZ", "Europe/Rome"))
 
 
 def _km(a, b):

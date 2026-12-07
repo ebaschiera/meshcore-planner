@@ -38,6 +38,7 @@ class NodeActivity:
     node: dict
     rows: int = 0                       # advert paths in which the node appears
     days: set = field(default_factory=set)
+    last: str = ""                       # latest observation (bot local time, ISO)
 
 
 @dataclass
@@ -101,6 +102,7 @@ def observations(reps: list[dict], db: Path = BOT_DB, min_bytes: int = 2) -> Obs
             act = nodes.setdefault(n["public_key"], NodeActivity(n))
             act.rows += 1
             act.days |= days
+            act.last = max(act.last, ls or fs or "")
         for (a, a_origin), (b, _) in zip(seq, seq[1:]):
             if a is None or b is None or a["public_key"] == b["public_key"]:
                 continue

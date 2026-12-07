@@ -119,6 +119,11 @@ def _node_json(n):
         o["proven"] = bool(n.info.get("proven"))
         if "bot_paths" in n.info:
             o["botPaths"], o["botDays"] = n.info["bot_paths"], n.info["bot_days"]
+            o["botLast"] = n.info.get("bot_last", "")[:10]
+            if n.info.get("bot_silent_since"):
+                o["botSilentSince"] = n.info["bot_silent_since"]
+        if n.info.get("heard_by") == "bot":
+            o["heardBy"] = "bot"
         o["last"] = (n.info.get("last_heard") or "")[:10]
         o["freshness"] = n.info.get("freshness")
         if n.info.get("reach"):
