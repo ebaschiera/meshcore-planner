@@ -677,6 +677,25 @@ Passo 2 della nuova direzione.
   finiscono sulla rete dell'arrivo. 293 s con OSM da scaricare, 80 s con la cache; picco 0,8 GB nel
   processo principale.
 
+### 2026-12-08: via le ipotesi venete dalla web app (motore 3.2)
+
+Passo 3 della nuova direzione.
+
+- La modalità "rete verificata" della web app non usa più la lista fissa di 10 repeater veneti né il
+  riquadro spostato verso la pianura. `[backbone].auto`: i semi sono i repeater che il bot sente con
+  regolarità (più l'eventuale lista), e la rete si legge nel riquadro fra l'arrivo e il verificato più
+  vicino, allargato di 0,3°. Oltre 150 km il calcolo si ferma con un messaggio (prima, con un arrivo
+  in Norvegia, il riquadro arrivava dal Veneto e il calcolo non finiva).
+- Prova: arrivo a Thule in modalità rete verificata, nodo fisso a 3 m con settore 180–360: verificato
+  più vicino IT-VEN-Sommaval_BL a 33 km, 38 repeater collegati, #1 Sommaval–Col Mat–Monte Pore–Thule
+  16,6 dB, come lo scenario con la lista a mano. 96 s.
+- Coordinate della web app: tutta Europa (34–72 N, 25 O–45 E). La mappa si apre sull'ultimo calcolo.
+- Il pannello solare verticale a ovest per l'arrivo era il default di ogni calcolo senza partenza (il
+  terrazzo di Thule): ora vale solo con `solar_west_wall = true`, dichiarato nei due scenari Santa Fosca.
+- Testi del report: la perdita di sistema è "tarata sui link ricevuti da un meshcore-bot in pianura
+  veneta", la taratura manca "in alta montagna e in altre regioni".
+- Resta veneto: il bot si legge solo nel riquadro di default di `nodes.repeaters()` (Nord-Est).
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 

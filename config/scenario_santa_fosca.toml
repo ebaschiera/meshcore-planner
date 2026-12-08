@@ -14,6 +14,7 @@ h_agl = 3.0            # m sopra il DSM del terrazzo
 clutter_r_m = 15.0     # posizione precisa: niente "sopra gli alberi" a 60 m
 position_uncertainty_m = 15.0
 sector_deg = [180, 360]  # azimut utili (l'edificio copre l'est)
+solar_west_wall = true  # pannello verticale sulla parete ovest del terrazzo
 hardware = "p1pro"
 
 [freshness]

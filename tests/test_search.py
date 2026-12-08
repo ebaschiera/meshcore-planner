@@ -791,3 +791,32 @@ def test_redundant_pair_matches_brute_force():
         assert not relays[i] & relays[j] and i != j
         assert (scores[i].cost + scores[j].cost, anchors[i] == anchors[j],
                 -min(-scores[i].neg_worst, -scores[j].neg_worst)) == best
+
+
+def test_auto_backbone_area_reaches_the_nearest_verified_repeater(monkeypatch):
+    from datetime import datetime, timezone
+    import math
+    import pytest
+    from mcplan import search
+
+    now = datetime(2026, 12, 8, 12, tzinfo=timezone.utc)
+    recent = "2026-12-08 10:00:00"
+    reps = [_rep("aaaaaaaa", "Lontano", 13.5, lat=45.5), _rep("bbbbbbbb", "Vicino", 12.3, lat=46.3),
+            _rep("cccccccc", "Mai sentito", 12.05, lat=46.45)]
+    monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [dict(r) for r in reps])
+    target = search.Node("target", "B", 46.5, 12.0, "target", None)
+    cfg = {"backbone": {"auto": {"pad_deg": 0.3}, "proven": []}, "gap": {"bbox": [46.4, 11.9, 46.6, 12.1]}}
+    activity = {"aaaaaaaa": (9, 4, recent), "bbbbbbbb": (6, 3, recent), "cccccccc": (1, 1, recent)}
+    s, w, n, e = search.auto_backbone_bbox(cfg, target, activity, now, 7.0)
+    # the box joins the arrival and the nearest *verified* repeater (not the unverified one closer)
+    assert s == pytest.approx(46.3 - 0.3) and n == pytest.approx(46.5 + 0.3)
+    assert w == pytest.approx(12.0 - 0.3 / math.cos(math.radians(46.4)))
+    assert 12.3 < e < 13.5
+    cfg["backbone"]["proven"] = ["mai"]                 # a hand-checked name verifies it too
+    s, *_ = search.auto_backbone_bbox(cfg, target, activity, now, 7.0)
+    assert s == pytest.approx(46.45 - 0.3)              # now the nearest one
+    far = search.Node("target", "B", 61.5, 8.5, "target", None)
+    with pytest.raises(ValueError, match="oltre 150 km"):
+        search.auto_backbone_bbox(cfg, far, activity, now, 7.0)
+    with pytest.raises(ValueError, match="Nessun repeater verificato"):
+        search.auto_backbone_bbox({"backbone": {"auto": {}}, "gap": cfg["gap"]}, target, {}, now, 7.0)

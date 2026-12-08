@@ -48,10 +48,16 @@ Il caso Santa Fosca (rete vista dal bot → Thule) resta un caso particolare: A 
 - [ ] Corridoio scelto sulla coppia di repeater più vicina: provare più coppie o la linea A–B quando
   le due reti sono lontane (oltre 1 grado quadrato la zona viene ridotta attorno al centro).
 
-### Passo 3 — togliere le ipotesi venete
+### Passo 3 — togliere le ipotesi venete — fatto 2026-12-08 (motore 3.2)
 
-- [ ] Niente lista `proven` fissa e niente riquadro della rete spostato verso sud-ovest nella web app.
-- [ ] Testi del report generali (oggi parlano di Mirano e Dolomiti).
+- [x] Niente lista `proven` fissa e niente riquadro della rete spostato verso sud-ovest nella web app:
+  `[backbone].auto` legge la rete attorno all'arrivo e al repeater verificato dal bot più vicino.
+- [x] Coordinate accettate in tutta Europa (preset EU a 869 MHz); la mappa parte dall'ultimo calcolo.
+- [x] Pannello solare dell'arrivo su parete ovest solo se lo scenario lo dichiara.
+- [x] Testi del report generali: la taratura è dichiarata come dato (bot in pianura veneta), non come area.
+- [ ] Il bot si legge ancora solo nel riquadro 43,5–47,2 N, 10,5–14,2 E (`nodes.repeaters()` di
+  default in `observed.edges` e `bot_activity`): fuori da lì niente link osservati né rete verificata.
+  Allargarlo aumenta le collisioni dei prefissi a 2 byte (vedi Fase 3).
 
 ## Fase 0 — correttezza immediata
 

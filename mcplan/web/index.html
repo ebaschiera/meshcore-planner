@@ -84,7 +84,7 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
 
     <form id="f">
       <label>Partenza<select id="origin">
-        <option value="network">Rete MeshCore verificata (vista dal bot)</option>
+        <option value="network">Rete verificata dal meshcore-bot</option>
         <option value="repeater">Un repeater esistente che il mio nodo raggiunge</option>
         <option value="point">Un punto sulla mappa (companion)</option>
       </select></label>
@@ -98,8 +98,8 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         <legend>Punto di partenza</legend>
         <label>Nome<input id="source_name" value="Partenza" maxlength="60" required></label>
         <div class="row">
-          <label>Latitudine della partenza<input id="source_lat" type="number" step="any" min="35" max="48" required></label>
-          <label>Longitudine della partenza<input id="source_lon" type="number" step="any" min="6" max="19" required></label>
+          <label>Latitudine della partenza<input id="source_lat" type="number" step="any" min="34" max="72" required></label>
+          <label>Longitudine della partenza<input id="source_lon" type="number" step="any" min="-25" max="45" required></label>
         </div>
         <button id="pick-source" type="button" aria-pressed="false">Scegli la partenza sulla mappa</button>
         <div class="row">
@@ -482,7 +482,12 @@ $("#jobs").addEventListener("click", async ev => {
   }
 });
 loadJobs().then(async () => {
-  try { const l = await api("/api/jobs"); const r = l.find(j => ["queued", "running"].includes(j.status)); if (r) follow(r.id); } catch {}
+  try {
+    const l = await api("/api/jobs");
+    const r = l.find(j => ["queued", "running"].includes(j.status)); if (r) follow(r.id);
+    // start where the last calculation was, not on a fixed region
+    if (!target && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
+  } catch {}
 });
 </script>
 </body>

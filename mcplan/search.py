@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import NamedTuple
 from pathlib import Path
+from types import SimpleNamespace
 
 from . import ENGINE_VERSION
 from . import candidates as cand_mod
@@ -154,6 +155,43 @@ def _repeater_endpoint(cfg, role, spec, window):
     return Node(role, name, n["adv_lat"], n["adv_lon"], role, st, info=dict(n, endpoint="repeater"))
 
 
+AUTO_BACKBONE_MAX_KM = 150.0   # a verified network farther than this is not the one to start from
+
+
+def auto_backbone_bbox(cfg, target, activity, now, recent_days, log=None) -> list[float]:
+    """Area of the verified network for an arrival anywhere (``[backbone].auto``): the box around
+    the arrival and the nearest verified repeater (bot or ``proven`` list), widened by ``pad_deg``
+    (in longitude scaled by latitude), joined with ``[gap].bbox``."""
+    bb = cfg["backbone"]
+    pad = float(bb["auto"].get("pad_deg", 0.3))
+    names = [p.lower() for p in bb.get("proven", [])]
+
+    def verified(n):
+        info = bot_info(activity.get(n["public_key"][:8]), now, recent_days)
+        return (well_observed(info["bot_paths"], info["bot_days"], info["bot_recent"])
+                or any(n["adv_name"].lower().startswith(p) for p in names))
+
+    seeds = [n for n in nodes_mod.repeaters(WORLD, window=cfg.get("freshness", {})) if verified(n)]
+    if not seeds:
+        raise ValueError("Nessun repeater verificato (meshcore-bot o lista): scegli come partenza un "
+                         "repeater che il tuo nodo raggiunge")
+    pt = lambda n: SimpleNamespace(lat=n["adv_lat"], lon=n["adv_lon"])   # noqa: E731
+    near = min(seeds, key=lambda n: _km(pt(n), target))
+    far = float(bb["auto"].get("max_km", AUTO_BACKBONE_MAX_KM))
+    if _km(pt(near), target) > far:
+        raise ValueError(f"Il repeater verificato più vicino ({near['adv_name']}) è a "
+                         f"{_km(pt(near), target):.0f} km dall'arrivo, oltre {far:.0f} km: scegli come "
+                         "partenza un repeater che il tuo nodo raggiunge")
+    if log:
+        log(f"repeater verificato più vicino all'arrivo: {near['adv_name']} "
+            f"({_km(pt(near), target):.0f} km)")
+    la0, la1 = sorted((near["adv_lat"], target.lat))
+    lo0, lo1 = sorted((near["adv_lon"], target.lon))
+    dlon = pad / math.cos(math.radians((la0 + la1) / 2))
+    gap = cfg["gap"]["bbox"]
+    return [min(gap[0], la0 - pad), min(gap[1], lo0 - dlon), max(gap[2], la1 + pad), max(gap[3], lo1 + dlon)]
+
+
 def endpoint_kind(n) -> str | None:
     return (n.info or {}).get("endpoint") if n is not None else None
 
@@ -209,6 +247,8 @@ def load_nodes(cfg, log=None, with_sites: bool = True):
             if n["freshness"] == "active" and not is_endpoint(n):
                 backbone.append(map_node(n, "backbone", proven=False))
     else:
+        if bb.get("auto") is not None:
+            bb = dict(bb, bbox=auto_backbone_bbox(cfg, target, activity, now, recent_days, log))
         for n in map(refreshed, nodes_mod.repeaters(tuple(bb["bbox"]), window=freshness_window)):
             if n["freshness"] in bb["freshness"] and not is_endpoint(n):
                 backbone.append(map_node(n, "backbone"))

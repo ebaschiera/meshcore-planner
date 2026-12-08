@@ -34,8 +34,8 @@ MIN_ENDPOINT_KM = 1.0
 # margin around departure and arrival for the existing network (~30 km; 1.4x in longitude at 45 N)
 NETWORK_PAD_DEG = 0.3
 WEB = Path(__file__).with_name("web")
-DEFAULT_PROVEN = ["IT-VEN-Sospirolo-L", "IT-VEN-Sommaval_BL", "APOLLO 26", "QDP RPT 1 Cesen TV",
-                  "MEANO_OSSERVATORE", "Feltre Repeater", "Argo", "Greyhound", "Labrador", "3QFH"]
+# coordinates accepted: Europe, where the MeshCore EU preset (869.618 MHz) applies
+LAT_RANGE, LON_RANGE = (34.0, 72.0), (-25.0, 45.0)
 
 app = FastAPI(title="MeshCore planner")
 _q: "queue.Queue[str]" = queue.Queue()
@@ -49,8 +49,8 @@ class SourceParams(BaseModel):
     """The departure: a mapped repeater the user's node reaches (``repeater``), or a point: a low
     companion by default, a fixed station of the user with ``companion`` off."""
     name: str = Field("Partenza", max_length=60)
-    lat: float = Field(..., ge=35, le=48)
-    lon: float = Field(..., ge=6, le=19)
+    lat: float = Field(..., ge=LAT_RANGE[0], le=LAT_RANGE[1])
+    lon: float = Field(..., ge=LON_RANGE[0], le=LON_RANGE[1])
     repeater: str | None = Field(None, pattern=KEY)
     companion: bool = True
     h_agl: float = Field(1.5, ge=0.5, le=30)
@@ -61,8 +61,8 @@ class SourceParams(BaseModel):
 class JobParams(BaseModel):
     source: SourceParams | None = None
     name: str = Field("Arrivo", max_length=60)
-    lat: float = Field(..., ge=35, le=48)
-    lon: float = Field(..., ge=6, le=19)
+    lat: float = Field(..., ge=LAT_RANGE[0], le=LAT_RANGE[1])
+    lon: float = Field(..., ge=LON_RANGE[0], le=LON_RANGE[1])
     # the arrival: a mapped repeater, or a point (a low companion; off: a solar station of its own)
     target_repeater: str | None = Field(None, pattern=KEY)
     target_companion: bool = True
@@ -115,7 +115,6 @@ def make_cfg(p: JobParams) -> dict:
     dlat = p.radius_km / 111.0
     dlon = p.radius_km / (111.0 * math.cos(math.radians(p.lat)))
     gap = [_snap(p.lat - dlat), _snap(p.lon - dlon), _snap(p.lat + dlat, up=True), _snap(p.lon + dlon, up=True)]
-    back = [round(gap[0] - 0.45, 2), round(gap[1] - 0.6, 2), round(gap[2] + 0.2, 2), round(gap[3] + 0.6, 2)]
     sector = [p.sector_from, p.sector_to] if (p.sector_to - p.sector_from) % 360 != 0 else [0, 360]
     target_ant = resolve_antenna(p.target_ant_preset, p.target_ant_dbi, p.target_loss_db,
                                  p.target_beamwidth_deg, p.target_tilt_deg)
@@ -123,11 +122,14 @@ def make_cfg(p: JobParams) -> dict:
                                    p.repeater_beamwidth_deg, p.repeater_tilt_deg)
     target_clutter = 0.0 if p.target_companion else 15.0      # a rooftop station clears its roof
     cfg = {
-        "title": f"Catena {p.name}"[:60],
+        "title": f"Rete verificata → {p.name}"[:60],
         "target": {"name": p.name, "lat": p.lat, "lon": p.lon, "h_agl": p.h_agl, "clutter_r_m": target_clutter,
                    "position_uncertainty_m": p.target_position_uncertainty_m,
                    "sector_deg": sector, "hardware": "target", "companion": p.target_companion},
-        "backbone": {"bbox": back, "freshness": ["active"], "proven": DEFAULT_PROVEN, "proven_from_bot": True},
+        # the verified network: what the meshcore-bot hears regularly, read around the arrival and
+        # the nearest verified repeater (search.auto_backbone_bbox), not a fixed regional list
+        "backbone": {"auto": {"pad_deg": NETWORK_PAD_DEG}, "freshness": ["active"], "proven": [],
+                     "proven_from_bot": True},
         "freshness": {"active_days": p.active_days, "dormant_days": p.dormant_days,
                       "future_tolerance_days": 2},
         # new sites: the corridor between the closest repeaters of the two networks, widened by the

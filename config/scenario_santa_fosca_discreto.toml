@@ -15,6 +15,7 @@ h_agl = 3.0
 clutter_r_m = 15.0
 position_uncertainty_m = 15.0
 sector_deg = [180, 360]
+solar_west_wall = true  # pannello verticale sulla parete ovest del terrazzo
 hardware = "p1pro"
 
 [freshness]

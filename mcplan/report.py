@@ -345,7 +345,8 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     solar_keys = order[:solar_top_sites] + (["target"] if search_mod.endpoint_kind(target) == "point" else [])
     for k in solar_keys:
         st = sites[k]
-        west = k == "target" and cfg["target"].get("solar_west_wall", "source" not in cfg)
+        # a panel on a west wall (e.g. a terrace shaded to the east) only when the scenario says so
+        west = k == "target" and bool(cfg["target"].get("solar_west_wall", False))
         ov = {"tilt_deg": 90.0, "aspect_deg": 90.0} if west else {}
         res = {}
         for vname, v in solar_mod.VARIANTS.items():

@@ -161,8 +161,8 @@ table.solar { font-size: .8rem } table.solar td:first-child { white-space: nowra
   <section class="notes">
     <h2>Ipotesi e limiti</h2>
     <ul>
-      <li><b>Margine</b>: SNR previsto nel verso peggiore meno la soglia di demodulazione SF8 (−10 dB), dopo una perdita di sistema di 15 dB tarata sui link reali visti da Mirano. Sopra 10 dB il salto è <b>promettente secondo il modello</b>, tra 0 e 10 <b>marginale</b>, sotto 0 non chiude.</li>
-      <li><b>Taratura</b>: il modello è tarato tra pianura e Prealpi; in Dolomiti non ci sono ancora misure. Prima di comprare tutto, provare sul posto la tratta più lunga.</li>
+      <li><b>Margine</b>: SNR previsto nel verso peggiore meno la soglia di demodulazione SF8 (−10 dB), dopo una perdita di sistema di 15 dB tarata sui link reali ricevuti da un meshcore-bot in pianura veneta. Sopra 10 dB il salto è <b>promettente secondo il modello</b>, tra 0 e 10 <b>marginale</b>, sotto 0 non chiude.</li>
+      <li><b>Taratura</b>: il modello è tarato su link fra pianura e Prealpi venete; in alta montagna e in altre regioni non ci sono ancora misure. Prima di comprare tutto, provare sul posto la tratta più lunga.</li>
       <li><b>Accesso</b>: tempi a piedi sui sentieri OpenStreetMap con la funzione di Tobler. Le strade senza divieti segnati contano come carrozzabili: rivedere a mano l'accesso dei siti scelti.</li>
       <li id="note-reach"><b>Rete esistente</b>: contano solo i repeater collegati alla rete verificata, cioè controllati a mano, visti dal bot nei percorsi reali o previsti raggiungibili da questi. I collegamenti solo previsti restano ipotesi (antenne e altezze stimate: 3 dBi, 3 m). Clic su un repeater della mappa per vederne il percorso.</li>
       <li><b>Batterie</b>: le 18650 del P1-Pro non si caricano sotto 0 °C, le celle LTO fino a −20 °C. Il riscaldamento del box isolato al sole è stimato, non misurato: le opzioni con il box (*) vanno verificate con un registratore di temperatura.</li>
@@ -547,7 +547,7 @@ function radioParamsHTML() {
     <div class="tbl"><table>
       <thead><tr><th></th><th>TX dBm</th><th>Antenna dBi</th><th>Cavo dB</th><th>ERP dBm</th><th>Altezza m</th>${beam ? "<th>Apertura / tilt</th>" : ""}</tr></thead>
       <tbody>${items.map(tr).join("")}</tbody></table></div>
-    <p class="muted" style="font-size:.82rem">Perdita di sistema empirica −${R.system_loss_db} dB, tarata sui link reali visti da Mirano.
+    <p class="muted" style="font-size:.82rem">Perdita di sistema empirica −${R.system_loss_db} dB, tarata sui link reali ricevuti da un meshcore-bot in pianura veneta.
       Limite di banda ${R.regulatory.band}: ${R.regulatory.max_erp_mw} mW ERP, duty cycle ≤ ${R.regulatory.duty_cycle_pct}%; la potenza TX viene ridotta se lo supererebbe.
       ${beam ? "Il diagramma verticale è un'approssimazione simmetrica; il diagramma reale" : "Il diagramma reale"} e il disadattamento dell'antenna non sono modellati.</p>
   </details>`;

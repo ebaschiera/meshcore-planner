@@ -146,3 +146,14 @@ def test_job_list_keeps_the_departure_name(tmp_path, monkeypatch):
     assert [j["source"] for j in webapp.list_jobs()] == ["Casa"]
     jid = webapp.create_job(JobParams(name="Solo", lat=46.0, lon=12.0))["id"]
     assert webapp.job(jid)["source"] is None
+
+
+def test_verified_network_has_no_regional_list_and_europe_is_accepted():
+    import pytest
+
+    cfg = make_cfg(JobParams(name="Fjell", lat=61.5, lon=8.5))
+    assert cfg["backbone"]["proven"] == [] and cfg["backbone"]["auto"] == {"pad_deg": 0.3}
+    assert "bbox" not in cfg["backbone"]
+    assert cfg["title"] == "Rete verificata → Fjell"
+    with pytest.raises(ValueError):
+        JobParams(lat=80.0, lon=12.0)
