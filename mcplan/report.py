@@ -128,6 +128,8 @@ def _node_json(n):
         o["freshness"] = n.info.get("freshness")
         if n.info.get("reach"):
             o["reach"] = n.info["reach"]
+        if n.info.get("reach_b") and n.role == "bnet":
+            o["reachB"] = n.info["reach_b"]
     if n.site:
         s = n.site
         o.update(kind=s.kind, ele=round(s.ele), walk=round(s.walk_min), climb=round(s.climb_m),
@@ -186,15 +188,20 @@ def _scenario_hop(a, b, spec: dict):
     return pick(results, key=lambda r: r.margin_db["bull"])
 
 
-def _uncertainty_scenarios(ch, nominal_hops, min_margin_db: float) -> list[dict]:
+def _uncertainty_scenarios(ch, nominal_hops, min_margin_db: float, observed=None) -> list[dict]:
+    """Worst hop under each scenario. A hop the bot saw (``observed``, one flag per hop) worked in
+    reality: it is not recomputed and passes every scenario."""
+    observed = observed or [False] * len(nominal_hops)
     out = []
     for key, spec in UNCERTAINTY_SCENARIOS.items():
+        threshold = ROBUST_MIN_MARGIN_DB if key == "pessimistic" else min_margin_db
         if key == "nominal":
             hops = nominal_hops
         else:
-            hops = [_scenario_hop(a, b, spec) for a, b in zip(ch, ch[1:])]
-        margins = [float(h.margin_db["bull"]) for h in hops]
-        threshold = ROBUST_MIN_MARGIN_DB if key == "pessimistic" else min_margin_db
+            hops = [h if seen else _scenario_hop(a, b, spec)
+                    for (a, b), h, seen in zip(zip(ch, ch[1:]), nominal_hops, observed)]
+        margins = [max(float(h.margin_db["bull"]), threshold) if seen else float(h.margin_db["bull"])
+                   for h, seen in zip(hops, observed)]
         out.append({"key": key, "label": spec["label"], "worst": round(min(margins), 1),
                     "threshold": threshold, "pass": min(margins) >= threshold,
                     "hops": [round(m, 1) for m in margins],
@@ -204,15 +211,21 @@ def _uncertainty_scenarios(ch, nominal_hops, min_margin_db: float) -> list[dict]
     return out
 
 
-def _antenna_scenarios(ch, hops, current_gain: float, gains=(2.0, 4.0, 6.0)) -> list[dict]:
+def _antenna_scenarios(ch, hops, current_gain: float, gains=(2.0, 4.0, 6.0), observed=None,
+                       observed_floor: float = 10.0) -> list[dict]:
     """Sensitivity of the chain to new-repeater antenna gain.
 
     Path loss, TX power, target/existing antennas and cable losses stay fixed. A new repeater
     contributes its gain once to an edge endpoint, so an edge between two new repeaters gets
     twice the gain delta. This remains a scalar-gain comparison, not a radiation-pattern model.
+    A hop seen by the bot (``observed``) counts with at least ``observed_floor``, as in the ranking.
     """
     out = []
     floor = Radio().snr_floor_db()
+    observed = observed or [False] * len(hops)
+
+    def eff(m, seen):
+        return max(m, observed_floor) if seen else m
     for gain in sorted(set(float(g) for g in (*gains, current_gain))):
         margins = []
         for (a, b), hop in zip(zip(ch, ch[1:]), hops):
@@ -234,9 +247,10 @@ def _antenna_scenarios(ch, hops, current_gain: float, gains=(2.0, 4.0, 6.0)) -> 
                     dba += dg + dtx
             margins.append(min(hop.snr_ab_db["bull"] + dab,
                                hop.snr_ba_db["bull"] + dba) - floor)
-        worst = min(margins)
+        worst = min(eff(m, seen) for m, seen in zip(margins, observed))
         out.append({"gain": gain, "worst": round(worst, 1), "delta": round(worst - min(
-                    float(h.margin_db["bull"]) for h in hops), 1), "verdict": verdict(worst),
+                    eff(float(h.margin_db["bull"]), seen) for h, seen in zip(hops, observed)), 1),
+                    "verdict": verdict(worst),
                     "base": gain == float(current_gain)})
     return out
 
@@ -263,9 +277,13 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     best, L, (target, backbone, reusable, new, dropped, coverage), alt = search_mod.run(cfg, log=log)
     observed = coverage["observed"]
     if not best:
+        g = coverage["gap"]
         raise NoChain(f"Nessuna catena trovata con al massimo {cfg['constraints']['max_new_nodes']} nodi "
-                      f"nuovi ({len(new)} siti accessibili valutati). Prova ad allargare il settore "
-                      f"dell'antenna, il tempo a piedi massimo o a togliere la modalità discreta.")
+                      f"nuovi ({len(new)} siti accessibili valutati). Le due reti sono più vicine fra "
+                      f"{g['a']} e {g['b']}, a {g['km']} km. Prova ad allargare il settore dell'antenna, "
+                      f"il tempo a piedi massimo, il numero di nodi nuovi o a togliere la modalità discreta.")
+    bnet = coverage["bnet"]
+    by_key = {n.key: n for n in backbone + bnet + [target]}
     chains = []
     sites = {}
     new_hw = cfg["hardware"]["p1pro"]
@@ -294,11 +312,15 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                        "profile": hop_profile(a, b)})
         for n in ch:
             sites.setdefault(n.key, _node_json(n))
-        uncertainty = _uncertainty_scenarios(ch, hops, min_margin_db)
+        seen = [frozenset((a.key, b.key)) in observed for a, b in zip(ch, ch[1:])]
+        uncertainty = _uncertainty_scenarios(ch, hops, min_margin_db, seen)
+        ex = search_mod.exit_node(ch)
         robust = next(s["pass"] for s in uncertainty if s["key"] == "pessimistic")
         chains.append({"rank": rank, "new": n_new, "worst": round(-negworst, 1),
                        "worstVerdict": ["reliable", "marginal", "no"][cls],
-                       "proven": predicted_hops == 0,
+                       "proven": search_mod.predicted_hops_to_proven(ch[0], by_key) == 0,
+                       "exit": ex.key if ex else None,
+                       "exitPredicted": search_mod.predicted_hops_to_proven(ex, by_key, "reach_b") if ex else 0,
                        "predictedHops": predicted_hops, "weakPredictedHops": s.weak_predicted,
                        "robust": robust, "hook": ch[0].name,
                        "rfRisk": s.rf_risk, "nonDiscreet": s.non_discreet,
@@ -307,7 +329,8 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                                      "botPaths": (a.info or {}).get("bot_paths", 0)} for a, h in alt_hooks[:3]],
                        "tags": tags.get(idx, []),
                        "nodes": [n.key for n in ch], "hops": hj,
-                       "antennaScenarios": _antenna_scenarios(ch, hops, new_hw["ant_dbi"]),
+                       "antennaScenarios": _antenna_scenarios(ch, hops, new_hw["ant_dbi"], observed=seen,
+                                                              observed_floor=min_margin_db),
                        "uncertaintyScenarios": uncertainty})
     # solar for new sites: the first chain, then the alternatives, then the others; + target
     order = []
@@ -338,7 +361,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     if src_node is not None:
         sites.setdefault("source", _node_json(src_node))
     source = sites.get("source")
-    existing = [_node_json(n) for n in backbone + reusable if n.role != "source"]
+    existing = [_node_json(n) for n in backbone + reusable + bnet if n.role != "source"]
     pts = [(n["lat"], n["lon"]) for n in list(sites.values()) + existing]
     home = cfg.get("home") if source is None else None
     if home:
@@ -379,7 +402,8 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
             "title": title, "minMargin": min_margin_db,
             "predictedStrong": float(cfg.get("backbone", {}).get("predicted_hop_strong_db",
                                                                   search_mod.PREDICTED_HOP_STRONG_DB)),
-            "coverage": {k: coverage[k] for k in ("covered", "solid", "searched", "network")},
+            "coverage": {**{k: coverage[k] for k in ("covered", "solid", "searched", "network", "gap")},
+                         "networkB": len(bnet)},
             "endpoints": {"source": search_mod.endpoint_kind(src_node),
                           "target": search_mod.endpoint_kind(target)},
             "chains": chains, "alternatives": _alternatives_json(best, alt), "sites": sites, "existing": existing, "solar": solar, "radio": radio,

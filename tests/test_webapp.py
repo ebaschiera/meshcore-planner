@@ -14,6 +14,7 @@ def test_make_cfg_bbox_and_sector():
     assert all(round(v / 0.05, 6) == round(v / 0.05) for v in cfg["gap"]["bbox"])   # snapped -> cache hits
     assert cfg["target"]["sector_deg"] == [180, 360]
     assert cfg["target"]["hardware"] == "target"
+    assert cfg["gap"]["auto"] == {"pad_km": 30}
     assert cfg["hardware"]["target"]["ant_dbi"] == 4
     assert cfg["hardware"]["target"]["loss_db"] == 1.2
     assert cfg["hardware"]["p1pro"]["ant_dbi"] == 6

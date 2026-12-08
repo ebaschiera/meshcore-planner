@@ -648,6 +648,35 @@ già e, se no, dove mettere il minimo di repeater solari nuovi. Fatto il passo 1
     companion a 1,5 m invece del P1-Pro sul terrazzo. 73 s.
 - Prossimo (passo 2): il grappolo di B e il corridoio fra i due grappoli come zona dei siti nuovi.
 
+### 2026-12-08: la rete dell'arrivo e il corridoio fra le due reti (motore 3.1)
+
+Passo 2 della nuova direzione.
+
+- **Rete dell'arrivo**: i repeater attivi fuori dalla rete di partenza che raggiungono B, con la stessa
+  ricerca della rete di partenza (`connected_backbone` con B come seme, percorso in `reach_b`). Le due
+  reti sono disgiunte per costruzione: un repeater raggiunto da entrambe vorrebbe dire "già
+  collegati". In modalità rete verificata ci entrano anche le isole scartate, se raggiungono B.
+- `find_chains` accetta `exits`: una catena può finire su un repeater della rete dell'arrivo, poi
+  prosegue sul suo percorso fino a B (tratte esplicite, con profilo nel report). I salti deboli solo
+  previsti di quel tratto contano come nodi nuovi (`ChainScore.weak_predicted` somma i due lati); il
+  link del companion B non conta. La regola di varietà (al massimo 2 catene per sito) ignora i
+  repeater della rete dell'arrivo, spesso uno solo vicino a B.
+- Scenari di incertezza e antenne: un salto visto dal bot non viene ricalcolato e passa sempre, come
+  nella graduatoria (prima poteva segnare "nel caso peggiore non chiude" su un link reale).
+- **Corridoio** (`[gap].auto`, attivo nella web app): la zona dei siti nuovi è il riquadro fra i due
+  repeater più vicini delle due reti, allargato del raggio; oltre 1 grado quadrato (l'area del vecchio
+  cerchio da 45 km) viene ridotto attorno al centro con un avviso.
+- Report: rete dell'arrivo in verde acqua con il percorso verso B nel popup, distanza minima fra le
+  reti nel testo e nel messaggio "nessuna catena", pill "uscita presunta" se il tratto finale ha salti
+  solo previsti.
+- Scenari Santa Fosca: invariati (nessun repeater raggiunge Thule fuori dalla rete verificata).
+- Prova reale: IT-VEN-Sospirolo-L → companion a Brunico. La rete altoatesina (3 repeater) raggiunge
+  Brunico; reti più vicine fra Sommaval e IW2HGL RPT a 68 km, corridoio ridotto a 1 grado quadrato.
+  #1 Eagle repeater → Monte Mondeval → Megón → IT-BZ-Bruneck-Sambock → Brunico, 2 nodi nuovi, 15,5 dB
+  (salto peggiore Eagle–Mondeval 48,9 km, che nel caso peggiore non chiude). Tutte e 6 le catene
+  finiscono sulla rete dell'arrivo. 293 s con OSM da scaricare, 80 s con la cache; picco 0,8 GB nel
+  processo principale.
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 

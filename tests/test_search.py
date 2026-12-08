@@ -147,7 +147,7 @@ def _two_point_cfg(**source):
     return {
         "source": {"name": "Partenza", "lat": 46, "lon": 12, "h_agl": 5, "hardware": "local", **source},
         "target": {"name": "Arrivo", "lat": 46, "lon": 12.2, "h_agl": 3, "hardware": "local"},
-        "hardware": {"local": hw, "existing": hw},
+        "hardware": {"local": hw, "existing": hw, "p1pro": hw},
         "gap": {"bbox": [45.9, 11.9, 46.1, 12.3]},
         "constraints": {"max_link_km": 60, "max_new_nodes": 2, "max_sac": "hiking",
                         "max_walk_min": 120, "max_offtrail_m": 150},
@@ -210,7 +210,78 @@ def test_explicit_source_reaches_the_target_through_the_existing_network(monkeyp
     best, _, (_, backbone, reusable, _, _, coverage), _ = search.run(cfg, log=lambda _: None)
     assert best == [] and not coverage["covered"] and calls["sites"] == 1
     assert [n.key for n in backbone] == ["source"]
-    assert [(n.key, n.role) for n in reusable] == [("aaaaaaaa", "existing")]
+    # not reached from the departure, but it reaches the arrival: part of the arrival's network
+    assert reusable == [] and [(n.key, n.role) for n in coverage["bnet"]] == [("aaaaaaaa", "bnet")]
+    assert coverage["gap"] == {"a": "Partenza", "b": "Relay", "km": coverage["gap"]["km"]}
+
+
+def _site(sid, lat, lon):
+    from types import SimpleNamespace
+    return SimpleNamespace(id=sid, lat=lat, lon=lon, kind="peak", walk_min=30, offtrail_m=0, tree_frac=0,
+                           rf_near={}, protected=[], infra_m=5000, label=lambda: sid)
+
+
+def test_chain_bridges_the_two_networks(monkeypatch):
+    from mcplan import search
+
+    # departure -> A1 (observed side) ... gap ... B2 -> B1 -> arrival (companion at the end)
+    reps = [_rep("a1a1a1a1", "A1", 12.05), _rep("b2b2b2b2", "B2", 12.35), _rep("b1b1b1b1", "B1", 12.42)]
+    margins = {frozenset(("source", "a1a1a1a1")): 25, frozenset(("b1b1b1b1", "target")): 20,
+               frozenset(("a1a1a1a1", "n1")): 18, frozenset(("n1", "b2b2b2b2")): 16}
+    calls = _fake_network(monkeypatch, reps, margins, observed=[("b2b2b2b2", "b1b1b1b1")],
+                          sites=[_site("n1", 46.0, 12.2)])
+    cfg = _two_point_cfg()
+    cfg["target"].update(lon=12.48, hardware="companion")
+    cfg["gap"] = {"bbox": [45.9, 11.9, 46.1, 12.6], "auto": {"pad_km": 10}}
+    best, _, (target, backbone, reusable, new, _, coverage), _ = search.run(cfg, log=lambda _: None)
+    assert not coverage["covered"] and calls["sites"] == 1
+    assert {n.key for n in coverage["bnet"]} == {"b1b1b1b1", "b2b2b2b2"}
+    assert coverage["gap"]["a"] == "A1" and coverage["gap"]["b"] == "B2"
+    # the area for new sites is the corridor between the closest repeaters, widened by 10 km
+    s, w, n, e = cfg["gap"]["bbox"]
+    assert s < 46.0 < n and w <= 12.05 - 0.12 and e >= 12.35 + 0.12 and e < 12.6
+    score, hops, chain, _ = best[0]
+    assert [x.key for x in chain] == ["a1a1a1a1", "n1", "b2b2b2b2", "b1b1b1b1", "target"]
+    assert [x.role for x in chain] == ["backbone", "new", "bnet", "bnet", "target"]
+    # B2-B1 seen by the bot (5 dB predicted): counts as the 10 dB floor, not a weak hop
+    assert score.new == 1 and score.weak_predicted == 0 and -score.neg_worst == 10
+
+
+def test_weak_hop_in_the_arrival_network_counts_as_a_node():
+    from types import SimpleNamespace
+    from mcplan import search
+
+    def node(key, role, **info):
+        site = SimpleNamespace(walk_min=30) if role == "new" else None
+        return search.Node(key, key, 46, 12, role, None, site=site, info=info)
+
+    hook = node("hook", "backbone", reach={"how": "proven"})
+    target = node("target", "target", reach_b={"how": "proven"})
+    exit_ = node("exit", "bnet", reach_b={"how": "predicted", "via": "target", "margin": 14.0, "endpoint": True})
+    far = node("far", "bnet", reach_b={"how": "predicted", "via": "exit", "margin": 14.0})
+    n1 = node("n1", "new")
+    by_key = {n.key: n for n in (hook, target, exit_, far)}
+    L = {k: SimpleNamespace(margin_db={"bull": 20.0})
+         for k in (("hook", "n1"), ("n1", "far"), ("far", "exit"), ("exit", "target"), ("n1", "exit"))}
+    s_far, _ = search.chain_score([hook, n1, far, exit_, target], L, by_key)
+    s_near, _ = search.chain_score([hook, n1, exit_, target], L, by_key)
+    # the companion's own link is not a network hop; far -> exit is a weak predicted one
+    assert (s_near.cost, s_near.predicted) == (1, 0)
+    assert (s_far.cost, s_far.weak_predicted, s_far.predicted) == (2, 1, 1)
+
+
+def test_corridor_is_snapped_and_bounded():
+    from types import SimpleNamespace
+    from mcplan import search
+
+    a, b = SimpleNamespace(lat=46.0, lon=12.0), SimpleNamespace(lat=46.2, lon=12.3)
+    s, w, n, e = search.corridor(a, b, 10)
+    assert s <= 46.0 - 0.09 and n >= 46.2 + 0.09 and w <= 12.0 - 0.12 and e >= 12.3 + 0.12
+    assert all(abs(v / 0.05 - round(v / 0.05)) < 1e-9 for v in (s, w, n, e))
+    far = SimpleNamespace(lat=47.5, lon=14.0)
+    s, w, n, e = search.corridor(a, far, 30, max_area_deg2=1.0)
+    assert (n - s) * (e - w) < 1.3          # shrunk around the centre (snapping adds a little)
+    assert s < (46.0 + 47.5) / 2 < n
 
 
 def test_departure_network_has_no_hop_limit_and_trusts_bot_links(monkeypatch):

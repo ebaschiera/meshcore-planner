@@ -130,7 +130,9 @@ def make_cfg(p: JobParams) -> dict:
         "backbone": {"bbox": back, "freshness": ["active"], "proven": DEFAULT_PROVEN, "proven_from_bot": True},
         "freshness": {"active_days": p.active_days, "dormant_days": p.dormant_days,
                       "future_tolerance_days": 2},
-        "gap": {"bbox": gap},
+        # new sites: the corridor between the closest repeaters of the two networks, widened by the
+        # radius (search.corridor); the circle around the arrival is only the fallback
+        "gap": {"bbox": gap, "auto": {"pad_km": p.radius_km}},
         "constraints": {"max_walk_min": p.max_walk_min, "max_offtrail_m": 150, "max_sac": p.max_sac,
                         "max_link_km": 60, "max_new_nodes": p.max_new_nodes,
                         "min_margin_db": p.min_link_margin_db, "max_tree_frac": 0.3},

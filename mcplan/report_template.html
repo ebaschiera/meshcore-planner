@@ -8,7 +8,7 @@
 /* Layout: sentiero di montagna — testata, mappa del rilievo, catene a sinistra e dettaglio tratte a destra, schede siti, limiti */
 :root {
   --bg: #f2f3ee; --surface: #fbfbf8; --fg: #1c241f; --muted: #5b675f; --line: #d3d9d0;
-  --accent: #c41e2a; --accent-ink: #ffffff; --exist: #34558a; --dorm: #8b9099;
+  --accent: #c41e2a; --accent-ink: #ffffff; --exist: #34558a; --bnet: #1f7a72; --dorm: #8b9099;
   --ok: #2c7a4b; --warn: #a86a12; --bad: #b42318;
   --terrain: #b9c4ae; --terrain-line: #6f7d68; --fresnel: rgba(196, 30, 42, .10);
   --img-filter: none;
@@ -18,13 +18,13 @@
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #111613; --surface: #171d19; --fg: #e3e9e4; --muted: #98a59c; --line: #2a332d;
-  --accent: #ff5b61; --accent-ink: #1a0506; --exist: #8db0ea; --dorm: #7d838c;
+  --accent: #ff5b61; --accent-ink: #1a0506; --exist: #8db0ea; --bnet: #5fc7bb; --dorm: #7d838c;
   --ok: #5cc48a; --warn: #e0a643; --bad: #ff7b6e;
   --terrain: #3a4636; --terrain-line: #8d9c86; --fresnel: rgba(255, 91, 97, .14);
   --img-filter: brightness(.62) contrast(1.08) saturate(.8); color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #111613; --surface: #171d19; --fg: #e3e9e4; --muted: #98a59c; --line: #2a332d;
-  --accent: #ff5b61; --accent-ink: #1a0506; --exist: #8db0ea; --dorm: #7d838c;
+  --accent: #ff5b61; --accent-ink: #1a0506; --exist: #8db0ea; --bnet: #5fc7bb; --dorm: #7d838c;
   --ok: #5cc48a; --warn: #e0a643; --bad: #ff7b6e;
   --terrain: #3a4636; --terrain-line: #8d9c86; --fresnel: rgba(255, 91, 97, .14);
   --img-filter: brightness(.62) contrast(1.08) saturate(.8); color-scheme: dark }
@@ -140,6 +140,7 @@ table.solar { font-size: .8rem } table.solar td:first-child { white-space: nowra
       <span>repeater esistente:<span class="sub">
         <span><i class="dot" style="background:var(--exist)"></i><span id="lg-active">collegato alla rete</span></span>
         <span id="lg-predicted"><i class="dot" style="border:2px solid var(--exist)"></i>collegamento solo previsto</span>
+        <span id="lg-bnet" hidden><i class="dot" style="background:var(--bnet)"></i>raggiunge l’arrivo</span>
         <span><i class="dot" style="background:var(--dorm)"></i>dormiente</span>
         <span id="lg-iso" hidden><i class="dot" style="border:1.5px dashed var(--dorm)"></i>escluso</span></span></span>
       <span><i class="dot" style="background:var(--fg)"></i>partenza / arrivo</span>
@@ -194,7 +195,12 @@ function coverageLine() {
   const C = D.coverage;
   if (!C) return "";
   const from = D.source ? short(D.source.name) : "La rete esistente";
-  if (!C.covered) return `${from}${D.source ? ", con i repeater che raggiunge," : ""} non arriva ancora a ${short(D.target.name)}. `;
+  if (!C.covered) {
+    const g = C.gap, nb = C.networkB || 0;
+    const bside = nb ? `${short(D.target.name)} è raggiunto da ${nb} repeater esistent${nb === 1 ? "e" : "i"}; ` : "";
+    const close = g ? `${bside}le due reti sono più vicine fra ${short(g.a)} e ${short(g.b)}, a ${g.km} km. ` : "";
+    return `${from}${D.source ? ", con i repeater che raggiunge," : ""} non arriva ancora a ${short(D.target.name)}: ${close}`;
+  }
   if (C.solid) return `${D.source ? `${from} e ${short(D.target.name)} sono` : `${short(D.target.name)} è`} già collegat${D.source ? "i" : "o"} dalla rete esistente, senza salti deboli solo previsti${C.searched ? "" : ": i siti per repeater nuovi non sono stati cercati"}. `;
   return `${short(D.target.name)} è raggiungibile dalla rete esistente solo con salti deboli mai osservati: le catene con repeater nuovi sono un'alternativa più sicura. `;
 }
@@ -210,7 +216,8 @@ function lede(c) {
     ? "Tutti i salti hanno margine sufficiente secondo il modello"
     : `Il salto più debole è ${VERD[c.worstVerdict][1]} (${c.worst.toFixed(1)} dB)`;
   const covered = D.coverage?.solid && !news.length;     // coverageLine already says it
-  return `${coverageLine()}${covered ? "" : need + (news.length ? via : "") + ". "}`.trimEnd() + ` ${quality}; la tratta più lunga (${short(name(longest.from))} → ${short(name(longest.to))}, ${longest.km} km) va provata sul posto.`;
+  const exit = c.exit ? `; da ${short(name(c.exit))} la rete esistente arriva fino a ${short(D.target.name)}` : "";
+  return `${coverageLine()}${covered ? "" : need + (news.length ? via : "") + exit + ". "}`.trimEnd() + ` ${quality}; la tratta più lunga (${short(name(longest.from))} → ${short(name(longest.to))}, ${longest.km} km) va provata sul posto.`;
 }
 $("#lede").textContent = lede(c1);
 if (D.source) {
@@ -235,7 +242,7 @@ map.attributionControl.setPrefix(false).addAttribution("Rilievo: Copernicus GLO-
 map.fitBounds(D.bounds);
 
 function existStyle(n) {
-  const c = n.role === "dormant" ? css("--dorm") : css("--exist");
+  const c = n.role === "dormant" ? css("--dorm") : n.role === "bnet" ? css("--bnet") : css("--exist");
   return {radius: 4, color: c, weight: 1.5, opacity: .75, fillColor: c,
           fillOpacity: n.role !== "backbone" || n.proven ? .6 : 0};
 }
@@ -271,16 +278,39 @@ function reachSummary(n) {
 function reachListHTML(n) {        // from the proven node down to n
   return `<ol>${reachPath(n).reverse().map(x => `<li><b>${esc(short(x.name))}</b> — ${reachStep(x)}</li>`).join("")}</ol>`;
 }
+function reachPathB(n) {           // [n, via, ..., arrival]
+  const out = [n], seen = new Set([n.key]);
+  while (out.at(-1).reachB?.via && BYKEY[out.at(-1).reachB.via] && !seen.has(out.at(-1).reachB.via)) {
+    const nx = BYKEY[out.at(-1).reachB.via]; seen.add(nx.key); out.push(nx);
+  }
+  return out;
+}
+function reachStepB(n) {
+  const r = n.reachB;
+  if (!r) return "arrivo";
+  if (r.how === "observed") return `link con ${esc(r.via_name)} visto dal bot · <span class="num">${r.km} km</span>`;
+  return `${r.endpoint ? "previsto verso" : "solo previsto verso"} ${esc(r.via_name)} · <span class="num">${r.km} km, margine ${r.margin} dB</span> (${VERD[r.verdict]?.[1] ?? r.verdict})`;
+}
+function reachBHTML(n) {
+  const path = reachPathB(n);
+  const pred = path.filter(x => x.reachB?.how === "predicted" && !x.reachB.endpoint).length;
+  return `raggiunge l’arrivo con ${path.length - 1} ${path.length === 2 ? "salto" : "salti"}${pred ? `, ${pred} solo ${pred === 1 ? "previsto" : "previsti"} fra repeater` : ""}, senza passare dalla ${D.source ? "partenza" : "rete verificata"}:
+    <ol>${path.slice(0, -1).map(x => `<li><b>${esc(short(x.name))}</b> — ${reachStepB(x)}</li>`).join("")}</ol>`;
+}
 const reachLayer = L.layerGroup().addTo(map);
 function drawReach(n, group, opts = {}) {
-  const ll = reachPath(n).map(x => [x.lat, x.lon]);
+  const ll = (n.role === "bnet" ? reachPathB(n) : reachPath(n)).map(x => [x.lat, x.lon]);
   if (ll.length > 1) L.polyline(ll, {color: css("--exist"), weight: 2.5, dashArray: "6 5", opacity: .95, ...opts}).addTo(group);
 }
+if (D.existing.some(n => n.role === "bnet")) {
+  $("#lg-bnet").hidden = false;
+  $("#note-reach").insertAdjacentHTML("beforeend", ` I repeater in verde acqua raggiungono l’arrivo senza passare da ${NET}: una catena può finire su uno di loro e proseguire sui loro link fino all’arrivo.`);
+}
 for (const n of D.existing) {
+  const body = n.role === "bnet" ? reachBHTML(n) : `${reachSummary(n)}${n.reach && n.reach.depth > 0 ? reachListHTML(n) : ""}`;
   const m = L.circleMarker([n.lat, n.lon], existStyle(n)).addTo(map)
     .bindTooltip(esc(n.name), {direction: "top", offset: [0, -4]}).bindPopup(
-    `<b>${esc(n.name)}</b><br>${reachSummary(n)}${n.reach && n.reach.depth > 0 ? reachListHTML(n) : ""}${heardLine(n)}`,
-    {maxWidth: 340});
+    `<b>${esc(n.name)}</b><br>${body}${heardLine(n)}`, {maxWidth: 340});
   m.on("popupopen", () => { reachLayer.clearLayers(); drawReach(n, reachLayer); });
   m.on("popupclose", () => reachLayer.clearLayers());
 }
@@ -328,7 +358,7 @@ function drawChain(c) {
       L.marker([s.lat, s.lon], {icon: icon("pin-new"), zIndexOffset: 900}).addTo(layer)
         .bindTooltip(esc(short(s.name)), side(c, i))
         .bindPopup(`<b>${esc(s.name)}</b><br>${s.ele} m · a piedi ${s.walk} min, D+ ${s.climb} m<br><span class="mono">${s.lat}, ${s.lon}</span>`);
-    } else if (["backbone", "existing", "dormant"].includes(s.role)) {
+    } else if (["backbone", "existing", "dormant", "bnet"].includes(s.role)) {
       L.circleMarker([s.lat, s.lon], {...existStyle(s), radius: 7, opacity: 1, fillOpacity: .95}).addTo(layer)
         .bindTooltip(esc(s.name), side(c, i));
     }
@@ -417,6 +447,7 @@ function renderList(sel) {
         <span class="route">${esc(route)}</span>
         <span class="meta"><span class="pill ${VERD[c.worstVerdict][0]} num" title="salto più debole: ${VERD[c.worstVerdict][1]}">salto più debole ${c.worst.toFixed(1)} dB</span>
           ${c.proven ? "" : `<span class="pill warn">${hookLabel(c)}</span>`}
+          ${c.exitPredicted ? `<span class="pill warn">uscita presunta · ${c.exitPredicted} ${c.exitPredicted === 1 ? "salto previsto" : "salti previsti"} verso l’arrivo</span>` : ""}
           ${c.robust ? "" : `<span class="pill bad">nel caso peggiore non chiude</span>`}
           ${c.rfRisk ? `<span class="pill warn">${c.rfRisk === 1 ? "1 sito vicino a trasmettitori" : `${c.rfRisk} siti vicini a trasmettitori`}</span>` : ""}
           ${c.nonDiscreet ? `<span class="pill neutral">${c.nonDiscreet === 1 ? "1 sito non discreto" : `${c.nonDiscreet} siti non discreti`}</span>` : ""}

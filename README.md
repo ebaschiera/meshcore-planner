@@ -135,6 +135,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | 2.1 | 2026-12-07 | Ricerca multi-hop al posto dei casi fissi 0/1/2 relay: fino a `max_relays` nodi intermedi (default nodi nuovi + 1), link calcolati su richiesta. Stessa graduatoria; possono comparire catene con più relay riutilizzati o più di 2 nodi nuovi (web app fino a 3). Scenari Santa Fosca invariati. |
 | 2.2 | 2026-12-07 | Il percorso di ogni repeater verso la rete verificata è quello con meno salti deboli solo previsti, non più quello con meno salti: un aggancio può risultare verificato o meno penalizzato. Nuove alternative accanto alla graduatoria: frontiera di Pareto, margine massimo, accesso più facile e soluzione ridondata senza relay in comune. Graduatoria degli scenari Santa Fosca invariata. |
 | 3.0 | 2026-12-08 | Partenza e arrivo possono essere repeater della mappa; un punto senza hardware è un companion basso (1,5 m). Con una partenza esplicita contano tutti i repeater attivi che la partenza raggiunge, con link osservati o previsti e senza limite di salti, e ognuno può fare da aggancio. Un link visto dal bot vale anche come salto di catena. Se l'arrivo è già raggiunto senza salti deboli, la ricerca di siti nuovi non parte e il report dice "già collegati". Scenari Santa Fosca invariati. |
+| 3.1 | 2026-12-08 | Rete dell'arrivo: i repeater attivi fuori dalla rete di partenza che raggiungono l'arrivo (link osservati o previsti, senza limite di salti). Una catena può finire su uno di loro e proseguire sui suoi link; i salti deboli solo previsti di quel tratto contano come nodi nuovi, come dal lato della partenza. Nella web app la zona dei siti nuovi è il corridoio fra i repeater più vicini delle due reti, allargato del raggio (al massimo 1 grado quadrato). Scenari Santa Fosca invariati. |
 
 ## Dati esterni
 
@@ -218,6 +219,7 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 | `[target]` (e `[source]` opzionale) | un repeater della mappa (`repeater` = prefisso della chiave pubblica, `name` opzionale) oppure un punto: nome, coordinate, altezza antenna, settore di azimut utile, profilo hardware (senza: companion basso; `companion = true` per dichiararlo con un hardware proprio), incertezza di posizione |
 | `[network]` | con `[source]`: riquadro in cui leggere i repeater esistenti (default `[gap].bbox`) |
 | `[coverage]` | `search_if_covered` (false): cerca siti nuovi anche se l'arrivo è già raggiunto senza salti deboli |
+| `[gap].auto` | `pad_km`, `max_area_deg2` (1): la zona dei siti nuovi diventa il corridoio fra i repeater più vicini della rete di partenza e di quella dell'arrivo; `[gap].bbox` resta per i repeater dormienti |
 | `[freshness]` | finestre relative in giorni: attivo, dormiente, tolleranza per orologi nel futuro |
 | `[backbone]` | riquadro della rete esistente, classi di freschezza ammesse, lista `proven` di repeater verificati, uso dei dati del bot, giorni di silenzio dopo cui il bot non verifica più (`bot_recent_days`, 7), margine sotto cui un salto solo previsto verso la rete verificata conta come nodo nuovo (`predicted_hop_strong_db`, 30 dB) e quanto conta (`predicted_hop_cost`, 1; 0 lo ignora) |
 | `[gap]` | riquadro in cui cercare siti nuovi e repeater dormienti riutilizzabili |
@@ -233,7 +235,9 @@ Senza `[source]` la catena parte dalla rete verificata (lista `proven` e bot). C
 A: contano come rete di partenza i repeater attivi che A raggiunge (link osservati dal bot o previsti,
 senza limite di salti); gli altri repeater attivi possono fare da relay. In entrambi i casi il primo
 risultato è la **verifica di copertura**: se l'arrivo è già raggiunto senza salti deboli solo previsti,
-i siti nuovi non vengono cercati.
+i siti nuovi non vengono cercati. Dall'altro lato, i repeater attivi fuori dalla rete di partenza che
+raggiungono l'arrivo formano la **rete dell'arrivo**: una catena può finire su uno di loro e proseguire
+sui suoi link.
 
 ## Struttura del repository
 

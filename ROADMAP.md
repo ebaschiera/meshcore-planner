@@ -38,13 +38,15 @@ Il caso Santa Fosca (rete vista dal bot → Thule) resta un caso particolare: A 
 - [x] Web app: partenza e arrivo scelti anche cliccando un repeater sulla mappa; companion basso
   come default dei punti.
 
-### Passo 2 — il grappolo di B e il ponte fra i due
+### Passo 2 — il grappolo di B e il ponte fra i due — fatto 2026-12-08 (motore 3.1)
 
-- [ ] Grappolo di B (repeater che raggiungono B); la ricerca collega i due grappoli e non solo
+- [x] Grappolo di B (repeater che raggiungono B); la ricerca collega i due grappoli e non solo
   un aggancio al punto B.
-- [ ] Zona dei siti nuovi: il corridoio fra i punti più vicini dei due grappoli, non un cerchio
+- [x] Zona dei siti nuovi: il corridoio fra i punti più vicini dei due grappoli, non un cerchio
   attorno all'arrivo.
-- [ ] Report "non collegati": i due grappoli sulla mappa e la distanza minima fra loro.
+- [x] Report "non collegati": i due grappoli sulla mappa e la distanza minima fra loro.
+- [ ] Corridoio scelto sulla coppia di repeater più vicina: provare più coppie o la linea A–B quando
+  le due reti sono lontane (oltre 1 grado quadrato la zona viene ridotta attorno al centro).
 
 ### Passo 3 — togliere le ipotesi venete
 

@@ -125,6 +125,7 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         <label>Antenna sopra il suolo (m)<input id="h_agl" name="h_agl" type="number" step="0.5" min="0.5" max="30" value="1.5"></label>
         <label>Raggio di ricerca (km)<input id="radius_km" name="radius_km" type="number" min="10" max="45" value="30"></label>
       </div>
+      <span class="hint">I siti per repeater nuovi si cercano nel tratto fra i repeater più vicini della rete di partenza e di quella che raggiunge l’arrivo, allargato di questo raggio. Il cerchio sulla mappa mostra il raggio attorno all’arrivo.</span>
       <div class="row">
         <label>Preset antenna arrivo<select id="target_ant_preset" name="target_ant_preset">
           <option value="p1pro_stock">P1-Pro originale · 2 dBi</option><option value="custom" selected>Personalizzata</option></select></label>
