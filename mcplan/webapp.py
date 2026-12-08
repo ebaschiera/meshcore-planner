@@ -31,6 +31,9 @@ JOBS = ROOT / "out" / "jobs"
 # a departure this close to the arrival is a mistake in the form (e.g. the departure's coordinates
 # typed in the arrival's fields), not a planning question
 MIN_ENDPOINT_KM = 1.0
+# the chain search enumerates combinations of sites: past ~120 km a bridge needs 4+ new nodes and
+# overflows both the chain cap and the container memory (Brunico, 2026-12-08), so refuse it up front
+MAX_ENDPOINT_KM = 120.0
 # margin around departure and arrival for the existing network (~30 km; 1.4x in longitude at 45 N)
 NETWORK_PAD_DEG = 0.3
 WEB = Path(__file__).with_name("web")
@@ -104,6 +107,10 @@ class JobParams(BaseModel):
                 raise ValueError(f"Partenza e arrivo sono a {km * 1000:.0f} m: devono avere coordinate "
                                  f"diverse, ad almeno {MIN_ENDPOINT_KM:.0f} km. Controlla le coordinate "
                                  "dell'arrivo")
+            if km > MAX_ENDPOINT_KM:
+                raise ValueError(f"Partenza e arrivo sono a {km:.0f} km: oggi il calcolo regge al massimo "
+                                 f"{MAX_ENDPOINT_KM:.0f} km in linea d'aria. Scegli una partenza più vicina "
+                                 "all'arrivo")
         return self
 
 
@@ -128,7 +135,7 @@ def make_cfg(p: JobParams) -> dict:
                    "sector_deg": sector, "hardware": "target", "companion": p.target_companion},
         # the verified network: what the meshcore-bot hears regularly, read around the arrival and
         # the nearest verified repeater (search.auto_backbone_bbox), not a fixed regional list
-        "backbone": {"auto": {"pad_deg": NETWORK_PAD_DEG}, "freshness": ["active"], "proven": [],
+        "backbone": {"auto": {"pad_deg": NETWORK_PAD_DEG, "max_km": MAX_ENDPOINT_KM}, "freshness": ["active"], "proven": [],
                      "proven_from_bot": True},
         "freshness": {"active_days": p.active_days, "dormant_days": p.dormant_days,
                       "future_tolerance_days": 2},

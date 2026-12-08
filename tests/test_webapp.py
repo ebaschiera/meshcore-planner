@@ -152,8 +152,17 @@ def test_verified_network_has_no_regional_list_and_europe_is_accepted():
     import pytest
 
     cfg = make_cfg(JobParams(name="Fjell", lat=61.5, lon=8.5))
-    assert cfg["backbone"]["proven"] == [] and cfg["backbone"]["auto"] == {"pad_deg": 0.3}
+    assert cfg["backbone"]["proven"] == [] and cfg["backbone"]["auto"] == {"pad_deg": 0.3, "max_km": 120.0}
     assert "bbox" not in cfg["backbone"]
     assert cfg["title"] == "Rete verificata → Fjell"
     with pytest.raises(ValueError):
         JobParams(lat=80.0, lon=12.0)
+
+
+def test_departure_and_arrival_farther_than_the_limit_are_refused():
+    import pytest
+
+    src = {"name": "A", "lat": 46.0, "lon": 12.0}
+    JobParams(lat=47.0, lon=12.0, source=src)                    # 111 km: accepted
+    with pytest.raises(ValueError, match="al massimo 120 km"):
+        JobParams(lat=47.2, lon=12.0, source=src)                # 133 km

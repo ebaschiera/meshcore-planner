@@ -59,6 +59,16 @@ Il caso Santa Fosca (rete vista dal bot → Thule) resta un caso particolare: A 
   default in `observed.edges` e `bot_activity`): fuori da lì niente link osservati né rete verificata.
   Allargarlo aumenta le collisioni dei prefissi a 2 byte (vedi Fase 3).
 
+### Passo 4 — distanze lunghe
+
+- [x] Limite di 120 km in linea d'aria fra partenza e arrivo nella web app (2026-12-08), in attesa
+  della ricerca nuova. Misura su Sospirolo → Brunico (cache calda): 3 nodi nuovi 80 s, 0,8 GB;
+  4 nodi 281 s, 459 mila link, limite di 300 mila catene raggiunto, 2,24 GB nel processo principale
+  (oltre il `mem_limit` del container) e risultato peggiore (la catena a 2 nodi non compare più);
+  5 nodi fermato a 6 minuti e 2,4 GB.
+- [ ] Ricerca del percorso migliore diretta al posto dell'enumerazione delle catene, corridoio a nastro
+  lungo A–B, dati OSM/DEM e link caricati a tratti: piano in `LONG_RANGE_PLAN.md`.
+
 ## Fase 0 — correttezza immediata
 
 - [x] Correggere il filtro OSM delle strade con accesso veicolare vietato.

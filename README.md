@@ -200,7 +200,10 @@ scenario.
 Interfaccia per uso personale in LAN. Partenza: la rete verificata dal bot, un repeater esistente che
 il proprio nodo raggiunge, o un punto (companion). Arrivo: un punto (companion basso o nodo fisso con
 verifica solare) o un repeater esistente; i repeater si scelgono cliccandoli sulla mappa. Si impostano
-antenne, settore utile, raggio di ricerca, tempo a piedi, difficoltà e numero di nodi nuovi. Il calcolo gira in coda, un job alla volta. Il risultato è
+antenne, settore utile, raggio di ricerca, tempo a piedi, difficoltà e numero di nodi nuovi (al massimo 3).
+Partenza e arrivo devono stare fra 1 e 120 km in linea d'aria (con la rete verificata: il repeater
+verificato più vicino entro 120 km): oltre, la ricerca per combinazioni supera il limite di catene e la
+memoria del container. Il calcolo gira in coda, un job alla volta. Il risultato è
 lo stesso report della riga di comando, servito su `/r/<id>`. Lo storico è in `out/jobs/<id>/`.
 
 ```bash

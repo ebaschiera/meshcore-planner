@@ -696,6 +696,19 @@ Passo 3 della nuova direzione.
   veneta", la taratura manca "in alta montagna e in altre regioni".
 - Resta veneto: il bot si legge solo nel riquadro di default di `nodes.repeaters()` (Nord-Est).
 
+### 2026-12-08: limite di 120 km fra partenza e arrivo, piano per le distanze lunghe
+
+- Misura su Sospirolo → Brunico con cache calda alzando i nodi nuovi: 3 → 80 s, 0,8 GB; 4 → 281 s,
+  459 mila link, limite di 300 mila catene raggiunto, 2,24 GB nel processo principale (oltre il
+  `mem_limit` di 2 GB del container) e risultato peggiore: la catena a 2 nodi nuovi (Eagle–Mondeval–
+  Megón–Sambock, 15,5 dB) non compare più, la migliore trovata ne usa 3. Con 5 fermato a 6 minuti e
+  2,4 GB. I link completi pesano 2,6 KB per coppia (misurato): 1,2 GB in quel caso.
+- Web app: nodi nuovi restano al massimo 3; partenza e arrivo oltre 120 km in linea d'aria rifiutati
+  (anche nel modulo), e la rete verificata più vicina deve stare entro 120 km. Nessun cambio di motore.
+- Piano per collegare punti a centinaia di km in `LONG_RANGE_PLAN.md`: ricerca a etichette al posto
+  dell'elenco delle catene, link calcolati solo quando servono e salvati compatti, corridoio a nastro
+  con siti in cache per riquadro.
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 

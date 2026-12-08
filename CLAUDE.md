@@ -56,10 +56,8 @@ Dopo modifiche che cambiano i risultati o l'interfaccia, se l'utente lo chiede:
 
 1. Container della web app (LAN, porta 8099): `docker compose up -d --build` in
    `~/docker/meshcore-planner`. Verificare con `docker ps` e una chiamata a `/api/repeaters`.
-2. Report pubblicati come artifact claude.ai privati: rigenerare l'HTML e ripubblicare lo stesso file
-   sullo stesso artifact.
-   - `out/scenario_santa_fosca.html` → `SYQy1Y5AD9RQckAyZ3xcjQ`
-   - `out/scenario_santa_fosca_discreto.html` → `NJPTyH8DYWceitxr4QpRdy`
+2. I report non si pubblicano più come artifact claude.ai (eliminati il 2026-12-08): restano in `out/`
+   e nella web app.
 3. Controllo visivo del report senza browser: `chrome-headless-shell` di Playwright in
    `~/.cache/ms-playwright/` con `--dump-dom` o `--screenshot`.
 

@@ -383,6 +383,7 @@ async function api(path, opt) {
   if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = j.detail?.[0]?.msg || j.detail || m; } catch {} throw new Error(m); }
   return r.json();
 }
+const MAX_ENDPOINT_KM = 120;   // same as webapp.MAX_ENDPOINT_KM
 $("#f").addEventListener("submit", async ev => {
   ev.preventDefault();
   if (!$("#lat").value) { $("#formmsg").textContent = "Clicca sulla mappa il punto da collegare."; return; }
@@ -408,6 +409,10 @@ $("#f").addEventListener("submit", async ev => {
     const km = map.distance([body.source.lat, body.source.lon], [body.lat, body.lon]) / 1000;
     if (km < 1) {
       $("#formmsg").textContent = `Partenza e arrivo sono a ${Math.round(km * 1000)} m: controlla le coordinate dell’arrivo.`;
+      return;
+    }
+    if (km > MAX_ENDPOINT_KM) {
+      $("#formmsg").textContent = `Partenza e arrivo sono a ${Math.round(km)} km: oggi il calcolo regge al massimo ${MAX_ENDPOINT_KM} km in linea d’aria. Scegli una partenza più vicina all’arrivo.`;
       return;
     }
   }
