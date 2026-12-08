@@ -142,45 +142,142 @@ def test_weak_predicted_anchor_costs_a_new_node():
     assert s1.weak_predicted == 0
 
 
-def test_explicit_source_uses_active_repeater_as_a_relay(monkeypatch):
-    from types import SimpleNamespace
-    from mcplan import dem, search
-
+def _two_point_cfg(**source):
     hw = {"h_agl": 3, "tx_dbm": 22, "ant_dbi": 2, "loss_db": 0.5}
-    cfg = {
-        "source": {"name": "Partenza", "lat": 46, "lon": 12, "h_agl": 5, "hardware": "local"},
+    return {
+        "source": {"name": "Partenza", "lat": 46, "lon": 12, "h_agl": 5, "hardware": "local", **source},
         "target": {"name": "Arrivo", "lat": 46, "lon": 12.2, "h_agl": 3, "hardware": "local"},
         "hardware": {"local": hw, "existing": hw},
         "gap": {"bbox": [45.9, 11.9, 46.1, 12.3]},
         "constraints": {"max_link_km": 60, "max_new_nodes": 2, "max_sac": "hiking",
                         "max_walk_min": 120, "max_offtrail_m": 150},
     }
-    repeater = {"public_key": "abcdefgh1234", "adv_name": "Relay", "adv_lat": 46,
-                "adv_lon": 12.1, "freshness": "active"}
-    monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [repeater])
+
+
+def _fake_network(monkeypatch, repeaters, margins, observed=(), sites=None):
+    """search.run without network: map repeaters, link margins by key pair (default 5 dB), bot pairs."""
+    from types import SimpleNamespace
+    from mcplan import dem, search
+
+    calls = {"sites": 0}
+
+    def build(*a, **kw):
+        calls["sites"] += 1
+        return sites or []
+
+    monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [dict(r) for r in repeaters])
     monkeypatch.setattr(search, "bot_activity", lambda: {})
-    monkeypatch.setattr(search.cand_mod, "build", lambda *a, **kw: [])
+    monkeypatch.setattr(search, "observed_pairs", lambda: {frozenset(p) for p in observed})
+    monkeypatch.setattr(search.cand_mod, "build", build)
     monkeypatch.setattr(dem, "elevation", lambda *a: [])
 
-    def fake_links(pairs, workers):
+    def fake_links(pairs, workers=4):
         out = {}
         for a, b in pairs:
-            margin = 15 if "existing" in (a.role, b.role) else 5
+            margin = margins.get(frozenset((a.key, b.key)), 5)
             out[(a.key, b.key)] = out[(b.key, a.key)] = SimpleNamespace(
                 margin_db={"bull": margin}, dist_km=search._km(a, b))
         return out
 
     monkeypatch.setattr(search, "compute_links", fake_links)
-    best, _, _, _ = search.run(cfg, log=lambda _: None)
+    return calls
+
+
+def _rep(key, name, lon, lat=46.0, freshness="active"):
+    return {"public_key": key + "00000000", "adv_name": name, "adv_lat": lat, "adv_lon": lon,
+            "freshness": freshness, "last_heard": "2026-12-07T10:00:00Z"}
+
+
+def test_explicit_source_reaches_the_target_through_the_existing_network(monkeypatch):
+    from mcplan import search
+
+    reps = [_rep("aaaaaaaa", "Relay", 12.1)]
+    calls = _fake_network(monkeypatch, reps, {frozenset(("source", "aaaaaaaa")): 15,
+                                              frozenset(("aaaaaaaa", "target")): 15})
+    best, _, (_, backbone, _, new, _, coverage), _ = search.run(_two_point_cfg(), log=lambda _: None)
     score, _, chain, alts = best[0]
     assert alts == []
-    assert [n.role for n in chain] == ["source", "existing", "target"]
-    assert chain[0].station.h_agl == 5
-    assert score[0] == 0
+    assert [n.key for n in chain] == ["aaaaaaaa", "target"]
+    assert chain[0].role == "backbone" and chain[0].info["reach"]["via"] == "source"
+    assert chain[0].info["reach"]["endpoint"] is True          # the departure's own link
+    assert backbone[0].station.h_agl == 5
+    assert score.cost == 0 and score.predicted == 0
+    # already connected with no weak hop: no new-site search at all
+    assert coverage["covered"] and coverage["solid"] and not coverage["searched"]
+    assert calls["sites"] == 0 and new == []
 
-    cfg["source"]["sector_deg"] = [180, 360]
-    best, _, _, _ = search.run(cfg, log=lambda _: None)
-    assert best == []
+    cfg = _two_point_cfg(sector_deg=[180, 360])                # the relay is east of the departure
+    best, _, (_, backbone, reusable, _, _, coverage), _ = search.run(cfg, log=lambda _: None)
+    assert best == [] and not coverage["covered"] and calls["sites"] == 1
+    assert [n.key for n in backbone] == ["source"]
+    assert [(n.key, n.role) for n in reusable] == [("aaaaaaaa", "existing")]
+
+
+def test_departure_network_has_no_hop_limit_and_trusts_bot_links(monkeypatch):
+    from mcplan import search
+
+    # departure -> r1 (predicted) -> r2 -> r3 -> r4 (seen by the bot, model says no) -> arrival
+    reps = [_rep(k * 8, k.upper(), 12.0 + i * 0.04) for i, k in enumerate("bcde", 1)]
+    margins = {frozenset(("source", "bbbbbbbb")): 20, frozenset(("eeeeeeee", "target")): 18}
+    observed = [("bbbbbbbb", "cccccccc"), ("cccccccc", "dddddddd"), ("dddddddd", "eeeeeeee")]
+    calls = _fake_network(monkeypatch, reps, margins, observed)
+    cfg = _two_point_cfg()
+    cfg["target"]["lon"] = 12.25
+    best, _, (_, backbone, _, _, _, coverage), _ = search.run(cfg, log=lambda _: None)
+    assert coverage["covered"] and not coverage["searched"] and calls["sites"] == 0
+    score, _, chain, _ = best[0]
+    assert [n.key for n in chain] == ["eeeeeeee", "target"]
+    assert chain[0].info["reach"]["depth"] == 4 and score.weak_predicted == 0
+
+
+def test_weak_predicted_network_hop_still_searches_new_sites(monkeypatch):
+    from mcplan import search
+
+    reps = [_rep("bbbbbbbb", "B", 12.05), _rep("cccccccc", "C", 12.12)]
+    margins = {frozenset(("source", "bbbbbbbb")): 20, frozenset(("bbbbbbbb", "cccccccc")): 14,
+               frozenset(("cccccccc", "target")): 18}
+    calls = _fake_network(monkeypatch, reps, margins)
+    best, _, (*_, coverage), _ = search.run(_two_point_cfg(), log=lambda _: None)
+    assert coverage["covered"] and not coverage["solid"] and coverage["searched"]
+    assert calls["sites"] == 1
+    assert best[0][0].weak_predicted == 1
+
+
+def test_repeater_endpoints_come_from_the_map(monkeypatch):
+    from mcplan import search
+
+    reps = [_rep("abcd1234", "Monte A", 12.0), _rep("bbbbbbbb", "Mid", 12.1),
+            _rep("cdef5678", "Rifugio B", 12.2)]
+    # every link predicted at 5 dB: only the bot's adjacency connects the two mapped endpoints
+    calls = _fake_network(monkeypatch, reps, {},
+                          observed=[("abcd1234", "bbbbbbbb"), ("bbbbbbbb", "cdef5678")])
+    cfg = _two_point_cfg()
+    cfg["source"] = {"repeater": "abcd12"}
+    cfg["target"] = {"repeater": "CDEF5678", "name": "Arrivo"}
+    best, _, (target, backbone, *_ , coverage), _ = search.run(cfg, log=lambda _: None)
+    assert backbone[0].key == "source" and backbone[0].name == "Monte A"
+    assert backbone[0].info["proven_src"] == ["utente"]
+    assert target.name == "Arrivo" and (target.lat, target.lon) == (46.0, 12.2)
+    assert target.info["endpoint"] == "repeater"
+    assert [n.key for n in backbone] == ["source", "bbbbbbbb"]      # endpoints are not relays
+    assert coverage["solid"] and calls["sites"] == 0
+    score, hops, chain, _ = best[0]
+    assert [n.key for n in chain] == ["bbbbbbbb", "target"]
+    assert hops[0].margin_db["bull"] == 5 and -score.neg_worst == 10   # observed: counts as the floor
+
+    cfg["source"] = {"repeater": "ffff"}
+    import pytest
+    with pytest.raises(ValueError, match="non trovato"):
+        search.run(cfg, log=lambda _: None)
+
+
+def test_point_without_hardware_is_a_low_companion():
+    from mcplan import search
+
+    cfg = {"target": {"name": "B", "lat": 46.0, "lon": 12.0}, "hardware": {}}
+    t = search._endpoint(cfg, "target")
+    assert t.info["endpoint"] == "companion"
+    assert t.station.h_agl == 1.5 and t.station.clutter_r_m == 0.0
 
 
 def test_chain_score_breaks_shared_bottleneck_ties_on_remaining_hops():

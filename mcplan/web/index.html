@@ -78,15 +78,22 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
   <aside>
     <div style="display:grid;gap:6px">
       <h1><span class="blaze"></span>MeshCore planner</h1>
-      <p class="muted" style="margin:0">Scegli il punto d’arrivo sulla mappa e parti dalla rete MeshCore esistente o da una posizione precisa.</p>
+      <p class="muted" style="margin:0">Come collegare due punti con la rete MeshCore: prima controlla se i repeater esistenti bastano, poi cerca dove mettere repeater nuovi.</p>
       <p class="muted" style="margin:0;font-size:.78rem">Motore di calcolo versione __ENGINE__</p>
     </div>
 
     <form id="f">
       <label>Partenza<select id="origin">
-        <option value="network">Rete MeshCore esistente</option>
-        <option value="point">Punto sulla mappa</option>
+        <option value="network">Rete MeshCore verificata (vista dal bot)</option>
+        <option value="repeater">Un repeater esistente che il mio nodo raggiunge</option>
+        <option value="point">Un punto sulla mappa (companion)</option>
       </select></label>
+      <fieldset id="source-rep-fields" hidden disabled>
+        <legend>Repeater di partenza</legend>
+        <p class="route" id="source-rep" style="margin:0">Nessun repeater scelto.</p>
+        <button id="pick-source-rep" type="button" aria-pressed="false">Scegli il repeater sulla mappa</button>
+        <span class="hint">Conta come raggiunto dal tuo nodo. Da lì valgono i repeater attivi che raggiunge, con link visti dal bot o previsti.</span>
+      </fieldset>
       <fieldset id="source-fields" hidden disabled>
         <legend>Punto di partenza</legend>
         <label>Nome<input id="source_name" value="Partenza" maxlength="60" required></label>
@@ -96,23 +103,31 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         </div>
         <button id="pick-source" type="button" aria-pressed="false">Scegli la partenza sulla mappa</button>
         <div class="row">
-          <label>Altezza antenna (m)<input id="source_h_agl" type="number" step="0.5" min="0.5" max="30" value="3" required></label>
+          <label>Altezza antenna (m)<input id="source_h_agl" type="number" step="0.5" min="0.5" max="30" value="1.5" required></label>
           <label>Guadagno (dBi)<input id="source_ant_dbi" type="number" step="0.5" min="-5" max="15" value="2" required></label>
           <label>Perdite (dB)<input id="source_loss_db" type="number" step="0.1" min="0" max="10" value="0.5" required></label>
         </div>
+        <label class="check"><input id="source_companion" type="checkbox" checked>
+          <span>Companion basso (palmare o in casa): antenna a pochi metri dal suolo, senza tetti o alberi da scavalcare</span></label>
       </fieldset>
+      <label>Arrivo<select id="target_kind">
+        <option value="companion">Un punto sulla mappa (companion basso)</option>
+        <option value="fixed">Un nodo fisso con antenna in alto (calcola anche il solare)</option>
+        <option value="repeater">Un repeater esistente</option>
+      </select></label>
+      <span class="hint" id="target-hint">Clicca sulla mappa il punto d’arrivo.</span>
       <label>Nome dell’arrivo<input id="name" name="name" value="Arrivo" maxlength="60" required></label>
       <div class="row">
         <label>Latitudine dell’arrivo<input id="lat" name="lat" type="number" step="0.00001" required></label>
         <label>Longitudine dell’arrivo<input id="lon" name="lon" type="number" step="0.00001" required></label>
       </div>
       <div class="row">
-        <label>Antenna sopra il suolo (m)<input id="h_agl" name="h_agl" type="number" step="0.5" min="0.5" max="30" value="3"></label>
+        <label>Antenna sopra il suolo (m)<input id="h_agl" name="h_agl" type="number" step="0.5" min="0.5" max="30" value="1.5"></label>
         <label>Raggio di ricerca (km)<input id="radius_km" name="radius_km" type="number" min="10" max="45" value="30"></label>
       </div>
       <div class="row">
         <label>Preset antenna arrivo<select id="target_ant_preset" name="target_ant_preset">
-          <option value="p1pro_stock" selected>P1-Pro originale · 2 dBi</option><option value="custom">Personalizzata</option></select></label>
+          <option value="p1pro_stock">P1-Pro originale · 2 dBi</option><option value="custom" selected>Personalizzata</option></select></label>
         <label>Preset nuovi repeater<select id="repeater_ant_preset" name="repeater_ant_preset">
           <option value="p1pro_stock" selected>P1-Pro originale · 2 dBi</option><option value="custom">Personalizzata</option></select></label>
       </div>
@@ -169,7 +184,7 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         <span>Escludi i siti vicini a trasmettitori potenti o sconosciuti (altrimenti sono solo penalizzati)</span></label>
       <label class="check"><input id="rx_filter" name="rx_filter" type="checkbox">
         <span>I nuovi repeater avranno un filtro passa-banda a 869 MHz (riduce la distanza di rischio)</span></label>
-      <button class="primary" id="go" type="submit">Calcola catena</button>
+      <button class="primary" id="go" type="submit">Calcola collegamento</button>
       <span class="hint" id="formmsg"></span>
     </form>
 
@@ -185,7 +200,7 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
     <div class="legend">
       <span><i style="background:var(--exist)"></i>repeater attivo</span>
       <span><i style="background:var(--dorm)"></i>dormiente</span>
-      <span><i style="background:var(--accent)"></i>punto da collegare</span>
+      <span><i style="background:var(--accent)"></i>partenza / arrivo</span>
     </div>
   </div>
 </div>
@@ -224,8 +239,10 @@ async function loadRepeaters() {
     reps.clearLayers();
     for (const n of list) {
       const c = n.freshness === "active" ? css("--exist") : css("--dorm");
-      L.circleMarker([n.lat, n.lon], {radius: 4.5, color: c, weight: 1.5, fillColor: c, fillOpacity: .85})
-        .bindTooltip(`${esc(n.name)}<br><span style="opacity:.7">ultima ricezione sulla mappa ${esc(n.last)}</span>`).addTo(reps);
+      L.circleMarker([n.lat, n.lon], {radius: 5, color: c, weight: 1.5, fillColor: c, fillOpacity: .85,
+                                      bubblingMouseEvents: false})
+        .bindTooltip(`${esc(n.name)}<br><span style="opacity:.7">ultima ricezione sulla mappa ${esc(n.last)}</span>`)
+        .on("click", () => repeaterClick(n)).addTo(reps);
     }
   } catch (e) { /* map stays usable without the overlay */ }
 }
@@ -236,30 +253,67 @@ loadRepeaters();
 const icon = L.divIcon({className: "", html: '<div class="pin-target"></div>', iconSize: [18, 18], iconAnchor: [9, 9]});
 let target = null, ring = null, wedge = null;
 let source = null, pickingSource = false;
-const sourceFields = ["name", "lat", "lon", "h_agl", "ant_dbi", "loss_db"];
+let srcRep = null, tgtRep = null;       // chosen repeaters: {key, name, lat, lon}
+const sourceFields = ["name", "lat", "lon", "h_agl", "ant_dbi", "loss_db", "companion"];
 function pickSource(enabled) {
   pickingSource = enabled;
-  $("#pick-source").setAttribute("aria-pressed", String(enabled));
-  $("#pick-source").textContent = enabled ? "Clicca sulla mappa per fissare la partenza" : "Scegli la partenza sulla mappa";
+  const rep = $("#origin").value === "repeater";
+  for (const [id, idle, busy] of [["#pick-source", "Scegli la partenza sulla mappa", "Clicca sulla mappa per fissare la partenza"],
+                                  ["#pick-source-rep", "Scegli il repeater sulla mappa", "Clicca un repeater sulla mappa"]]) {
+    const on = enabled && (id === "#pick-source-rep") === rep;
+    $(id).setAttribute("aria-pressed", String(on));
+    $(id).textContent = on ? busy : idle;
+  }
+}
+function sourcePos() {
+  const o = $("#origin").value;
+  if (o === "repeater") return srcRep && [srcRep.lat, srcRep.lon];
+  const lat = $("#source_lat").valueAsNumber, lon = $("#source_lon").valueAsNumber;
+  return o === "point" && Number.isFinite(lat) && Number.isFinite(lon) ? [lat, lon] : null;
 }
 function showSource() {
-  const lat = $("#source_lat").valueAsNumber, lon = $("#source_lon").valueAsNumber;
-  if ($("#origin").value !== "point" || !Number.isFinite(lat) || !Number.isFinite(lon)) {
+  const pos = sourcePos();
+  $("#source-rep").textContent = srcRep ? `${srcRep.name} (${srcRep.key.slice(0, 8)})` : "Nessun repeater scelto.";
+  if (!pos) {
     if (source) source.remove();
     source = null;
     return;
   }
-  if (source) source.setLatLng([lat, lon]);
-  else source = L.marker([lat, lon], {icon}).addTo(map).bindTooltip("Partenza", {permanent: true});
+  if (source) source.setLatLng(pos);
+  else source = L.marker(pos, {icon}).addTo(map).bindTooltip("Partenza", {permanent: true});
 }
 function setOrigin() {
-  const isPoint = $("#origin").value === "point";
-  $("#source-fields").hidden = $("#source-fields").disabled = !isPoint;
+  const o = $("#origin").value;
+  $("#source-fields").hidden = $("#source-fields").disabled = o !== "point";
+  $("#source-rep-fields").hidden = $("#source-rep-fields").disabled = o !== "repeater";
   pickSource(false);
   showSource();
 }
+function setTargetKind(adjustHeight = false) {
+  const k = $("#target_kind").value;
+  $("#target-hint").textContent = k === "repeater"
+    ? (tgtRep ? `Repeater d’arrivo: ${tgtRep.name} (${tgtRep.key.slice(0, 8)}). Antenna e altezza sono quelle standard dei repeater della mappa.` : "Clicca un repeater sulla mappa.")
+    : "Clicca sulla mappa il punto d’arrivo.";
+  // a companion sits low; a fixed station usually has its antenna on a roof or mast
+  const h = $("#h_agl");
+  if (!adjustHeight) return;
+  if (k === "fixed" && +h.value === 1.5) h.value = 3;
+  if (k === "companion" && +h.value === 3) h.value = 1.5;
+}
+function repeaterClick(n) {
+  if (pickingSource && $("#origin").value === "repeater") {
+    srcRep = n; pickSource(false); showSource();
+  } else if (pickingSource) {
+    $("#source_lat").value = n.lat.toFixed(5); $("#source_lon").value = n.lon.toFixed(5);
+    pickSource(false); showSource();
+  } else if ($("#target_kind").value === "repeater") {
+    tgtRep = n; $("#name").value = n.name.slice(0, 60); setTarget(n.lat, n.lon); setTargetKind();
+  } else setTarget(n.lat, n.lon);
+}
 $("#origin").addEventListener("change", setOrigin);
+$("#target_kind").addEventListener("change", () => setTargetKind(true));
 $("#pick-source").addEventListener("click", () => pickSource(!pickingSource));
+$("#pick-source-rep").addEventListener("click", () => pickSource(!pickingSource));
 for (const id of ["source_lat", "source_lon"]) $("#" + id).addEventListener("input", showSource);
 function setTarget(lat, lon, pan = false) {
   $("#lat").value = lat.toFixed(5); $("#lon").value = lon.toFixed(5);
@@ -292,6 +346,11 @@ function drawArea() {
 }
 map.on("click", e => {
   const {lat, lng} = e.latlng;
+  if (pickingSource && $("#origin").value === "repeater") return;     // waiting for a repeater
+  if (!pickingSource && $("#target_kind").value === "repeater") {
+    $("#target-hint").textContent = "Arrivo su un repeater: clicca uno dei pallini dei repeater.";
+    return;
+  }
   if (pickingSource) {
     $("#source_lat").value = lat.toFixed(5);
     $("#source_lon").value = lng.toFixed(5);
@@ -328,11 +387,23 @@ $("#f").addEventListener("submit", async ev => {
   if (!$("#lat").value) { $("#formmsg").textContent = "Clicca sulla mappa il punto da collegare."; return; }
   const body = {};
   for (const el of $("#f").elements) if (el.name) body[el.name] = el.type === "checkbox" ? el.checked : el.type === "number" ? +el.value : el.value;
-  if ($("#origin").value === "point") {
+  const kind = $("#target_kind").value;
+  body.target_companion = kind !== "fixed";
+  body.target_repeater = null;
+  if (kind === "repeater") {
+    if (!tgtRep) { $("#formmsg").textContent = "Scegli il repeater d’arrivo cliccandolo sulla mappa."; return; }
+    Object.assign(body, {target_repeater: tgtRep.key, lat: tgtRep.lat, lon: tgtRep.lon});
+  }
+  const origin = $("#origin").value;
+  if (origin === "repeater" && !srcRep) { $("#formmsg").textContent = "Scegli il repeater di partenza cliccandolo sulla mappa."; return; }
+  if (origin === "repeater") body.source = {name: srcRep.name.slice(0, 60), lat: srcRep.lat, lon: srcRep.lon, repeater: srcRep.key};
+  if (origin === "point") {
     body.source = Object.fromEntries(sourceFields.map(k => {
       const el = $("#source_" + k);
-      return [k, el.type === "number" ? el.valueAsNumber : el.value];
+      return [k, el.type === "checkbox" ? el.checked : el.type === "number" ? el.valueAsNumber : el.value];
     }));
+  }
+  if (body.source) {
     const km = map.distance([body.source.lat, body.source.lon], [body.lat, body.lon]) / 1000;
     if (km < 1) {
       $("#formmsg").textContent = `Partenza e arrivo sono a ${Math.round(km * 1000)} m: controlla le coordinate dell’arrivo.`;
@@ -373,7 +444,8 @@ async function loadJobs() {
   $("#jobs").innerHTML = list.map(j => {
     const [cls, lab] = STATUS[j.status] || ["neutral", j.status];
     const robust = j.summary?.robust == null ? "robustezza non calcolata" : (j.summary.robust ? "regge anche nel caso peggiore" : "nel caso peggiore non chiude");
-    const sum = j.summary ? `<span class="route">${esc(j.summary.new)} nodi nuovi · peggiore ${j.summary.worst} dB (${VERD[j.summary.verdict] || ""}) · ${robust}</span>` : "";
+    const cov = j.summary?.covered == null ? "" : j.summary.covered ? (j.summary.solid ? "già collegati · " : "collegati solo con salti deboli · ") : "non collegati dalla rete esistente · ";
+    const sum = j.summary ? `<span class="route">${cov}${esc(j.summary.new)} nodi nuovi · peggiore ${j.summary.worst} dB (${VERD[j.summary.verdict] || ""}) · ${robust}</span>` : "";
     return `<div class="job"><div class="top"><b>${esc(jobTitle(j))}${j.discreet ? " · discreto" : ""}</b><span class="pill ${cls}">${lab}</span></div>
       <span class="muted" style="font-size:.78rem">${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}${engineNote(j)}</span>${sum}
       <div class="acts">${j.status === "done" ? `<a class="btn" href="/r/${j.id}" target="_blank" rel="noopener">Report</a>` : ""}
@@ -392,12 +464,18 @@ $("#jobs").addEventListener("click", async ev => {
   if (b.dataset.load) {
     const p = await api(`/api/jobs/${b.dataset.load}/params`);
     for (const [k, v] of Object.entries(p)) { const el = $("#" + k); if (!el) continue; if (el.type === "checkbox") el.checked = v; else el.value = v; }
-    $("#origin").value = p.source ? "point" : "network";
+    $("#origin").value = p.source?.repeater ? "repeater" : p.source ? "point" : "network";
+    srcRep = p.source?.repeater ? {key: p.source.repeater, name: p.source.name, lat: p.source.lat, lon: p.source.lon} : null;
     for (const k of sourceFields) {
       const el = $("#source_" + k);
-      el.value = p.source?.[k] ?? el.defaultValue;
+      if (el.type === "checkbox") el.checked = p.source?.[k] ?? el.defaultChecked;
+      else el.value = p.source?.[k] ?? el.defaultValue;
     }
+    // jobs saved before the arrival kinds existed were fixed stations
+    $("#target_kind").value = p.target_repeater ? "repeater" : (p.target_companion ?? false) ? "companion" : "fixed";
+    tgtRep = p.target_repeater ? {key: p.target_repeater, name: p.name, lat: p.lat, lon: p.lon} : null;
     setOrigin();
+    setTargetKind();
     setTarget(p.lat, p.lon, true);
     if (source) map.fitBounds([source.getLatLng(), target.getLatLng()], {padding: [24, 24], maxZoom: 13});
   }

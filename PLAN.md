@@ -611,6 +611,43 @@ struttura" non vuol dire terreno senza proprietario (Comune, Regole, privati).
 - Limiti: la ridondata non evita guasti di zona (neve, fulmini sulla stessa cresta) né l'aggancio se
   è lo stesso; la resilienza di una singola catena (agganci alternativi) non entra nella frontiera.
 
+### 2026-12-08: collegare due punti attraverso la rete esistente (motore 3.0)
+
+Nuova direzione del progetto (ROADMAP, "Direzione"): dati A e B, dire se la rete esistente li collega
+già e, se no, dove mettere il minimo di repeater solari nuovi. Fatto il passo 1.
+
+- Partenza e arrivo possono essere un **repeater della mappa** (`repeater = "<prefisso chiave>"`) o un
+  **punto**. Un punto senza hardware è un **companion basso**: 1,5 m sul DSM, 2 dBi, nessun raggio per
+  scavalcare tetti e alberi (`COMPANION_HW`). Il repeater di partenza conta come verificato
+  ("raggiunto dal tuo nodo").
+- Con una partenza esplicita la rete di partenza non è più solo il punto A: sono i repeater attivi
+  che A raggiunge (`connected_backbone` con A come unico seme), con link osservati dal bot o previsti
+  ≥ 10 dB e **senza limite di salti**. Prima un percorso di soli repeater esistenti contava nei
+  `max_relays` (3 con 2 nodi nuovi) e oltre non veniva trovato. I link del companion A non contano
+  come salti previsti della rete (ogni catena da A ne ha uno). I repeater che A non raggiunge restano
+  relay utilizzabili.
+- Un link fra due repeater **visto dal bot** vale anche come salto di catena, con almeno il margine
+  minimo, qualunque sia la previsione. Prima valeva solo per costruire la rete verificata.
+- **Copertura**: se l'arrivo è già raggiunto da un aggancio senza salti deboli solo previsti (costo 0),
+  nessun nodo nuovo può fare meglio e la ricerca dei siti (OSM, la parte lenta) non parte. Il report
+  dice "già collegati" in testa. Con salti deboli la ricerca parte comunque e le due cose si
+  confrontano nella graduatoria.
+- Il solare dell'arrivo si calcola solo se è una stazione propria ("nodo fisso"), non per un companion
+  o un repeater della mappa.
+- Web app: partenza "rete verificata", "repeater che raggiungo" o "punto (companion)"; arrivo
+  "companion basso", "nodo fisso" o "repeater"; i repeater si scelgono cliccandoli. La rete esistente
+  si legge in un riquadro attorno ai due capi (±0,3°), più largo della zona dei siti nuovi.
+- Scenari Santa Fosca: graduatoria e agganci identici al motore 2.2 sugli stessi dati (verificato
+  rilanciando la 2.2 sui dati di oggi; gli agganci alternativi diversi dal file precedente vengono
+  dall'aggiornamento di mappa e bot). Ora l'output dice "la rete esistente non raggiunge l'arrivo".
+- Prove reali (configurazione della web app):
+  - Feltre Repeater → companion a Belluno centro: già collegati in 9 s, aggancio IT-VEN-Conan_BL
+    (35,3 dB) raggiunto da Feltre con due link osservati (via APOLLO 26), siti nuovi non cercati.
+  - IT-VEN-Sospirolo-L → companion a Thule: non collegati; 40 repeater raggiunti dalla partenza;
+    #1 Sommaval–Col Mat–Monte Pore–Thule, 16,6 dB, come nello scenario Santa Fosca anche con il
+    companion a 1,5 m invece del P1-Pro sul terrazzo. 73 s.
+- Prossimo (passo 2): il grappolo di B e il corridoio fra i due grappoli come zona dei siti nuovi.
+
 TODO versione generale: due punti qualsiasi senza rete esistente (ricerca multi-hop con link pigri),
 solare su richiesta dalla scheda del sito, eventuale esposizione via traefik con autenticazione.
 

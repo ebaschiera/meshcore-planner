@@ -64,10 +64,33 @@ def test_explicit_source_survives_job_parameter_roundtrip():
     cfg = make_cfg(saved)
     assert "backbone" not in cfg
     assert cfg["source"] == {"name": "Partenza", "lat": 45.8, "lon": 11.8,
-                             "h_agl": 5, "hardware": "source"}
+                             "h_agl": 5, "hardware": "source", "companion": True}
     assert cfg["hardware"]["source"]["ant_dbi"] == 4
+    assert cfg["hardware"]["source"]["clutter_r_m"] == 0.0
     south, west, north, east = cfg["gap"]["bbox"]
     assert south <= 45.8 < 46.0 < north and west <= 11.8 < 12.0 < east
+    # the existing network is read around both ends, beyond the area for new sites
+    ns, nw, nn, ne = cfg["network"]["bbox"]
+    assert ns <= south and nw <= west and nn >= north and ne >= east
+    assert ns <= 45.8 - 0.3 and nw <= 11.8 - 0.4
+
+
+def test_points_default_to_low_companions_and_repeaters_by_key():
+    p = JobParams(lat=46.0, lon=12.0, source={"name": "Monte", "lat": 45.8, "lon": 11.8,
+                                               "repeater": "abcdef12"})
+    assert p.h_agl == 1.5 and p.target_ant_preset == "custom"
+    cfg = make_cfg(p)
+    assert cfg["source"] == {"repeater": "abcdef12", "name": "Monte"}
+    assert "source" not in cfg["hardware"]
+    assert cfg["target"]["companion"] is True and cfg["target"]["clutter_r_m"] == 0.0
+    cfg = make_cfg(JobParams(lat=46.0, lon=12.0, target_companion=False, target_repeater="0011aabb"))
+    assert cfg["target"] == {"repeater": "0011aabb", "name": "Arrivo", "sector_deg": [0, 360]}
+    cfg = make_cfg(JobParams(lat=46.0, lon=12.0, target_companion=False))
+    assert cfg["target"]["companion"] is False and cfg["target"]["clutter_r_m"] == 15.0
+
+    import pytest
+    with pytest.raises(ValueError):
+        JobParams(lat=46.0, lon=12.0, target_repeater="not-a-key")
 
 
 def test_job_rejects_coincident_endpoints():

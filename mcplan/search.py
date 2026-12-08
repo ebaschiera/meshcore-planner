@@ -37,6 +37,12 @@ BOT_RECENT_DAYS = 7.0   # bot evidence counts only if the bot heard the repeater
 # (data/calibration_negatives_2026-12-06.txt, weak negatives: lower bounds).
 PREDICTED_HOP_STRONG_DB = 30.0
 PREDICTED_HOP_COST = 1.0
+# A point endpoint with no hardware of its own is a low companion (handheld, or a node by a window),
+# not a rooftop station: antenna 1.5 m above the DSM and no radius in which it clears local obstacles.
+COMPANION_HW = {"tx_dbm": 22.0, "ant_dbi": 2.0, "loss_db": 0.5, "h_agl": 1.5, "clutter_r_m": 0.0,
+                "position_uncertainty_m": 15.0, "ant_preset": "custom", "ant_source_type": "assumed",
+                "ant_source": "companion palmare (ipotesi)"}
+WORLD = (-90.0, -180.0, 90.0, 180.0)
 
 
 @dataclass
@@ -91,30 +97,80 @@ def _analyze_pair(args):
     return a.key, b.key, r
 
 
-def _endpoint(cfg, role):
+MAP_EXTRA = {"position_source": "mappa pubblica MeshCore", "position_source_type": "declared",
+             "height_source": "standard del modello", "height_source_type": "assumed"}
+
+
+def _endpoint(cfg, role, window=None):
+    """Departure or arrival: a repeater of the public map (``repeater`` = public key prefix) or a
+    point. A point with no ``hardware`` is a low companion (COMPANION_HW).
+
+    ``info["endpoint"]`` says which: "repeater", "companion" (no hardware, or ``companion = true``)
+    or "point" (a station with its own hardware, e.g. a solar node on a terrace)."""
     spec = cfg[role]
+    if spec.get("repeater"):
+        return _repeater_endpoint(cfg, role, spec, window)
     name, lat, lon = spec["name"], spec["lat"], spec["lon"]
-    hw = cfg["hardware"][spec["hardware"]]
+    hw = endpoint_hw(cfg, role)
+    companion = bool(spec.get("companion", hw is COMPANION_HW))
     station = _station(
-        name, lat, lon, hw, h_agl=spec["h_agl"],
-        clutter_r_m=spec.get("clutter_r_m", hw.get("clutter_r_m") if role == "source" else None),
+        name, lat, lon, hw, h_agl=spec.get("h_agl", hw["h_agl"]),
+        clutter_r_m=spec.get("clutter_r_m", hw.get("clutter_r_m") if role == "source" or companion
+                             else None),
         position_uncertainty_m=spec.get("position_uncertainty_m", hw.get("position_uncertainty_m", 0)),
         extra={"position_source": "coordinate inserite dall'utente",
                "position_source_type": "declared",
                "height_source": "inserita dall'utente",
                "height_source_type": "declared"},
     )
-    return Node(role, name, lat, lon, role, station)
+    return Node(role, name, lat, lon, role, station,
+                info={"endpoint": "companion" if companion else "point"})
 
 
-def load_nodes(cfg, log=None):
+def endpoint_hw(cfg, role) -> dict:
+    """Hardware profile of an endpoint: the existing-repeater one for a mapped repeater, the
+    scenario's ``hardware`` entry, or COMPANION_HW when the point names none."""
+    spec = cfg[role]
+    if spec.get("repeater"):
+        return cfg["hardware"]["existing"]
+    hw_name = spec.get("hardware", "companion")
+    hw = cfg.get("hardware", {}).get(hw_name) or (COMPANION_HW if hw_name == "companion" else None)
+    if hw is None:
+        raise KeyError(f"hardware '{hw_name}' non definito per {role}")
+    return hw
+
+
+def _repeater_endpoint(cfg, role, spec, window):
+    want = str(spec["repeater"]).lower()
+    found = [n for n in nodes_mod.repeaters(WORLD, window=window)
+             if n["public_key"].lower().startswith(want)]
+    what = "partenza" if role == "source" else "arrivo"
+    if len(found) != 1:
+        raise ValueError(f"Repeater di {what} '{spec['repeater']}' "
+                         + ("non trovato sulla mappa MeshCore" if not found else "ambiguo: usare più cifre"))
+    n = found[0]
+    name = spec.get("name") or n["adv_name"]
+    st = _station(name, n["adv_lat"], n["adv_lon"], cfg["hardware"]["existing"], extra=dict(MAP_EXTRA))
+    return Node(role, name, n["adv_lat"], n["adv_lon"], role, st, info=dict(n, endpoint="repeater"))
+
+
+def endpoint_kind(n) -> str | None:
+    return (n.info or {}).get("endpoint") if n is not None else None
+
+
+def load_nodes(cfg, log=None, with_sites: bool = True):
+    """Endpoints, existing network, reusable repeaters and (``with_sites``) the new candidate sites.
+
+    Returns (target, backbone, reusable, new). With a departure (``[source]``) the backbone is the
+    departure plus every active repeater of ``[network].bbox`` (default ``[gap].bbox``): only the
+    departure is verified, and connected_backbone keeps what it reaches."""
     hw = cfg["hardware"]
-    target = _endpoint(cfg, "target")
-    source = _endpoint(cfg, "source") if "source" in cfg else None
+    freshness_window = cfg.get("freshness", {})
+    target = _endpoint(cfg, "target", freshness_window)
+    source = _endpoint(cfg, "source", freshness_window) if "source" in cfg else None
     if source and _km(source, target) == 0:
         raise ValueError("Partenza e arrivo devono avere coordinate diverse")
     bb = {} if source else cfg["backbone"]
-    freshness_window = cfg.get("freshness", {})
     # a repeater is verified by the bot only when its packets reach the bot regularly (a single
     # packet relayed through it, e.g. a far island bridged once by a 150 km hop, is not enough)
     # and recently: one that went silent keeps its past paths but is no longer trusted
@@ -127,48 +183,65 @@ def load_nodes(cfg, log=None):
     def refreshed(n):
         return bot_refresh(n, activity.get(n["public_key"][:8]), freshness_window, now)
 
+    def map_node(n, role, **info):
+        return Node(n["public_key"][:8], n["adv_name"], n["adv_lat"], n["adv_lon"], role,
+                    _station(n["adv_name"], n["adv_lat"], n["adv_lon"], hw["existing"],
+                             extra=dict(MAP_EXTRA)), info=dict(n, **info))
+
+    # endpoints that are mapped repeaters are not also network nodes or relays
+    taken = {n.info["public_key"][:8] for n in (source, target) if endpoint_kind(n) == "repeater"}
+    endpoints = {(n.lat, n.lon) for n in (source, target) if n is not None}
+
+    def is_endpoint(n):
+        return n["public_key"][:8] in taken or (source and (n["adv_lat"], n["adv_lon"]) in endpoints)
+
+    for n in (source, target):
+        if endpoint_kind(n) == "repeater":
+            n.info.update(bot_info(activity.get(n.info["public_key"][:8]), now, recent_days))
     backbone = []
-    repeaters = nodes_mod.repeaters(tuple(bb["bbox"]), window=freshness_window) if bb else ()
-    for n in map(refreshed, repeaters):
-        if n["freshness"] in bb["freshness"]:
-            backbone.append(Node(n["public_key"][:8], n["adv_name"], n["adv_lat"], n["adv_lon"],
-                                 "backbone", _station(n["adv_name"], n["adv_lat"], n["adv_lon"],
-                                                      hw["existing"],
-                                                      extra={"position_source": "mappa pubblica MeshCore",
-                                                             "position_source_type": "declared",
-                                                             "height_source": "standard del modello",
-                                                             "height_source_type": "assumed"}), info=n))
-    proven = [p.lower() for p in bb.get("proven", [])]
-    for n in backbone:
-        n.info.update(bot_info(activity.get(n.key), now, recent_days))
-        src = [lab for lab, ok in (("lista", any(n.name.lower().startswith(p) for p in proven)),
-                                   ("bot", well_observed(n.info["bot_paths"], n.info["bot_days"],
-                                                         n.info["bot_recent"]))) if ok]
-        n.info["proven"] = bool(src)
-        n.info["proven_src"] = src
+    if source:
+        # the departure is the only verified node: its network is what it reaches (connected_backbone)
+        src = ["utente"] if endpoint_kind(source) == "repeater" else ["partenza"]
+        source.info.update(proven=True, proven_src=src)
+        backbone.append(source)
+        net = cfg.get("network", {}).get("bbox", cfg["gap"]["bbox"])
+        for n in map(refreshed, nodes_mod.repeaters(tuple(net), window=freshness_window)):
+            if n["freshness"] == "active" and not is_endpoint(n):
+                backbone.append(map_node(n, "backbone", proven=False))
+    else:
+        for n in map(refreshed, nodes_mod.repeaters(tuple(bb["bbox"]), window=freshness_window)):
+            if n["freshness"] in bb["freshness"] and not is_endpoint(n):
+                backbone.append(map_node(n, "backbone"))
+        proven = [p.lower() for p in bb.get("proven", [])]
+        for n in backbone:
+            n.info.update(bot_info(activity.get(n.key), now, recent_days))
+            src = [lab for lab, ok in (("lista", any(n.name.lower().startswith(p) for p in proven)),
+                                       ("bot", well_observed(n.info["bot_paths"], n.info["bot_days"],
+                                                             n.info["bot_recent"]))) if ok]
+            n.info["proven"] = bool(src)
+            n.info["proven_src"] = src
     bbk = {n.key for n in backbone}
     gap = cfg["gap"]["bbox"]
     reusable = []
-    endpoints = {(n.lat, n.lon) for n in (source, target) if n is not None}
     for n in map(refreshed, nodes_mod.repeaters(tuple(gap), window=freshness_window)):
-        if n["public_key"][:8] in bbk or (source and (n["adv_lat"], n["adv_lon"]) in endpoints):
+        if n["public_key"][:8] in bbk or is_endpoint(n):
             continue
         if n["freshness"] in ("active", "dormant", "unknown"):
-            role = "dormant"
-            if n["freshness"] == "active":
-                role = "existing" if source else "backbone"
-            node = Node(n["public_key"][:8], n["adv_name"], n["adv_lat"], n["adv_lon"], role,
-                        _station(n["adv_name"], n["adv_lat"], n["adv_lon"], hw["existing"],
-                                 extra={"position_source": "mappa pubblica MeshCore",
-                                        "position_source_type": "declared",
-                                        "height_source": "standard del modello",
-                                        "height_source_type": "assumed"}),
-                        info=dict(n, proven=False))
-            (backbone if role == "backbone" else reusable).append(node)
+            role = "backbone" if n["freshness"] == "active" else "dormant"
+            (backbone if role == "backbone" else reusable).append(map_node(n, role, proven=False))
     if use_bot:
         for n in backbone + reusable:
             if "bot_paths" not in n.info:
                 n.info.update(bot_info(activity.get(n.key), now, recent_days))
+    new = new_sites(cfg, endpoints if source else set(), log) if with_sites else []
+    return target, backbone, reusable, new
+
+
+def new_sites(cfg, endpoints=frozenset(), log=None) -> list[Node]:
+    """Candidate sites for new repeaters in ``[gap].bbox`` that pass the access, canopy, RF and
+    discreet rules (OSM and DEM: the slow part of a new area)."""
+    hw = cfg["hardware"]
+    gap = cfg["gap"]["bbox"]
     c = cfg["constraints"]
     disc = cfg.get("discreet", {})
     rf_cfg = dict(cfg.get("rf", {}))
@@ -178,7 +251,7 @@ def load_nodes(cfg, log=None):
                            known_tx=rf_cfg.get("known", []))
     new, rf_excluded = [], 0
     for s in sites:
-        if source and (s.lat, s.lon) in endpoints:
+        if (s.lat, s.lon) in endpoints:
             continue
         if s.walk_min > c["max_walk_min"] or s.offtrail_m > c["max_offtrail_m"]:
             continue
@@ -200,7 +273,7 @@ def load_nodes(cfg, log=None):
                                         "height_source_type": "assumed"}), site=s))
     if rf_excluded and log:
         log(f"siti esclusi perché troppo vicini a trasmettitori: {rf_excluded}")
-    return target, [source] if source else backbone, reusable, new
+    return new
 
 
 def discreet_issues(site, disc: dict) -> list[str]:
@@ -296,40 +369,68 @@ def observed_pairs() -> set[frozenset]:
     return {frozenset((e["a"]["public_key"][:8], e["b"]["public_key"][:8])) for e in es}
 
 
+def observed_keys(endpoints) -> set[frozenset]:
+    """observed_pairs() as node keys: a departure or arrival that is a mapped repeater has the key
+    "source" or "target", so its pairs are added under that key too."""
+    pairs = observed_pairs()
+    alias = {n.info["public_key"][:8]: n.key for n in endpoints if endpoint_kind(n) == "repeater"}
+    if not alias:
+        return pairs
+    out = set(pairs)
+    for p in pairs:
+        keys = frozenset(alias.get(k, k) for k in p)
+        if keys != p and len(keys) == 2:
+            out.add(keys)
+    return out
+
+
+def _companion(n) -> bool:
+    """A departure or arrival that is not a repeater: its links are the user's, not the network's."""
+    return endpoint_kind(n) in ("companion", "point")
+
+
 def connected_backbone(backbone, maxkm, workers=4, log=print, min_margin_db=10.0,
-                       strong_db=PREDICTED_HOP_STRONG_DB):
+                       strong_db=PREDICTED_HOP_STRONG_DB, *, observed=None, L=None, pair_ok=None):
     """Keep only backbone repeaters reachable from the proven ones, each tied to them by its best path.
 
     An active repeater on the map is not necessarily part of *our* network (e.g. a separate
-    South Tyrol cluster). Edges: pairs seen adjacent by the bot, and predicted links with at least
-    ``min_margin_db`` between repeaters within ``maxkm`` (same criterion as the chains). Each kept
-    repeater records in info["reach"] its path to the proven seeds with, in this order, the fewest
-    weak model-only hops (below ``strong_db``: chain_score counts each as a new node), the fewest
-    model-only hops, the fewest hops and the strongest weakest predicted hop. Returns (kept, dropped).
+    South Tyrol cluster). Edges: pairs seen adjacent by the bot (``observed``, default
+    observed_pairs()), and predicted links with at least ``min_margin_db`` between nodes within
+    ``maxkm`` (same criterion as the chains) that ``pair_ok`` accepts. Each kept repeater records in
+    info["reach"] its path to the proven seeds with, in this order, the fewest weak model-only hops
+    (below ``strong_db``: chain_score counts each as a new node), the fewest model-only hops, the
+    fewest hops and the strongest weakest predicted hop.
+
+    A seed that is not a repeater (a departure point: a companion or a station of the user) reaches
+    the network through its own predicted links: they are recorded with ``endpoint`` and count as
+    plain hops, not as model-only hops of the network, since every chain from that departure has one.
+    Links computed here are added to ``L`` when given. Returns (kept, dropped).
     """
     seeds = [b for b in backbone if b.info.get("proven")]
     if not seeds:
         log("ATTENZIONE: nessun repeater verificato nel backbone, connettività non controllata")
         return backbone, []
-    obs = observed_pairs()
+    obs = observed_pairs() if observed is None else observed
+    L = {} if L is None else L
     by_key = {b.key: b for b in backbone}
-    adj: dict[str, list] = {b.key: [] for b in backbone}   # key -> [(neighbour, margin or None)]
+    adj: dict[str, list] = {b.key: [] for b in backbone}   # key -> [(neighbour, margin or None, endpoint)]
     pairs = []
     for i, a in enumerate(backbone):
         for b in backbone[i + 1:]:
             if frozenset((a.key, b.key)) in obs:
-                adj[a.key].append((b.key, None))
-                adj[b.key].append((a.key, None))
-            elif 0 < _km(a, b) <= maxkm:
+                adj[a.key].append((b.key, None, False))
+                adj[b.key].append((a.key, None, False))
+            elif 0 < _km(a, b) <= maxkm and (pair_ok is None or pair_ok(a, b)):
                 pairs.append((a, b))
     log(f"link previsti fra repeater della rete: {len(pairs)}")
-    L = compute_links(pairs, workers)
+    L.update(compute_links([(a, b) for a, b in pairs if (a.key, b.key) not in L], workers))
     for a, b in pairs:
         m = float(L[(a.key, b.key)].margin_db["bull"])
         if m >= min_margin_db:
             m = round(m, 1)          # the value stored in reach, so weak_predicted_hops agrees
-            adj[a.key].append((b.key, m))
-            adj[b.key].append((a.key, m))
+            end = _companion(a) or _companion(b)
+            adj[a.key].append((b.key, m, end))
+            adj[b.key].append((a.key, m, end))
     # Dijkstra on (weak hops, predicted hops, hops, -weakest predicted margin): each part grows
     # along a path, so the lexicographic order is preserved by extension
     cost = {b.key: (0, 0, 0, -math.inf) for b in seeds}
@@ -342,27 +443,29 @@ def connected_backbone(backbone, maxkm, workers=4, log=print, min_margin_db=10.0
         if k in done:
             continue
         done.add(k)
-        for v, m in adj[k]:
+        for v, m, end in adj[k]:
             if v in done:
                 continue
-            pred = m is not None
+            pred = m is not None and not end
             nc = (c[0] + (pred and m < strong_db), c[1] + pred, c[2] + 1,
                   max(c[3], -m) if pred else c[3])
             if nc < cost.get(v, (math.inf,)):
                 cost[v] = nc
-                via[v] = (k, m)
+                via[v] = (k, m, end)
                 heapq.heappush(heap, (nc, v))
     # reach: how the node is tied to the proven network (shown in the report)
     for b in backbone:
         if b.info.get("proven"):
             b.info["reach"] = {"how": "proven", "src": b.info.get("proven_src"), "depth": 0}
         elif b.key in via:
-            f, m = via[b.key]
+            f, m, end = via[b.key]
             f = by_key[f]
             b.info["reach"] = {"how": "observed" if m is None else "predicted", "via": f.key,
                                "via_name": f.name, "km": round(_km(f, b), 1), "depth": cost[b.key][2]}
             if m is not None:
                 b.info["reach"].update(margin=m, verdict=verdict(m))
+            if end:
+                b.info["reach"]["endpoint"] = True
         else:
             b.info["reach"] = None
     kept = [b for b in backbone if b.key in done]
@@ -372,12 +475,13 @@ def connected_backbone(backbone, maxkm, workers=4, log=print, min_margin_db=10.0
 
 def predicted_path_margins(node, by_key: dict[str, Node]) -> list[float | None]:
     """Margins of the model-only edges in the recorded path from a backbone node to a proven seed
-    (None when the path did not record one)."""
+    (None when the path did not record one). Links of a departure point (``endpoint``) are the
+    user's own, not hops of the network, and are not counted."""
     out, seen, cur = [], set(), node
     while cur and cur.key not in seen:
         seen.add(cur.key)
         reach = (cur.info or {}).get("reach") or {}
-        if reach.get("how") == "predicted":
+        if reach.get("how") == "predicted" and not reach.get("endpoint"):
             out.append(reach.get("margin"))
         via = reach.get("via")
         cur = by_key.get(via) if via else None
@@ -416,18 +520,28 @@ class ChainScore(NamedTuple):
     rest: tuple              # -(other hop margins), weakest first
 
 
+def hop_margin(h, a, b, observed=frozenset(), floor: float = 10.0) -> float:
+    """Margin a hop counts with: the predicted one, raised to ``floor`` if the bot saw the link."""
+    m = float(h.margin_db["bull"])
+    return max(m, floor) if frozenset((a.key, b.key)) in observed else m
+
+
 def chain_score(ch, L, backbone_by_key, prefer_discreet: bool = True,
                 predicted_strong_db: float = PREDICTED_HOP_STRONG_DB,
-                predicted_cost: float = PREDICTED_HOP_COST):
+                predicted_cost: float = PREDICTED_HOP_COST, observed=frozenset(),
+                observed_floor: float = 10.0):
     """Rank of a chain and its hop results.
 
     Chains that tie on the worst margin prefer an anchor the bot sees often, then compare the
     remaining margins from the weakest up, so two anchors sharing the same bottleneck are never
     ordered by map order. A new site near a powerful transmitter is a penalty, not an exclusion
     (unless the scenario sets ``[rf].exclude``): it can be mitigated with a filter or by moving.
+    A hop between repeaters seen adjacent by the bot (``observed``) worked in reality: it counts with
+    at least ``observed_floor`` (the required margin) whatever the model predicts.
     """
     hops = [L[(a.key, b.key)] for a, b in zip(ch, ch[1:])]
-    margins = sorted(h.margin_db["bull"] for h in hops)
+    margins = sorted(hop_margin(h, a, b, observed, observed_floor)
+                     for (a, b), h in zip(zip(ch, ch[1:]), hops))
     worst = margins[0]
     news = [n for n in ch if n.role == "new"]
     dorm = [n for n in ch if n.role == "dormant"]
@@ -481,7 +595,7 @@ def _relax(start: dict[str, int], adj: dict[str, set], weight: dict[str, int]) -
 
 
 def find_chains(anchors, relays, target, L, min_margin, *, max_new: int, max_relays: int, maxkm: float,
-                links, log=print) -> list[list[Node]]:
+                links, log=print, observed=frozenset()) -> list[list[Node]]:
     """Every chain anchor -> relays -> target whose hops all keep ``min_margin``, with at most
     ``max_new`` new nodes and ``max_relays`` relays.
 
@@ -501,7 +615,7 @@ def find_chains(anchors, relays, target, L, min_margin, *, max_new: int, max_rel
 
     def ok(a, b):
         r = L.get((a, b))
-        return r is not None and r.margin_db["bull"] >= min_margin
+        return r is not None and (r.margin_db["bull"] >= min_margin or frozenset((a, b)) in observed)
 
     adj: dict[str, set] = {k: set() for k in rel}       # usable relay-relay links
 
@@ -696,51 +810,112 @@ def load_cfg(cfg) -> dict:
 
 
 def run(cfg_path, top: int = 15, workers: int = 4, log=print):
+    """Rank the chains from the departure (or the verified network) to the arrival.
+
+    Returns (best, L, (target, backbone, reusable, new, dropped, coverage), alternatives).
+    ``coverage`` says whether the existing network already reaches the arrival: when it does with no
+    weak model-only hop, no new node can do better and the new-site search is skipped (unless
+    ``[coverage].search_if_covered``); the chains are then the existing ones only.
+    """
     cfg = load_cfg(cfg_path)
     print = log  # noqa: A001 - progress goes to the caller's logger
     c = cfg["constraints"]
     min_margin = float(c.get("min_margin_db", Radio().reliable_margin_db))
     t0 = time.time()
     print("repeater esistenti dalla mappa MeshCore...")
-    target, backbone, reusable, new = load_nodes(cfg, log=print)
+    target, backbone, reusable, _ = load_nodes(cfg, log=print, with_sites=False)
     explicit_source = "source" in cfg
-    print(f"punti di partenza {len(backbone)}, repeater riutilizzabili {len(reusable)}, "
-          f"siti nuovi accessibili {len(new)}  ({time.time()-t0:.0f}s)")
+    source = backbone[0] if explicit_source else None
+    print(f"rete di partenza: {len(backbone)} nodi; repeater dormienti {len(reusable)}  "
+          f"({time.time()-t0:.0f}s)")
     from . import dem  # pre-convert every tile in the parent (avoids .npy races in workers)
-    alln = [target] + backbone + reusable + new
+    alln = [target] + backbone + reusable
     dem.elevation([n.lat for n in alln], [n.lon for n in alln])
     bb = cfg.get("backbone", {})
     strong_db = float(bb.get("predicted_hop_strong_db", PREDICTED_HOP_STRONG_DB))
     hop_cost = float(bb.get("predicted_hop_cost", PREDICTED_HOP_COST))
-    dropped = []
-    if not explicit_source and cfg["backbone"].get("require_connected", True):
-        backbone, dropped = connected_backbone(backbone, c["max_link_km"], workers, log=print,
-                                               min_margin_db=min_margin, strong_db=strong_db)
-        print(f"backbone collegato ai nodi verificati: {len(backbone)}; scartati {len(dropped)} "
-              f"non raggiungibili ({time.time()-t0:.0f}s)")
-        if dropped:
-            print("  scartati: " + ", ".join(sorted(b.name for b in dropped)[:40]))
     sector = cfg["target"].get("sector_deg", [0, 360])
     source_sector = cfg.get("source", {}).get("sector_deg", [0, 360])
-    relay = reusable + new
     maxkm = c["max_link_km"]
+    obs = observed_keys([n for n in (source, target) if n is not None])
+    L: dict = {}
 
-    # 1) target links (sector-filtered)
-    tl_pairs = [(target, n) for n in backbone + relay
-                if _km(target, n) <= maxkm and _in_sector(bearing(target, n), sector)
+    def source_pair_ok(a, b):
+        """The departure's antenna may see only part of the horizon ([source].sector_deg)."""
+        if a.role == "source":
+            return _in_sector(bearing(a, b), source_sector)
+        if b.role == "source":
+            return _in_sector(bearing(b, a), source_sector)
+        return True
+
+    dropped = []
+    if explicit_source or bb.get("require_connected", True):
+        backbone, dropped = connected_backbone(backbone, maxkm, workers, log=print,
+                                               min_margin_db=min_margin, strong_db=strong_db,
+                                               observed=obs, L=L, pair_ok=source_pair_ok)
+        if explicit_source:
+            # repeaters the departure does not reach may still be relays of a chain with new nodes
+            print(f"repeater raggiungibili dalla partenza: {len(backbone) - 1}; gli altri "
+                  f"{len(dropped)} restano utilizzabili come relay ({time.time()-t0:.0f}s)")
+            for n in dropped:
+                n.role = "existing"
+            reusable, dropped = dropped + reusable, []
+        else:
+            print(f"backbone collegato ai nodi verificati: {len(backbone)}; scartati {len(dropped)} "
+                  f"non raggiungibili ({time.time()-t0:.0f}s)")
+            if dropped:
+                print("  scartati: " + ", ".join(sorted(b.name for b in dropped)[:40]))
+
+    def target_pairs(nodes):
+        return [(target, n) for n in nodes
+                if (target.key, n.key) not in L and _km(target, n) <= maxkm
+                and _in_sector(bearing(target, n), sector)
                 and (n.role != "source" or _in_sector(bearing(n, target), source_sector))]
-    # 2) backbone links to relays
-    bl_pairs = [(b, n) for b in backbone for n in relay
-                if _km(b, n) <= maxkm
-                and (not explicit_source or _in_sector(bearing(b, n), source_sector))]
-    print(f"link da calcolare: target {len(tl_pairs)}, backbone {len(bl_pairs)}")
-    print(f"margine minimo richiesto per i link previsti: {min_margin:.1f} dB")
-    L = compute_links(tl_pairs + bl_pairs, workers)
-    print(f"  fatto ({time.time()-t0:.0f}s)")
 
     def ok(a, b):
         r = L.get((a.key, b.key))
-        return r is not None and r.margin_db["bull"] >= min_margin
+        return r is not None and (r.margin_db["bull"] >= min_margin or frozenset((a.key, b.key)) in obs)
+
+    backbone_by_key = {n.key: n for n in backbone}
+    prefer_discreet = bool(cfg.get("discreet", {}).get("prefer", True))
+
+    def score(ch):
+        return chain_score(ch, L, backbone_by_key, prefer_discreet, strong_db, hop_cost,
+                           observed=obs, observed_floor=min_margin)
+
+    # 0) is the arrival already reached by the existing network?
+    L.update(compute_links(target_pairs(backbone), workers))
+    direct = [[b, target] for b in backbone if ok(b, target)]
+    best_direct = min((score(ch)[0] for ch in direct), default=None)
+    covered = best_direct is not None
+    solid = covered and best_direct.cost == 0
+    search = not solid or bool(cfg.get("coverage", {}).get("search_if_covered", False))
+    coverage = {"covered": covered, "solid": solid, "searched": search, "observed": obs,
+                "network": len(backbone) - explicit_source}
+    if not covered:
+        print("l'arrivo non è raggiungibile dalla rete esistente senza repeater nuovi")
+    elif solid:
+        print(f"l'arrivo è già raggiungibile dalla rete esistente ({len(direct)} agganci), senza salti "
+              "deboli solo previsti" + ("" if search else ": niente ricerca di siti nuovi"))
+    else:
+        print(f"l'arrivo è raggiungibile dalla rete esistente solo con salti deboli solo previsti "
+              f"({len(direct)} agganci): cerco anche catene con repeater nuovi")
+    endpoints = {(n.lat, n.lon) for n in (source, target)} if explicit_source else set()
+    new = new_sites(cfg, endpoints, log=print) if search else []
+    if new:
+        dem.elevation([n.lat for n in new], [n.lon for n in new])
+    relay = reusable + new if search else []
+    print(f"siti nuovi accessibili {len(new)}, repeater riutilizzabili {len(reusable) if search else 0}  "
+          f"({time.time()-t0:.0f}s)")
+
+    # 1) target links (sector-filtered) and 2) network links to relays
+    tl_pairs = target_pairs(relay)
+    bl_pairs = [(b, n) for b in backbone for n in relay
+                if (b.key, n.key) not in L and _km(b, n) <= maxkm and source_pair_ok(b, n)]
+    print(f"link da calcolare: target {len(tl_pairs)}, backbone {len(bl_pairs)}")
+    print(f"margine minimo richiesto per i link previsti: {min_margin:.1f} dB")
+    L.update(compute_links(tl_pairs + bl_pairs, workers))
+    print(f"  fatto ({time.time()-t0:.0f}s)")
 
     t_ok = [n for n in relay if ok(target, n)]
     b_ok = {n.key: [b for b in backbone if ok(b, n)] for n in relay}
@@ -752,13 +927,10 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     print(f"catene con al massimo {max_new} nodi nuovi e {max_relays} relay")
     chains = find_chains(backbone, relay, target, L, min_margin, max_new=max_new,
                          max_relays=max_relays, maxkm=maxkm,
-                         links=lambda pairs: compute_links(pairs, workers), log=print)
+                         links=lambda pairs: compute_links(pairs, workers), log=print, observed=obs)
     print(f"catene trovate: {len(chains)}  ({time.time()-t0:.0f}s)")
-    backbone_by_key = {n.key: n for n in backbone}
 
-    prefer_discreet = bool(cfg.get("discreet", {}).get("prefer", True))
-    scored = sorted(((chain_score(ch, L, backbone_by_key, prefer_discreet, strong_db, hop_cost), ch)
-                     for ch in chains), key=lambda x: x[0][0])
+    scored = sorted(((score(ch), ch) for ch in chains), key=lambda x: x[0][0])
     # diversity: best chain per set of relay nodes, keep first per relay set; the anchors of the
     # chains it hides are kept as alternatives (same new sites, different existing repeater)
     seen, shown, per_site, alts = set(), [], {}, {}
@@ -794,12 +966,12 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
         hb = sorted(b_ok[n.key], key=lambda b: -L[(b.key, n.key)].margin_db["bull"])[:2]
         print(f"  {n.name[:40]:40s} {r.dist_km:5.1f} km {r.margin_db['bull']:5.1f} dB  "
               f"agganci diretti al backbone: {[b.name for b in hb] or '-'}")
-    for n in reusable:
+    for n in (n for n in relay if n.role != "new"):
         r = L.get((target.key, n.key))
         print(f"  {n.name}: verso target "
               f"{'fuori settore/distanza' if r is None else f'{r.margin_db[chr(98)+chr(117)+chr(108)+chr(108)]:.1f} dB'}; "
               f"agganci backbone: {[b.name for b in b_ok[n.key]][:3] or '-'}")
-    return best, L, (target, backbone, reusable, new, dropped), alt
+    return best, L, (target, backbone, reusable, new, dropped, coverage), alt
 
 
 def alternative_tags(alt: Alternatives | None) -> dict[int, list[str]]:
@@ -852,6 +1024,16 @@ def describe_alternatives(best, alt: Alternatives | None) -> list[str]:
     else:
         lines.append("  soluzione ridondata: nessuna coppia di catene senza relay in comune")
     return lines
+
+
+def describe_coverage(coverage: dict) -> str:
+    if not coverage["covered"]:
+        return "COPERTURA: la rete esistente non raggiunge l'arrivo senza repeater nuovi"
+    if coverage["solid"]:
+        return ("COPERTURA: l'arrivo è già raggiunto dalla rete esistente, senza salti deboli solo previsti"
+                + ("" if coverage["searched"] else "; siti nuovi non cercati"))
+    return ("COPERTURA: l'arrivo è raggiunto dalla rete esistente solo con salti deboli solo previsti: "
+            "confrontare con le catene con repeater nuovi")
 
 
 def describe(best, top=15, alt: Alternatives | None = None):
@@ -927,8 +1109,8 @@ def main():
     ap.add_argument("--top", type=int, default=15)
     ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args()
-    best, L, _, alt = run(a.config, a.top, a.workers)
-    txt = f"motore {ENGINE_VERSION}\n" + describe(best, a.top, alt)
+    best, L, nodes, alt = run(a.config, a.top, a.workers)
+    txt = f"motore {ENGINE_VERSION}\n{describe_coverage(nodes[-1])}\n" + describe(best, a.top, alt)
     print(txt)
     out = ROOT / "out"
     out.mkdir(exist_ok=True)

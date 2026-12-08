@@ -31,6 +31,8 @@ JOBS = ROOT / "out" / "jobs"
 # a departure this close to the arrival is a mistake in the form (e.g. the departure's coordinates
 # typed in the arrival's fields), not a planning question
 MIN_ENDPOINT_KM = 1.0
+# margin around departure and arrival for the existing network (~30 km; 1.4x in longitude at 45 N)
+NETWORK_PAD_DEG = 0.3
 WEB = Path(__file__).with_name("web")
 DEFAULT_PROVEN = ["IT-VEN-Sospirolo-L", "IT-VEN-Sommaval_BL", "APOLLO 26", "QDP RPT 1 Cesen TV",
                   "MEANO_OSSERVATORE", "Feltre Repeater", "Argo", "Greyhound", "Labrador", "3QFH"]
@@ -40,11 +42,18 @@ _q: "queue.Queue[str]" = queue.Queue()
 _lock = threading.Lock()
 
 
+KEY = r"^[0-9a-fA-F]{8,64}$"     # public key prefix of a mapped repeater
+
+
 class SourceParams(BaseModel):
+    """The departure: a mapped repeater the user's node reaches (``repeater``), or a point: a low
+    companion by default, a fixed station of the user with ``companion`` off."""
     name: str = Field("Partenza", max_length=60)
     lat: float = Field(..., ge=35, le=48)
     lon: float = Field(..., ge=6, le=19)
-    h_agl: float = Field(3.0, ge=0.5, le=30)
+    repeater: str | None = Field(None, pattern=KEY)
+    companion: bool = True
+    h_agl: float = Field(1.5, ge=0.5, le=30)
     ant_dbi: float = Field(2.0, ge=-5, le=15)
     loss_db: float = Field(0.5, ge=0, le=10)
 
@@ -54,10 +63,13 @@ class JobParams(BaseModel):
     name: str = Field("Arrivo", max_length=60)
     lat: float = Field(..., ge=35, le=48)
     lon: float = Field(..., ge=6, le=19)
-    h_agl: float = Field(3.0, ge=0.5, le=30)
+    # the arrival: a mapped repeater, or a point (a low companion; off: a solar station of its own)
+    target_repeater: str | None = Field(None, pattern=KEY)
+    target_companion: bool = True
+    h_agl: float = Field(1.5, ge=0.5, le=30)
     target_position_uncertainty_m: float = Field(15.0, ge=0, le=500)
     repeater_micrositing_radius_m: float = Field(30.0, ge=0, le=500)
-    target_ant_preset: str = Field("p1pro_stock", pattern="^(custom|p1pro_stock)$")
+    target_ant_preset: str = Field("custom", pattern="^(custom|p1pro_stock)$")
     target_ant_dbi: float = Field(2.0, ge=-5, le=15)
     target_loss_db: float = Field(0.5, ge=0, le=10)
     target_beamwidth_deg: float = Field(0.0, ge=0, le=180)
@@ -109,11 +121,12 @@ def make_cfg(p: JobParams) -> dict:
                                  p.target_beamwidth_deg, p.target_tilt_deg)
     repeater_ant = resolve_antenna(p.repeater_ant_preset, p.repeater_ant_dbi, p.repeater_loss_db,
                                    p.repeater_beamwidth_deg, p.repeater_tilt_deg)
+    target_clutter = 0.0 if p.target_companion else 15.0      # a rooftop station clears its roof
     cfg = {
         "title": f"Catena {p.name}"[:60],
-        "target": {"name": p.name, "lat": p.lat, "lon": p.lon, "h_agl": p.h_agl, "clutter_r_m": 15.0,
+        "target": {"name": p.name, "lat": p.lat, "lon": p.lon, "h_agl": p.h_agl, "clutter_r_m": target_clutter,
                    "position_uncertainty_m": p.target_position_uncertainty_m,
-                   "sector_deg": sector, "hardware": "target"},
+                   "sector_deg": sector, "hardware": "target", "companion": p.target_companion},
         "backbone": {"bbox": back, "freshness": ["active"], "proven": DEFAULT_PROVEN, "proven_from_bot": True},
         "freshness": {"active_days": p.active_days, "dormant_days": p.dormant_days,
                       "future_tolerance_days": 2},
@@ -122,7 +135,7 @@ def make_cfg(p: JobParams) -> dict:
                         "max_link_km": 60, "max_new_nodes": p.max_new_nodes,
                         "min_margin_db": p.min_link_margin_db, "max_tree_frac": 0.3},
         "hardware": {"target": {"tx_dbm": 22.0, "h_agl": p.h_agl,
-                                  "clutter_r_m": 15.0,
+                                  "clutter_r_m": target_clutter,
                                   "position_uncertainty_m": p.target_position_uncertainty_m, **target_ant},
                      "p1pro": {"tx_dbm": 22.0, "h_agl": 3.0,
                                 "micrositing_radius_m": p.repeater_micrositing_radius_m,
@@ -137,18 +150,30 @@ def make_cfg(p: JobParams) -> dict:
     cfg["hardware"]["p1pro"]["rx_filter"] = p.rx_filter
     cfg["discreet"] = {"enabled": p.discreet, "prefer": p.prefer_discreet, "dem_points": True,
                        "kinds": ["peak", "dem_point"], "exclude_protected": True, "min_infra_m": 300}
+    if p.target_repeater:
+        cfg["target"] = {"repeater": p.target_repeater, "name": p.name, "sector_deg": sector}
     if p.source:
         source = p.source
         cfg["title"] = f"{source.name} → {p.name}"
-        cfg["source"] = {"name": source.name, "lat": source.lat, "lon": source.lon,
-                         "h_agl": source.h_agl, "hardware": "source"}
-        cfg["hardware"]["source"] = {
-            "tx_dbm": 22.0, "h_agl": source.h_agl, "clutter_r_m": 15.0,
-            "position_uncertainty_m": 15.0,
-            **resolve_antenna("custom", source.ant_dbi, source.loss_db),
-        }
+        if source.repeater:
+            cfg["source"] = {"repeater": source.repeater, "name": source.name}
+        else:
+            cfg["source"] = {"name": source.name, "lat": source.lat, "lon": source.lon,
+                             "h_agl": source.h_agl, "hardware": "source", "companion": source.companion}
+            cfg["hardware"]["source"] = {
+                "tx_dbm": 22.0, "h_agl": source.h_agl, "clutter_r_m": 0.0 if source.companion else 15.0,
+                "position_uncertainty_m": 15.0,
+                **resolve_antenna("custom", source.ant_dbi, source.loss_db),
+            }
         cfg["gap"]["bbox"] = [min(gap[0], _snap(source.lat)), min(gap[1], _snap(source.lon)),
                               max(gap[2], _snap(source.lat, up=True)), max(gap[3], _snap(source.lon, up=True))]
+        # existing repeaters (cheap: the map) around both ends, wider than the area for new sites
+        la0, la1 = sorted((source.lat, p.lat))
+        lo0, lo1 = sorted((source.lon, p.lon))
+        cfg["network"] = {"bbox": [min(gap[0], _snap(la0 - NETWORK_PAD_DEG)),
+                                   min(gap[1], _snap(lo0 - NETWORK_PAD_DEG * 1.4)),
+                                   max(gap[2], _snap(la1 + NETWORK_PAD_DEG, up=True)),
+                                   max(gap[3], _snap(lo1 + NETWORK_PAD_DEG * 1.4, up=True))]}
         del cfg["backbone"]
     return cfg
 
@@ -206,6 +231,7 @@ def _worker():
             report_mod.render(data, _jdir(jid) / "report.html")
             c1 = data["chains"][0]
             summary = {"new": c1["new"], "worst": c1["worst"], "verdict": c1["worstVerdict"],
+                       "covered": data["coverage"]["covered"], "solid": data["coverage"]["solid"],
                        "proven": c1["proven"], "robust": c1.get("robust", False),
                        "route": " → ".join(data["sites"][k]["name"] for k in c1["nodes"])}
             _save(jid, status="done", seconds=round(time.time() - t0), summary=summary)
@@ -245,7 +271,8 @@ def repeaters(s: float, w: float, n: float, e: float):
     out = []
     for r in nodes_mod.repeaters((s, w, n, e),
                                  include_freshness={"active", "dormant", "unknown"}):
-        out.append({"name": r["adv_name"].replace("�", ""), "lat": r["adv_lat"], "lon": r["adv_lon"],
+        out.append({"key": r["public_key"][:16], "name": r["adv_name"].replace("�", ""),
+                    "lat": r["adv_lat"], "lon": r["adv_lon"],
                     "freshness": r["freshness"], "last": r["last_heard"][:10]})
     return out[:2000]
 

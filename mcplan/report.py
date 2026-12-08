@@ -260,7 +260,8 @@ def _alternatives_json(best, alt) -> dict | None:
 
 def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     cfg = search_mod.load_cfg(cfg_path)
-    best, L, (target, backbone, reusable, new, dropped), alt = search_mod.run(cfg, log=log)
+    best, L, (target, backbone, reusable, new, dropped, coverage), alt = search_mod.run(cfg, log=log)
+    observed = coverage["observed"]
     if not best:
         raise NoChain(f"Nessuna catena trovata con al massimo {cfg['constraints']['max_new_nodes']} nodi "
                       f"nuovi ({len(new)} siti accessibili valutati). Prova ad allargare il settore "
@@ -278,6 +279,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
         hj = []
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
             hj.append({"from": a.key, "to": b.key, "km": round(h.dist_km, 1),
+                       "observed": frozenset((a.key, b.key)) in observed,
                        "f1": round(h.min_fresnel_ratio, 2), "cls": h.los_class,
                        "margin": round(h.margin_db["bull"], 1),
                        "verdict": verdict(h.margin_db["bull"]),
@@ -296,7 +298,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
         robust = next(s["pass"] for s in uncertainty if s["key"] == "pessimistic")
         chains.append({"rank": rank, "new": n_new, "worst": round(-negworst, 1),
                        "worstVerdict": ["reliable", "marginal", "no"][cls],
-                       "proven": ch[0].role != "source" and predicted_hops == 0,
+                       "proven": predicted_hops == 0,
                        "predictedHops": predicted_hops, "weakPredictedHops": s.weak_predicted,
                        "robust": robust, "hook": ch[0].name,
                        "rfRisk": s.rf_risk, "nonDiscreet": s.non_discreet,
@@ -314,8 +316,11 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
             if sites[k]["role"] == "new" and k not in order:
                 order.append(k)
     solar = {}
-    log(f"verifica solare di {min(len(order), solar_top_sites) + 1} siti...")
-    for k in order[:solar_top_sites] + ["target"]:
+    log(f"verifica solare di {min(len(order), solar_top_sites) + (search_mod.endpoint_kind(target) == 'point')} siti...")
+    # the arrival gets a solar check only when it is a station of its own (not a companion or a
+    # mapped repeater)
+    solar_keys = order[:solar_top_sites] + (["target"] if search_mod.endpoint_kind(target) == "point" else [])
+    for k in solar_keys:
         st = sites[k]
         west = k == "target" and cfg["target"].get("solar_west_wall", "source" not in cfg)
         ov = {"tilt_deg": 90.0, "aspect_deg": 90.0} if west else {}
@@ -328,6 +333,10 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                              "pv": r.pv_wh_day_by_month, "t": r.t_mean_by_month}
         solar[k] = {"orient": "verticale, rivolto a ovest" if west else "70°, rivolto a sud",
                     "variants": res}
+    # the departure is in the data even when every chain starts from a repeater it reaches
+    src_node = next((n for n in backbone if n.role == "source"), None)
+    if src_node is not None:
+        sites.setdefault("source", _node_json(src_node))
     source = sites.get("source")
     existing = [_node_json(n) for n in backbone + reusable if n.role != "source"]
     pts = [(n["lat"], n["lon"]) for n in list(sites.values()) + existing]
@@ -339,7 +348,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     bbox = _landscape((min(la) - 0.15, min(lo) - 0.08, max(la) + 0.15, max(lo) + 0.08))
     log("rilievo ombreggiato...")
     img, bounds = hillshade_datauri(bbox)
-    target_hw = cfg["hardware"][cfg["target"]["hardware"]]
+    target_hw = search_mod.endpoint_hw(cfg, "target")
     existing_hw = cfg["hardware"]["existing"]
     def hw_json(hw, h_agl=None):
         tx = float(hw["tx_dbm"])
@@ -354,7 +363,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                 "erp_dbm": round(erp_dbm(tx_eff, gain, loss), 2),
                 "tx_limited": tx_eff < tx - 1e-9}
     radio = {
-        "target": hw_json(target_hw, cfg["target"]["h_agl"]),
+        "target": hw_json(target_hw, target.station.h_agl),
         "new": hw_json(new_hw), "existing": hw_json(existing_hw),
         "system_loss_db": Radio().system_loss_db,
         "regulatory": {"band": "869.4–869.65 MHz", "max_erp_mw": EU_869_MAX_ERP_MW,
@@ -362,8 +371,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                        "duty_cycle_pct": 10},
     }
     if source:
-        spec = cfg["source"]
-        radio["source"] = hw_json(cfg["hardware"][spec["hardware"]], spec["h_agl"])
+        radio["source"] = hw_json(search_mod.endpoint_hw(cfg, "source"), src_node.station.h_agl)
     origin = source or home
     title = cfg.get("title") or f"{origin['name'] if origin else 'Rete MeshCore'} → {target.name}"
     return {"generated": date.today().isoformat(), "engine": ENGINE_VERSION, "target": sites["target"], "source": source, "home": home,
@@ -371,10 +379,13 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
             "title": title, "minMargin": min_margin_db,
             "predictedStrong": float(cfg.get("backbone", {}).get("predicted_hop_strong_db",
                                                                   search_mod.PREDICTED_HOP_STRONG_DB)),
+            "coverage": {k: coverage[k] for k in ("covered", "solid", "searched", "network")},
+            "endpoints": {"source": search_mod.endpoint_kind(src_node),
+                          "target": search_mod.endpoint_kind(target)},
             "chains": chains, "alternatives": _alternatives_json(best, alt), "sites": sites, "existing": existing, "solar": solar, "radio": radio,
             "isolated": [_node_json(n) for n in dropped],
             "img": img, "bounds": bounds,
-            "stats": {"new_candidates": len(new), "backbone": 0 if source else len(backbone),
+            "stats": {"new_candidates": len(new), "backbone": coverage["network"],
                       "dormant": sum(n.role == "dormant" for n in reusable),
                       "isolated": len(dropped),
                       "links": len(L) // 2}}

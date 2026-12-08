@@ -9,6 +9,48 @@ Questa roadmap separa tre livelli che non vanno confusi:
 Il planner, finché non completa la Fase 2, va presentato come strumento di preselezione. Una tratta
 "promettente" richiede sempre una prova radio sul posto.
 
+## Direzione (2026-12-08): collegare due punti attraverso la rete esistente
+
+Lo strumento risponde a una domanda generale: **come collego A e B?**
+
+- **A** è un repeater esistente che il mio nodo raggiunge (vale come verificato, "dichiarato
+  dall'utente"), oppure un punto qualsiasi: in quel caso è un **companion basso** (palmare, 1,5 m).
+- **B** è un repeater esistente oppure un punto, anche lui un companion basso per default.
+- Prima risposta: A e B sono **già collegati** dalla rete esistente? Con quale percorso e con quale
+  evidenza (link osservati dal bot, previsti forti, previsti deboli)?
+- Se no: dove mettere il **minimo numero di repeater nuovi**, solari e in luoghi isolati, per
+  collegare quello che A raggiunge con quello che raggiunge B.
+
+Il caso Santa Fosca (rete vista dal bot → Thule) resta un caso particolare: A è la rete verificata.
+
+### Passo 1 — partenza e arrivo qualsiasi, verifica di copertura — fatto 2026-12-08 (motore 3.0)
+
+- [x] Endpoint come repeater della mappa (chiave pubblica) o come punto; un punto senza hardware
+  esplicito è un companion basso.
+- [x] Con una partenza esplicita, il grappolo di A: i repeater attivi raggiungibili da A con link
+  osservati dal bot o previsti, senza limite di salti, con lo stesso percorso "meno salti deboli"
+  della rete verificata. Ogni repeater del grappolo può fare da aggancio; i salti dal companion A
+  non contano come salti deboli della rete.
+- [x] Un link osservato dal bot fra due repeater vale anche come salto di una catena, anche se il
+  modello lo prevede debole.
+- [x] Se B è già raggiungibile senza salti deboli, niente ricerca di siti nuovi: il report dice
+  "già collegati" e mostra il percorso.
+- [x] Web app: partenza e arrivo scelti anche cliccando un repeater sulla mappa; companion basso
+  come default dei punti.
+
+### Passo 2 — il grappolo di B e il ponte fra i due
+
+- [ ] Grappolo di B (repeater che raggiungono B); la ricerca collega i due grappoli e non solo
+  un aggancio al punto B.
+- [ ] Zona dei siti nuovi: il corridoio fra i punti più vicini dei due grappoli, non un cerchio
+  attorno all'arrivo.
+- [ ] Report "non collegati": i due grappoli sulla mappa e la distanza minima fra loro.
+
+### Passo 3 — togliere le ipotesi venete
+
+- [ ] Niente lista `proven` fissa e niente riquadro della rete spostato verso sud-ovest nella web app.
+- [ ] Testi del report generali (oggi parlano di Mirano e Dolomiti).
+
 ## Fase 0 — correttezza immediata
 
 - [x] Correggere il filtro OSM delle strade con accesso veicolare vietato.

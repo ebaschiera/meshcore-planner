@@ -1,9 +1,12 @@
 # MeshCore Planner
 
-Pianificatore di catene di repeater [MeshCore](https://meshcore.co.uk) in montagna. Dati due punti
-(tipicamente una rete già esistente in pianura e una località alpina), cerca il **minimo numero di
-repeater solari nuovi** che li collegano con un margine radio robusto, preferendo siti **facili da
-raggiungere a piedi** e capaci di **reggere l'inverno** a energia solare.
+Pianificatore di collegamenti [MeshCore](https://meshcore.co.uk). Dati due punti A e B, dice se la
+**rete esistente li collega già** e, se no, cerca il **minimo numero di repeater solari nuovi** che
+li collegano con un margine radio robusto, preferendo siti **isolati, facili da raggiungere a piedi**
+e capaci di **reggere l'inverno** a energia solare.
+
+A è un repeater esistente che il proprio nodo raggiunge, un punto qualsiasi (un companion basso) o la
+rete verificata dal meshcore-bot. B è un punto (companion basso o nodo fisso) o un repeater esistente.
 
 Caso guida: rete esistente del Veneto (Mirano, Valbelluna) → Santa Fosca, Val Fiorentina (BL).
 
@@ -131,6 +134,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | 2.0 | 2026-12-07 | Nuovo criterio di graduatoria: ogni salto solo previsto sotto 30 dB fra l'aggancio e la rete verificata conta come un nodo nuovo (`predicted_hop_strong_db`, `predicted_hop_cost`). A parità di conto vince la catena con meno salti deboli: 2 nodi nuovi con aggancio verificato battono 1 nodo con aggancio presunto. Scenari Santa Fosca invariati. |
 | 2.1 | 2026-12-07 | Ricerca multi-hop al posto dei casi fissi 0/1/2 relay: fino a `max_relays` nodi intermedi (default nodi nuovi + 1), link calcolati su richiesta. Stessa graduatoria; possono comparire catene con più relay riutilizzati o più di 2 nodi nuovi (web app fino a 3). Scenari Santa Fosca invariati. |
 | 2.2 | 2026-12-07 | Il percorso di ogni repeater verso la rete verificata è quello con meno salti deboli solo previsti, non più quello con meno salti: un aggancio può risultare verificato o meno penalizzato. Nuove alternative accanto alla graduatoria: frontiera di Pareto, margine massimo, accesso più facile e soluzione ridondata senza relay in comune. Graduatoria degli scenari Santa Fosca invariata. |
+| 3.0 | 2026-12-08 | Partenza e arrivo possono essere repeater della mappa; un punto senza hardware è un companion basso (1,5 m). Con una partenza esplicita contano tutti i repeater attivi che la partenza raggiunge, con link osservati o previsti e senza limite di salti, e ognuno può fare da aggancio. Un link visto dal bot vale anche come salto di catena. Se l'arrivo è già raggiunto senza salti deboli, la ricerca di siti nuovi non parte e il report dice "già collegati". Scenari Santa Fosca invariati. |
 
 ## Dati esterni
 
@@ -191,9 +195,10 @@ scenario.
 
 ### Web app
 
-Interfaccia per uso personale in LAN: si sceglie la destinazione sulla mappa, con partenza dalla rete
-esistente o da un punto a scelta, si impostano antenne, settore utile, raggio di ricerca, tempo a
-piedi, difficoltà e numero di nodi nuovi. Il calcolo gira in coda, un job alla volta. Il risultato è
+Interfaccia per uso personale in LAN. Partenza: la rete verificata dal bot, un repeater esistente che
+il proprio nodo raggiunge, o un punto (companion). Arrivo: un punto (companion basso o nodo fisso con
+verifica solare) o un repeater esistente; i repeater si scelgono cliccandoli sulla mappa. Si impostano
+antenne, settore utile, raggio di ricerca, tempo a piedi, difficoltà e numero di nodi nuovi. Il calcolo gira in coda, un job alla volta. Il risultato è
 lo stesso report della riga di comando, servito su `/r/<id>`. Lo storico è in `out/jobs/<id>/`.
 
 ```bash
@@ -210,7 +215,9 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 
 | Sezione | Contenuto |
 |---|---|
-| `[target]` (e `[source]` opzionale) | nome, coordinate, altezza antenna, settore di azimut utile, profilo hardware, incertezza di posizione |
+| `[target]` (e `[source]` opzionale) | un repeater della mappa (`repeater` = prefisso della chiave pubblica, `name` opzionale) oppure un punto: nome, coordinate, altezza antenna, settore di azimut utile, profilo hardware (senza: companion basso; `companion = true` per dichiararlo con un hardware proprio), incertezza di posizione |
+| `[network]` | con `[source]`: riquadro in cui leggere i repeater esistenti (default `[gap].bbox`) |
+| `[coverage]` | `search_if_covered` (false): cerca siti nuovi anche se l'arrivo è già raggiunto senza salti deboli |
 | `[freshness]` | finestre relative in giorni: attivo, dormiente, tolleranza per orologi nel futuro |
 | `[backbone]` | riquadro della rete esistente, classi di freschezza ammesse, lista `proven` di repeater verificati, uso dei dati del bot, giorni di silenzio dopo cui il bot non verifica più (`bot_recent_days`, 7), margine sotto cui un salto solo previsto verso la rete verificata conta come nodo nuovo (`predicted_hop_strong_db`, 30 dB) e quanto conta (`predicted_hop_cost`, 1; 0 lo ignora) |
 | `[gap]` | riquadro in cui cercare siti nuovi e repeater dormienti riutilizzabili |
@@ -222,8 +229,11 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 `config/transmitters.toml` raccoglie i siti trasmittenti verificati a mano. Vale per tutti gli scenari
 e per la web app e prevale sui tag OSM entro 50 m.
 
-Senza `[source]` la catena parte dalla rete esistente. Con `[source]` collega due punti qualsiasi e
-può usare i repeater attivi dell'area come intermedi.
+Senza `[source]` la catena parte dalla rete verificata (lista `proven` e bot). Con `[source]` parte da
+A: contano come rete di partenza i repeater attivi che A raggiunge (link osservati dal bot o previsti,
+senza limite di salti); gli altri repeater attivi possono fare da relay. In entrambi i casi il primo
+risultato è la **verifica di copertura**: se l'arrivo è già raggiunto senza salti deboli solo previsti,
+i siti nuovi non vengono cercati.
 
 ## Struttura del repository
 

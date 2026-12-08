@@ -4,4 +4,4 @@
 # alter the recommended chains (thresholds, empirical losses, search key order, candidate, access or
 # radio rules) and add a line to "Versioni del motore" in README.md. MAJOR: new criteria or physics;
 # MINOR: parameter tweaks. UI, wording and performance changes with identical results do not bump it.
-ENGINE_VERSION = "2.2"
+ENGINE_VERSION = "3.0"

@@ -30,6 +30,7 @@
   --img-filter: brightness(.62) contrast(1.08) saturate(.8); color-scheme: dark }
 
 * { box-sizing: border-box }
+[hidden] { display: none !important }
 body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--f-body);
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 28px 56px }
@@ -150,7 +151,7 @@ table.solar { font-size: .8rem } table.solar td:first-child { white-space: nowra
     <div class="detail" id="detail"></div>
   </section>
 
-  <section style="display:grid;gap:14px">
+  <section id="sites-sec" style="display:grid;gap:14px">
     <h2>Siti della catena selezionata</h2>
     <p class="muted">Per ogni sito, quante ore all'anno il nodo resta spento con ciascuna soluzione di batteria: media su 8 inverni (2016–2023), pannello 5 W, consumo 1 Wh al giorno salvo dove indicato; batteria P1-Pro 49.6 Wh, LTO 40 Wh.</p>
     <div class="sites" id="sites"></div>
@@ -186,27 +187,39 @@ $("#gen").textContent = (D.discreet ? "solo siti senza strutture · " : "") + "c
 $("h1").textContent = D.title;
 const c1 = D.chains[0];
 const listIt = a => a.length < 2 ? (a[0] ?? "") : a.slice(0, -1).join(", ") + " e " + a.at(-1);
+// what the chains start from: the verified network, or the departure and what it reaches
+const NET = D.source ? "la partenza" : "la rete verificata";
+const NET_TO = D.source ? "alla partenza" : "alla rete verificata";
+function coverageLine() {
+  const C = D.coverage;
+  if (!C) return "";
+  const from = D.source ? short(D.source.name) : "La rete esistente";
+  if (!C.covered) return `${from}${D.source ? ", con i repeater che raggiunge," : ""} non arriva ancora a ${short(D.target.name)}. `;
+  if (C.solid) return `${D.source ? `${from} e ${short(D.target.name)} sono` : `${short(D.target.name)} è`} già collegat${D.source ? "i" : "o"} dalla rete esistente, senza salti deboli solo previsti${C.searched ? "" : ": i siti per repeater nuovi non sono stati cercati"}. `;
+  return `${short(D.target.name)} è raggiungibile dalla rete esistente solo con salti deboli mai osservati: le catene con repeater nuovi sono un'alternativa più sicura. `;
+}
 function lede(c) {
   const news = c.nodes.filter(k => D.sites[k].role === "new").map(k => short(name(k)));
   const hook = short(name(c.nodes[0]));
   const need = news.length === 0 ? "Non servono repeater nuovi"
     : `Serv${news.length === 1 ? "e 1 repeater nuovo" : `ono ${news.length} repeater nuovi`}, su ${listIt(news)}`;
-  const via = D.source ? `, da ${hook}`
-    : `, collegat${news.length === 1 ? "o" : "i"} alla rete esistente tramite ${hook}${c.proven ? "" : " (collegamento alla rete solo previsto)"}`;
+  const via = c.nodes[0] === "source" ? `, dalla partenza`
+    : `, collegat${news.length === 1 ? "o" : "i"} ${NET_TO} tramite ${hook}${c.proven ? "" : ` (collegamento ${NET_TO} solo previsto)`}`;
   const longest = c.hops.reduce((a, h) => h.km > a.km ? h : a);
   const quality = c.worstVerdict === "reliable"
     ? "Tutti i salti hanno margine sufficiente secondo il modello"
     : `Il salto più debole è ${VERD[c.worstVerdict][1]} (${c.worst.toFixed(1)} dB)`;
-  return `${need}${news.length ? via : ""}. ${quality}; la tratta più lunga (${short(name(longest.from))} → ${short(name(longest.to))}, ${longest.km} km) va provata sul posto.`;
+  const covered = D.coverage?.solid && !news.length;     // coverageLine already says it
+  return `${coverageLine()}${covered ? "" : need + (news.length ? via : "") + ". "}`.trimEnd() + ` ${quality}; la tratta più lunga (${short(name(longest.from))} → ${short(name(longest.to))}, ${longest.km} km) va provata sul posto.`;
 }
 $("#lede").textContent = lede(c1);
 if (D.source) {
-  $("#lg-active").textContent = "repeater attivo";
-  $("#lg-predicted").hidden = true;
-  $("#note-reach").innerHTML = "<b>Rete esistente</b>: i repeater esistenti possono essere usati come nodi intermedi. Antenne e altezze sono stimate.";
+  $("#lg-active").textContent = "raggiunto dalla partenza";
+  $("#note-reach").innerHTML = "<b>Rete esistente</b>: contano i repeater attivi che la partenza raggiunge, con link visti dal bot nei percorsi reali o previsti dal modello, senza limite di salti. Gli altri repeater attivi possono fare da relay in una catena con repeater nuovi. I collegamenti solo previsti restano ipotesi (antenne e altezze stimate: 3 dBi, 3 m). Clic su un repeater della mappa per vederne il percorso.";
 }
 const walks = c1.nodes.filter(k => D.sites[k].role === "new").map(k => D.sites[k].walk);
 $("#facts").innerHTML = [
+  ...(D.coverage ? [[D.coverage.covered ? (D.coverage.solid ? "già collegati" : "collegati, deboli") : "non collegati", "con la sola rete esistente"]] : []),
   [c1.new, c1.new === 1 ? "repeater nuovo" : "repeater nuovi"],
   [c1.worst.toFixed(1) + " dB", `margine del salto più debole (soglia ${D.minMargin} dB)<button class="q" aria-controls="mhelp" aria-expanded="false" title="Che cos'è il margine?">?</button>`],
   ...(walks.length ? [[Math.max(...walks) + " min", "a piedi fino al sito più lontano dalla strada"]] : []),
@@ -229,7 +242,8 @@ function existStyle(n) {
 // ---------- reach: how each existing repeater is tied to the proven network ----------
 const BYKEY = {};
 for (const n of [...D.existing, ...Object.values(D.sites)]) BYKEY[n.key] ??= n;
-const SRC = {lista: "nella catena verificata a mano", bot: "visto nei percorsi reali dei pacchetti (meshcore-bot)"};
+const SRC = {lista: "nella catena verificata a mano", bot: "visto nei percorsi reali dei pacchetti (meshcore-bot)",
+             partenza: "punto di partenza", utente: "repeater di partenza, raggiunto dal tuo nodo"};
 function reachPath(n) {            // [n, via, via-of-via, ..., proven node]
   const out = [n], seen = new Set([n.key]);
   while (out.at(-1).reach?.via && BYKEY[out.at(-1).reach.via] && !seen.has(out.at(-1).reach.via)) {
@@ -239,19 +253,20 @@ function reachPath(n) {            // [n, via, via-of-via, ..., proven node]
 }
 function reachStep(n) {            // one line: how n is tied to the previous node towards the network
   const r = n.reach;
-  if (n.role === "existing") return "repeater attivo: collegamento da verificare";
+  if (n.role === "existing") return D.source ? "repeater attivo non raggiunto dalla partenza: utilizzabile come relay" : "repeater attivo: collegamento da verificare";
   if (!r) return n.role === "dormant" ? "dormiente: usato solo come relay, collegamento da verificare" : "collegamento non registrato";
   if (r.how === "proven") return "verificato: " + (r.src?.length ? r.src.map(x => SRC[x] || x).join(" e ") : "nodo di partenza");
   if (r.how === "observed") return `link con ${esc(r.via_name)} visto dal bot · <span class="num">${r.km} km</span>`;
+  if (r.endpoint) return `previsto da ${esc(r.via_name)} · <span class="num">${r.km} km, margine ${r.margin} dB</span> (${VERD[r.verdict]?.[1] ?? r.verdict})`;
   return `solo previsto da ${esc(r.via_name)} · <span class="num">${r.km} km, margine ${r.margin} dB</span> (${VERD[r.verdict]?.[1] ?? r.verdict})`;
 }
 function reachSummary(n) {
   const r = n.reach;
   if (!r) return reachStep(n);
   if (r.how === "proven") return reachStep(n);
-  const pred = reachPath(n).filter(x => x.reach?.how === "predicted").length;
-  return pred ? `collegato alla rete verificata con ${r.depth} ${r.depth === 1 ? "salto" : "salti"}, ${pred} solo ${pred === 1 ? "previsto" : "previsti"}`
-              : `collegato alla rete verificata da link osservati (${r.depth} ${r.depth === 1 ? "salto" : "salti"})`;
+  const pred = reachPath(n).filter(x => x.reach?.how === "predicted" && !x.reach.endpoint).length;
+  return pred ? `collegato ${NET_TO} con ${r.depth} ${r.depth === 1 ? "salto" : "salti"}, ${pred} solo ${pred === 1 ? "previsto" : "previsti"} fra repeater`
+              : `collegato ${NET_TO} da link osservati${D.source && D.endpoints?.source !== "repeater" ? " e dal link della partenza" : ""} (${r.depth} ${r.depth === 1 ? "salto" : "salti"})`;
 }
 function reachListHTML(n) {        // from the proven node down to n
   return `<ol>${reachPath(n).reverse().map(x => `<li><b>${esc(short(x.name))}</b> — ${reachStep(x)}</li>`).join("")}</ol>`;
@@ -352,7 +367,7 @@ function pill(v) { const [c, t] = VERD[v]; return `<span class="pill ${c}">${t}<
 function hookLabel(c) {
   const h = D.sites[c.nodes[0]];
   if (!h.reach || h.reach.how === "proven") return "aggancio presunto";
-  const pred = reachPath(h).filter(x => x.reach?.how === "predicted").length;
+  const pred = reachPath(h).filter(x => x.reach?.how === "predicted" && !x.reach.endpoint).length;
   const weak = c.weakPredictedHops || 0;
   return pred ? `aggancio presunto · ${pred} ${pred === 1 ? "salto previsto" : "salti previsti"}`
                 + (weak ? ` · ${weak === 1 ? "uno conta" : `${weak} contano`} come nodo nuovo` : "")
@@ -360,11 +375,11 @@ function hookLabel(c) {
 }
 // the order of search.ChainScore, in words
 const RANK_CRITERIA = [
-  `meno repeater nuovi, contando come un repeater nuovo ogni salto solo previsto sotto ${D.predictedStrong ?? 30} dB fra l'aggancio e la rete verificata`,
+  `meno repeater nuovi, contando come un repeater nuovo ogni salto solo previsto sotto ${D.predictedStrong ?? 30} dB fra l'aggancio e ${NET}`,
   "salto più debole promettente prima di marginale",
   "meno repeater dormienti",
-  "meno salti deboli solo previsti verso la rete verificata: a parità, un repeater nuovo in più batte un aggancio presunto",
-  "meno salti solo previsti verso la rete verificata, anche forti",
+  `meno salti deboli solo previsti verso ${NET}: a parità, un repeater nuovo in più batte un aggancio presunto`,
+  `meno salti solo previsti verso ${NET}, anche forti`,
   "meno siti nuovi vicini a trasmettitori potenti",
   "meno siti nuovi con strutture, rifugi o aree protette (se si preferiscono i siti discreti)",
   "cammino più breve fino al sito più lontano dalla strada, a scaglioni di 15 minuti",
@@ -401,7 +416,7 @@ function renderList(sel) {
         <span class="eyebrow">Catena ${c.rank}</span>
         <span class="route">${esc(route)}</span>
         <span class="meta"><span class="pill ${VERD[c.worstVerdict][0]} num" title="salto più debole: ${VERD[c.worstVerdict][1]}">salto più debole ${c.worst.toFixed(1)} dB</span>
-          ${D.source || c.proven ? "" : `<span class="pill warn">${hookLabel(c)}</span>`}
+          ${c.proven ? "" : `<span class="pill warn">${hookLabel(c)}</span>`}
           ${c.robust ? "" : `<span class="pill bad">nel caso peggiore non chiude</span>`}
           ${c.rfRisk ? `<span class="pill warn">${c.rfRisk === 1 ? "1 sito vicino a trasmettitori" : `${c.rfRisk} siti vicini a trasmettitori`}</span>` : ""}
           ${c.nonDiscreet ? `<span class="pill neutral">${c.nonDiscreet === 1 ? "1 sito non discreto" : `${c.nonDiscreet} siti non discreti`}</span>` : ""}
@@ -430,25 +445,25 @@ function heardLine(n) {
 }
 function renderDetail(c) {
   const hook = D.sites[c.nodes[0]];
-  const predicted = hook.reach && reachPath(hook).some(x => x.reach?.how === "predicted");
+  const predicted = hook.reach && reachPath(hook).some(x => x.reach?.how === "predicted" && !x.reach.endpoint);
   const bot = hook.botPaths ? `visto dal bot in <span class="num">${hook.botPaths}</span> percorsi su ${hook.botDays} ${hook.botDays === 1 ? "giorno" : "giorni"}` + (hook.botSilentSince ? `, ma <b>il bot non lo sente dal ${esc(hook.botSilentSince)}</b>` : "") : "";
   const r = hook.reach;
   const status = r?.how === "proven"
     ? `verificato (${bot || (r.src?.includes("lista") ? "nella catena controllata a mano" : "nodo di partenza")})`
     : r ? reachSummary(hook) + (bot ? `; ${bot}` : "") : reachStep(hook);
-  const reachBox = D.source ? "" : `<div class="reach">
-    <p>Aggancio alla rete: <b>${esc(short(hook.name))}</b>, ${status}.</p>
+  const reachBox = c.nodes[0] === "source" ? "" : `<div class="reach">
+    <p>${D.source ? "Aggancio" : "Aggancio alla rete"}: <b>${esc(short(hook.name))}</b>, ${status}.</p>
     ${r && r.depth > 0 ? reachListHTML(hook) : ""}
-    ${c.altHooks?.length ? `<p class="muted" style="font-size:.85rem;margin:4px 0 0">Altri agganci possibili con gli stessi siti nuovi:</p>
+    ${c.altHooks?.length ? `<p class="muted" style="font-size:.85rem;margin:4px 0 0">${c.new ? "Altri agganci possibili con gli stessi siti nuovi:" : "Altri repeater della rete che raggiungono l’arrivo:"}</p>
       <div class="tbl"><table class="alts">
       <thead><tr><th>Repeater</th><th>Distanza</th><th>Margine</th><th>Percorsi bot</th></tr></thead>
       <tbody>${c.altHooks.map(a => `<tr><td>${esc(short(a.name))}</td><td class="num">${a.km} km</td><td class="num">${a.margin} dB</td><td class="num">${a.botPaths}</td></tr>`).join("")}</tbody></table></div>` : ""}
-    ${predicted ? `<p class="muted" style="font-size:.82rem">I salti “solo previsti” fra repeater esistenti non sono mai stati osservati. Prima di contarci, verificarli: vicini del repeater d'aggancio, oppure un trace dalla rete verificata.</p>` : ""}
+    ${predicted ? `<p class="muted" style="font-size:.82rem">I salti “solo previsti” fra repeater esistenti non sono mai stati osservati. Prima di contarci, verificarli: vicini del repeater d'aggancio, oppure un trace da ${NET}.</p>` : ""}
   </div>`;
   $("#detail").innerHTML = reachBox + `<h2>Tratte della catena ${c.rank}</h2>` + c.hops.map(h => `
     <div class="hop">
       <div class="hop-head"><h3>${esc(short(name(h.from)))} → ${esc(short(name(h.to)))}</h3>
-        <span>${pill(h.verdict)} <span class="mono">${h.km} km · margine ${h.margin} dB · Fresnel min ${h.f1}</span></span></div>
+        <span>${h.observed ? '<span class="pill ok" title="Due repeater visti adiacenti nei percorsi reali dei pacchetti: il link ha funzionato, qualunque sia la previsione">osservato dal bot</span>' : pill(h.verdict)} <span class="mono">${h.km} km · margine ${h.observed ? "previsto " : ""}${h.margin} dB · Fresnel min ${h.f1}</span></span></div>
       ${profileSVG(h.profile, name(h.from), name(h.to))}
       <details><summary class="muted">Dettagli radio e provenienza degli input</summary>
         <ul style="font-size:.82rem">
@@ -472,13 +487,13 @@ function robustnessHTML(c) {
     pes.pass ? '<span class="pill ok">il link chiude</span>' : '<span class="pill bad">il link non chiude</span>'));
   if (nom) rows.push(row("nominale", nom.worst, pill(verdictOf(nom.worst)), true));
   if (fav) rows.push(row("favorevole", fav.worst, pill(verdictOf(fav.worst))));
-  for (const a of c.antennaScenarios.filter(a => !a.base))
+  for (const a of c.antennaScenarios.filter(a => !a.base && c.new))
     rows.push(row(`nominale, repeater nuovi con antenna ${a.gain.toFixed(0)} dBi`, a.worst, pill(a.verdict)));
   const base = c.antennaScenarios.find(a => a.base);
   const assume = [
     pes && `<b>Caso peggiore</b>: curvatura k = ${pes.k}, antenne ${signed(pes.heightDelta)} m, perdite ${signed(pes.systemLossDelta)} dB e la posizione peggiore entro l'incertezza di ciascun sito, tutto insieme; basta che il link chiuda (≥ ${pes.threshold} dB).`,
     fav && `<b>Favorevole</b>: k = ${fav.k}, antenne ${signed(fav.heightDelta)} m, perdite ${signed(fav.systemLossDelta)} dB, il punto migliore entro il raggio di micro-siting.`,
-    base && `Le righe con antenne diverse cambiano solo il guadagno dei repeater nuovi (configurati a ${base.gain.toFixed(0)} dBi).`,
+    base && c.new && `Le righe con antenne diverse cambiano solo il guadagno dei repeater nuovi (configurati a ${base.gain.toFixed(0)} dBi).`,
   ].filter(Boolean).join(" ");
   return `<div class="reach"><h2>Quanto è solida la catena ${c.rank}</h2>
     <div class="tbl"><table>
@@ -545,7 +560,8 @@ function solarHTML(sol) {
   return `<ul class="solar-sum">${summary}</ul>${offTable}${star}${why}`;
 }
 function renderSites(c) {
-  const keys = c.nodes.filter(k => D.sites[k].role === "new").concat(["target"]);
+  const keys = c.nodes.filter(k => D.sites[k].role === "new").concat(D.solar.target ? ["target"] : []);
+  $("#sites-sec").hidden = !keys.length;
   $("#sites").innerHTML = keys.map(k => {
     const s = D.sites[k], sol = D.solar[k];
     const isT = k === "target";
