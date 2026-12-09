@@ -1,0 +1,58 @@
+Taratura con l'analyzer MeshCore Italia (CoreScope), raccolta 2026-12-07 07:58 - 2026-12-09 07:58 UTC
+==================================================================================================
+Fonte: https://analyzer.meshcoreitalia.it/api/packets?expand=observations, 360 scaricamenti ogni
+8 minuti per 48 ore, più i 15 del campione del 2026-12-06 (l'API conserva ~10 minuti di pacchetti).
+Dati grezzi in cache/analyzer/ (non versionati). Metodo e filtri identici al campione del 2026-12-06
+(data/calibration_analyzer_2026-12-06.txt): hop con hash >= 2 byte univoci, osservatori posizionati
+sul preset EU, tratte 0,3-150 km coperte dal DEM, potenza = RSSI + min(SNR, 0), mediana per tratta,
+stazioni standard e 15 dB di perdita empirica, escluse le tratte più forti dello spazio libero.
+
+ricezioni flood con SNR/RSSI: 989 952; tratte distinte utilizzabili prima del filtro spazio libero: 367
+scartate: hash a 1 byte 294 808, osservatore senza posizione 139 773, distanza 85 752, hash ambiguo o
+sconosciuto 10 241, trasmettitore senza posizione 3 247, nessun trasmettitore 3 072, fuori DEM 2 192
+
+escluse 46 tratte più forti dello spazio libero (posizione dichiarata errata)
+tratte: 321, ricezioni: 365584, osservatori: 56
+
+modello bull (residuo = misurato - previsto; previsto include 15 dB di perdita empirica)
+  tutte                              n= 321  residuo mediano   -0.7 dB  IQR  -15.8.. +16.3  dev.std  22.7  Spearman +0.25
+  previste > -120 dBm (non troncate) n= 181  residuo mediano  -14.0 dB  IQR  -25.5..  +0.8  dev.std  19.2  Spearman +0.28
+    clear                            n=  65  residuo mediano  -10.3 dB  IQR  -23.1..  +2.7  dev.std  18.6  Spearman +0.48
+    partial                          n=  78  residuo mediano  -17.0 dB  IQR  -28.5..  -5.9  dev.std  17.9  Spearman +0.18
+    obstructed                       n=  38  residuo mediano   -5.6 dB  IQR  -21.7..  +6.4  dev.std  20.5  Spearman +0.02
+    0-10 km                          n= 118  residuo mediano  -15.3 dB  IQR  -30.5..  +1.2  dev.std  20.8  Spearman +0.30
+    10-30 km                         n=  36  residuo mediano  -16.9 dB  IQR  -23.2..  -4.0  dev.std  13.1  Spearman +0.41
+    30-60 km                         n=  24  residuo mediano   -3.4 dB  IQR  -14.4.. +12.2  dev.std  14.1  Spearman +0.11
+
+modello itm (residuo = misurato - previsto; previsto include 15 dB di perdita empirica)
+  tutte                              n= 321  residuo mediano   +0.9 dB  IQR  -15.9.. +24.8  dev.std  28.2  Spearman +0.24
+  previste > -120 dBm (non troncate) n= 181  residuo mediano  -13.4 dB  IQR  -23.7..  -0.8  dev.std  18.4  Spearman +0.31
+    clear                            n=  66  residuo mediano   -8.4 dB  IQR  -23.1..  +3.7  dev.std  18.8  Spearman +0.45
+    partial                          n=  84  residuo mediano  -17.8 dB  IQR  -27.4..  -5.3  dev.std  17.0  Spearman +0.17
+    obstructed                       n=  31  residuo mediano  -13.7 dB  IQR  -22.5..  +5.8  dev.std  19.7  Spearman +0.04
+    0-10 km                          n= 111  residuo mediano  -14.1 dB  IQR  -30.3..  -0.8  dev.std  20.3  Spearman +0.36
+    10-30 km                         n=  34  residuo mediano  -18.3 dB  IQR  -24.6..  -7.0  dev.std  12.9  Spearman +0.48
+    30-60 km                         n=  28  residuo mediano   -5.9 dB  IQR  -17.6..  +3.7  dev.std  13.4  Spearman +0.17
+    60-150 km                        n=   8  residuo mediano   +0.6 dB  IQR   -8.0.. +18.9  dev.std  14.6  Spearman +0.55
+
+modello fspl (residuo = misurato - previsto; previsto include 15 dB di perdita empirica)
+  tutte                              n= 321  residuo mediano  -18.5 dB  IQR  -28.3..  -4.7  dev.std  18.1  Spearman +0.24
+  previste > -120 dBm (non troncate) n= 311  residuo mediano  -19.1 dB  IQR  -29.0..  -5.8  dev.std  18.1  Spearman +0.24
+    clear                            n=  65  residuo mediano  -10.3 dB  IQR  -23.1..  +2.7  dev.std  18.4  Spearman +0.50
+    partial                          n=  89  residuo mediano  -21.5 dB  IQR  -31.7.. -10.4  dev.std  19.0  Spearman +0.14
+    obstructed                       n= 157  residuo mediano  -20.2 dB  IQR  -29.1..  -8.7  dev.std  16.8  Spearman +0.18
+    0-10 km                          n= 168  residuo mediano  -24.0 dB  IQR  -39.4.. -11.2  dev.std  19.3  Spearman +0.22
+    10-30 km                         n=  70  residuo mediano  -20.9 dB  IQR  -27.3.. -10.3  dev.std  12.3  Spearman +0.21
+    30-60 km                         n=  53  residuo mediano   -7.8 dB  IQR  -18.9..  +2.6  dev.std  13.2  Spearman -0.09
+    60-150 km                        n=  20  residuo mediano   -3.1 dB  IQR  -16.4.. +17.7  dev.std  14.4  Spearman +0.40
+
+per attribuzione del trasmettitore (Bullington, non troncate):
+  advert_diretto                     n= 116  residuo mediano  -11.7 dB  IQR  -23.2..  +2.7  dev.std  19.2  Spearman +0.32
+  hop2                               n=   6  residuo mediano  -33.3 dB  IQR  -33.7.. -24.0  dev.std   8.0  Spearman -0.14
+  hop3                               n=  59  residuo mediano  -15.2 dB  IQR  -25.6..  -1.0  dev.std  18.9  Spearman +0.11
+
+abilità del modello a parità di osservatore (Spearman dentro ogni osservatore con >= 5 tratte):
+  media pesata: +0.19 su 13 osservatori
+  (scarto mediano per osservatore da -37 a +18 dB: la stazione ricevente pesa quanto il percorso)
+
+margine previsto (Bullington) delle tratte ricevute: <0 dB 93, 0-10 45, >=10 183

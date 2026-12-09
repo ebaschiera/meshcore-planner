@@ -135,6 +135,10 @@ Analyzer MeshCore Italia (2026-12-06, `data/calibration_analyzer_2026-12-06.txt`
 RSSI misurato da 49 osservatori. Modello ottimista di ~14 dB oltre la perdita di sistema (dev. std 19 dB),
 meno sulle tratte lunghe (-4 dB a 30-60 km, n = 18). Servono una raccolta di più giorni, concordata con
 MeshCore Italia, e posizioni verificate degli osservatori prima di usarlo per tarare.
+Raccolta di 48 ore (2026-12-09, `data/calibration_analyzer_2026-12-09.txt`): 989 952 ricezioni ma solo
+321 tratte (la rete è stabile, più tempo non porta tratte nuove). Stesso risultato: -14,0 dB in mediana,
+-3 dB a 30-60 km (n = 24). Proposta: perdita e margine invariati. Il passo utile ora sono osservatori verificati e
+prove sul campo, non altre raccolte passive.
 
 Negativi deboli (2026-12-06, `data/calibration_negatives_2026-12-06.txt`): 13 giorni di advert del bot,
 109 repeater ben osservati, 1624 coppie entro 60 km (346 osservate). La frazione osservata cresce col

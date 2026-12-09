@@ -731,3 +731,23 @@ meshcore-planner/
     scenario_santa_fosca.yaml
   cache/                  # DEM, OSM, nodi, PVGIS
 ```
+
+### 2026-12-09: raccolta di 48 ore dall'analyzer MeshCore Italia
+- Raccolta dal 2026-12-07 07:58 al 2026-12-09 07:58 UTC: 360 scaricamenti ogni 8 minuti, nessun errore
+  né buco. 989 952 ricezioni flood con RSSI/SNR (23 volte il campione di 2 ore). Stessi filtri e metodo
+  del 2026-12-06. Riepilogo: `data/calibration_analyzer_2026-12-09.txt`.
+- Le tratte distinte crescono poco: 367 utilizzabili (231 in 2 ore), 321 dopo il filtro spazio libero
+  (46 escluse), 56 osservatori. La rete è stabile: in 2 ore si vedono già quasi tutte le tratte attive,
+  e più tempo aggiunge ricezioni, non tratte nuove. Su questa strada le tratte lunghe non aumentano.
+- Risultato (Bullington, tratte previste > -120 dBm, n = 181): modello ottimista di 14,0 dB in mediana
+  oltre ai 15 dB di perdita di sistema, dev. std 19 dB, Spearman +0,28. È lo stesso valore del campione
+  di 2 ore (13,8 dB): il dato è stabile. In vista -10 dB (Spearman +0,48), Fresnel parziale -17 dB.
+- Per distanza: -15 dB sotto 10 km, -17 dB a 10-30 km, -3 dB a 30-60 km (n = 24, IQR -14..+12).
+  ITM: -6 dB a 30-60 km (n = 28), +1 dB a 60-150 km (n = 8). Le tratte lunghe sono quasi tutte fra
+  repeater ben piazzati, e lì i 15 dB reggono. Le tratte brevi passano da osservatori urbani o al chiuso.
+- La stazione ricevente pesa quanto il percorso: lo scarto mediano dei 13 osservatori con almeno 5
+  tratte va da -37 a +18 dB, e a parità di osservatore lo Spearman medio è solo +0,19.
+- Proposta: lasciare invariati perdita di sistema (15 dB) e margine "affidabile" (10 dB). Il dato aggiuntivo
+  conferma che per la pianificazione fra repeater, a 30 km e oltre, la perdita è giusta entro pochi dB.
+  Per tarare davvero servono posizioni e stazioni verificate degli osservatori o prove sul campo, non
+  altre ore di raccolta passiva.
