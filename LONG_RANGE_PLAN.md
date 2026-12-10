@@ -1,7 +1,7 @@
 # Piano: collegamenti a lunga distanza
 
-Scritto il 2026-12-08 (motore 3.2). Passi A e B fatti il 2026-12-10 (motore 4.0), passo C lo stesso
-giorno (motore 4.1): vedi "Stato" in fondo. Obiettivo dichiarato: collegare due punti qualsiasi in Europa attraverso
+Scritto il 2026-12-08 (motore 3.2). Passi A e B fatti il 2026-12-10 (motore 4.0), passi C e D lo
+stesso giorno (motori 4.1 e 4.2): vedi "Stato" in fondo. Obiettivo dichiarato: collegare due punti qualsiasi in Europa attraverso
 la rete MeshCore esistente, anche a centinaia di km, nella web app (container con `mem_limit: 2g`) e in
 tempi di minuti.
 
@@ -107,7 +107,7 @@ Ogni passo si chiude con test, scenari Santa Fosca confrontati e una misura su c
 | A ✓ | Link compatti in memoria, controllo della memoria con stop pulito | no | Brunico a 4 nodi sotto 2 GB |
 | B ✓ | Ricerca a etichette accanto a `find_chains` (`[search].engine`), alternative ricalcolate | sì, motore 4.0 | uguale a `find_chains` sui criteri esatti in migliaia di grafi casuali (come per la 2.1); Santa Fosca e Brunico uguali o migliori |
 | C ✓ | Espansione pigra con A\* e controllo grossolano dei link | no, se il controllo non scarta link buoni (4.1 per una correzione) | stessi risultati di B, link calcolati e tempi a confronto |
-| D | Corridoio a nastro, cache dei siti per riquadro, via il tetto di 1 grado quadrato | sì | casi da 150, 200 e 300 km; tempi con cache fredda e calda |
+| D ✓ | Corridoio a nastro, cache dei siti per riquadro, via il tetto di 1 grado quadrato | sì (4.2) | casi da 150, 200 e 300 km; tempi con cache fredda e calda |
 | E | Limite della web app alzato per gradi (120 → 200 → 300 km) e via il "nodi nuovi al massimo" | — | ogni gradino misurato nel container |
 | F | Due livelli (passo 4 sopra) | sì | solo se D non basta |
 
@@ -186,3 +186,24 @@ Lubiana (circa 200 km). Oltre i 200 km vanno scelti dove la mappa ha reti a entr
   chiudere la catena. Il costo che resta è un controllo rapido per ogni coppia entro 60 km: 361 mila
   con 4 nodi. Se nel passo D diventa il collo di bottiglia, il prossimo passo è un controllo ancora
   più grossolano (passo 20, ~600 m) prima di quello a 200 m, o il passo 4 del piano.
+
+### 2026-12-10: passo D (motore 4.2)
+
+- Siti costruiti e salvati per riquadro da 0,25° (`candidates.tile_sites`, `cache/sites/`), con i
+  dintorni del riquadro per distanze, tralicci e rete sentieri (~13 km). Filtri dello scenario e
+  trasmettitori noti si applicano dopo la cache, come previsto. Accesso calcolato sul riquadro
+  allargato (`access.build_box`) dai riquadri OSM tenuti in memoria in forma compatta.
+- Fascia lungo il tratto fra le reti (`search.ribbon`): i riquadri che la toccano, i siti dentro la
+  fascia, senza tetto di area. Il ritocco "allargare la fascia dove il tratto non ha siti" non è fatto:
+  nei casi provati non è servito.
+- Misure in `PLAN.md`: Innsbruck (136 km, reti a 135 km) e Salisburgo (199 km, reti a 126 km) trovano
+  catene con 4 nodi nuovi. Primo calcolo 13-15 minuti, quasi tutti di rete, per 32-33 riquadri; con
+  i riquadri pronti 90 s. Memoria massima del processo principale 0,98 GB. Graz (276 km) è già
+  raggiunta dalla rete di partenza con salti previsti deboli: la fascia si riduce attorno all'arrivo.
+- Non ancora provati 300 km fra reti davvero separate: in Nord-Est le reti esistenti si toccano già
+  prima. Il costo della ricerca cresce con i siti della fascia (1800 siti, 370 mila link per
+  Innsbruck, il 94% scartato dal controllo rapido). Il passo F (due livelli) resta in attesa di un caso
+  che lo richieda.
+- Per il passo E: la web app rifiuta ancora partenza e arrivo oltre 120 km e il repeater verificato
+  più vicino oltre 120 km (`MAX_ENDPOINT_KM`). Il primo calcolo in una zona nuova lunga dura più di
+  10 minuti: la pagina del job deve dirlo, o la cache va preparata in anticipo per le zone usate.

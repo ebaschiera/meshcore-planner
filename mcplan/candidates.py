@@ -1,8 +1,11 @@
 """Candidate repeater sites from OSM + accessibility + protected areas."""
 from __future__ import annotations
 
+import json
 import math
-from dataclasses import dataclass, field
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
 
 import numpy as np
 from shapely.geometry import Point, Polygon, MultiPolygon
@@ -94,12 +97,16 @@ def _protected_polys(bbox, log=None):
 
 def dem_points(bbox, step_m=100.0, window_m=900.0, min_relief_m=40.0) -> list[Site]:
     """Unnamed high points (knolls, ridge shoulders) from the DSM: local maxima over window_m with at
-    least min_relief_m of relief inside the window."""
+    least min_relief_m of relief inside the window.
+
+    The grid is anchored to fixed multiples of its step (the longitude step taken at the centre of
+    the tile row), so a point does not move with the area asked: overlapping tiles agree."""
     s, w, n, e = bbox
+    ref = (math.floor((s + n) / 2 / osm.TILE) + 0.5) * osm.TILE
     dlat = step_m / 110_574
-    dlon = step_m / (111_320 * math.cos(math.radians((s + n) / 2)))
-    lats = np.arange(n, s, -dlat)
-    lons = np.arange(w, e, dlon)
+    dlon = step_m / (111_320 * math.cos(math.radians(ref)))
+    lats = np.arange(math.floor(n / dlat), math.ceil(s / dlat) - 1, -1) * dlat
+    lons = np.arange(math.ceil(w / dlon), math.floor(e / dlon) + 1) * dlon
     LON, LAT = np.meshgrid(lons, lats)
     z = np.nan_to_num(dem.elevation(LAT.ravel(), LON.ravel()).reshape(LAT.shape), nan=-1e4)
     k = max(3, int(window_m / step_m) | 1)
@@ -108,23 +115,59 @@ def dem_points(bbox, step_m=100.0, window_m=900.0, min_relief_m=40.0) -> list[Si
     peak = (z >= mx) & (z - mn >= min_relief_m)
     out = []
     for i, j in zip(*np.nonzero(peak)):
-        out.append(Site(f"dem{i}_{j}", f"quota {z[i, j]:.0f}", "dem_point",
+        # id from the position: unique across tiles, stable across runs
+        out.append(Site(f"dem{LAT[i, j]:.5f}_{LON[i, j]:.5f}", f"quota {z[i, j]:.0f}", "dem_point",
                         float(LAT[i, j]), float(LON[i, j]), float(z[i, j])))
     return out
 
 
-def build(bbox, max_sac="mountain_hiking", dedup_m=120.0, with_dem_points=False, log=None,
-          known_tx=()) -> list[Site]:
-    log = log or (lambda m: None)
-    log("siti candidati da OSM (cime, rifugi, tralicci, impianti)...")
-    feats = osm.candidate_features(bbox, log=log)
-    am = access.build(bbox, max_sac, log=log)
-    log("aree protette...")
-    prot = _protected_polys(bbox, log=log)
-    txs = rf.transmitters(feats, known_tx)
-    lifts = [(e.get("lat") or e["center"]["lat"], e.get("lon") or e["center"]["lon"])
-             for e in feats if "aerialway" in e.get("tags", {})]
-    lift_xy = np.array([access._xy(np.array([a]), np.array([b])) for a, b in lifts]).reshape(-1, 2)
+# Sites are built and cached per fixed OSM tile (osm.TILE), so that a corridor of any length needs
+# memory for one tile at a time and a second calculation in the same area reuses every tile ready.
+SITES_VERSION = 1           # bump when what a cached tile holds, or how it is computed, changes
+SITES_MAX_AGE_DAYS = 30     # as the OSM cache
+FEAT_PAD = 0.1              # deg of latitude around a tile: neighbours for de-duplication, distances
+                            # to huts and lifts, transmitters (longitude: scaled by FEAT_LON)
+FEAT_LON = 1.4
+ACCESS_PAD = (0.12, 0.16)   # deg lat, lon around a tile: the walking network (~13 km, a long walk)
+DEDUP_M = 120.0
+
+
+def tiles_of(bbox) -> list[tuple]:
+    return list(osm._tiles(bbox))
+
+
+def _cache_path(tile, max_sac) -> Path:
+    return (osm.ROOT / "cache" / "sites" / f"v{SITES_VERSION}_a{access.CACHE_VERSION}"
+            / f"{tile[0]:.2f}_{tile[1]:.2f}_{max_sac}.json")
+
+
+def _pad(box, dlat, dlon) -> tuple:
+    s, w, n, e = box
+    return (round(s - dlat, 4), round(w - dlon, 4), round(n + dlat, 4), round(e + dlon, 4))
+
+
+def _inside(tile, lat, lon) -> bool:
+    s, w, n, e = tile
+    return s <= lat < n and w <= lon < e
+
+
+def tile_sites(tile, max_sac="mountain_hiking", log=None) -> dict:
+    """Candidate sites of one tile, every kind included (DEM points too) and without the rules of a
+    scenario: {"sites": [Site fields], "tx": [OSM transmitters within FEAT_PAD]}. Cached on disk."""
+    path = _cache_path(tile, max_sac)
+    if path.exists() and time.time() - path.stat().st_mtime < SITES_MAX_AGE_DAYS * 86400:
+        return json.loads(path.read_text())
+    data = _build_tile(tile, max_sac, log or (lambda m: None))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".part")
+    tmp.write_text(json.dumps(data))
+    tmp.replace(path)
+    return data
+
+
+def _build_tile(tile, max_sac, log) -> dict:
+    fbox = _pad(tile, FEAT_PAD, FEAT_PAD * FEAT_LON)
+    feats = osm.candidate_features(fbox, log=log)
     sites: list[Site] = []
     for e in feats:
         t = e.get("tags", {})
@@ -139,32 +182,79 @@ def build(bbox, max_sac="mountain_hiking", dedup_m=120.0, with_dem_points=False,
                           summit_cross=t.get("summit:cross") == "yes" or t.get("summit:register") == "yes"))
     infra_xy = np.array([np.r_[access._xy(np.array([x.lat]), np.array([x.lon]))]
                          for x in sites if x.kind in INFRA_KINDS]).reshape(-1, 2)
-    if with_dem_points:
-        sites += dem_points(bbox)
-    # dedup: keep best kind within dedup_m (named OSM features win over DEM points)
-    sites.sort(key=lambda s: KIND_PRIORITY.get(s.kind, 9))
-    kept, xy, grid = [], [], {}
-    for s in sites:
-        x, y = access._xy(np.array([s.lat]), np.array([s.lon]))
-        p = np.array([x[0], y[0]])
+    lifts = [(x.lat, x.lon) for x in sites if x.kind == "aerialway"]
+    lift_xy = np.array([access._xy(np.array([a]), np.array([b])) for a, b in lifts]).reshape(-1, 2)
+    # DEM points on a margin wide enough for the local-maximum window, kept only inside the tile
+    sites += [d for d in dem_points(_pad(tile, 0.02, 0.03)) if _inside(_pad(tile, 0.01, 0.015), d.lat, d.lon)]
+    kept = [x for x in _dedup(sites) if _inside(tile, x.lat, x.lon)]
+    out = {"sites": [], "tx": [{"lat": e.get("lat") or e["center"]["lat"],
+                                "lon": e.get("lon") or e["center"]["lon"], "tags": e.get("tags", {})}
+                               for e in feats if rf.is_transmitter(e.get("tags", {}))
+                               and (e.get("lat") or e.get("center"))]}
+    if not kept:
+        return out
+    log(f"quota, accesso e copertura del suolo di {len(kept)} siti (riquadro {tile[0]:.2f} {tile[1]:.2f})...")
+    am = access.build_box(_pad(tile, *ACCESS_PAD), max_sac, log=log)
+    prot = _protected_polys(tile, log=log)
+    lc_box = _pad(tile, 0.002, 0.003)
+    ele = dem.elevation([x.lat for x in kept], [x.lon for x in kept])
+    for x, z in zip(kept, ele):
+        px, py = access._xy(np.array([x.lat]), np.array([x.lon]))
+        p = np.array([px[0], py[0]])
+        x.ele = float(z)
+        x.walk_min, x.climb_m, x.offtrail_m, _ = am.query(x.lat, x.lon)
+        if len(lift_xy):
+            x.winter_lift_km = float(np.min(np.hypot(*(lift_xy - p).T)) / 1000)
+        pt = Point(x.lon, x.lat)
+        x.protected = [nm for nm, poly in prot if poly.contains(pt)]
+        if len(infra_xy):
+            x.infra_m = float(np.min(np.hypot(*(infra_xy - p).T)))
+        x.landcover, x.tree_frac = landcover.around(lc_box, x.lat, x.lon, 30.0)
+        d = asdict(x)
+        for k in ("rf_near", "rf_risk", "not_discreet", "existing"):
+            d.pop(k)
+        out["sites"].append(d)
+    return out
+
+
+def _dedup(sites: list[Site], dedup_m: float = DEDUP_M) -> list[Site]:
+    """Keep the best kind within dedup_m (named OSM features win over DEM points)."""
+    sites = sorted(sites, key=lambda x: KIND_PRIORITY.get(x.kind, 9))
+    kept, grid = [], {}
+    for x in sites:
+        px, py = access._xy(np.array([x.lat]), np.array([x.lon]))
+        p = np.array([px[0], py[0]])
         cx, cy = int(p[0] // dedup_m), int(p[1] // dedup_m)
         near = [q for i in (-1, 0, 1) for j in (-1, 0, 1) for q in grid.get((cx + i, cy + j), [])]
         if any(np.hypot(*(p - q)) < dedup_m for q in near):
             continue
         grid.setdefault((cx, cy), []).append(p)
-        kept.append(s)
-        xy.append(p)
-    log(f"quota, accesso e copertura del suolo di {len(kept)} siti...")
-    ele = dem.elevation([s.lat for s in kept], [s.lon for s in kept])
-    for s, z, p in zip(kept, ele, xy):
-        s.ele = float(z)
-        s.walk_min, s.climb_m, s.offtrail_m, _ = am.query(s.lat, s.lon)
-        if len(lift_xy):
-            s.winter_lift_km = float(np.min(np.hypot(*(lift_xy - p).T)) / 1000)
-        pt = Point(s.lon, s.lat)
-        s.protected = [n for n, poly in prot if poly.contains(pt)]
-        if len(infra_xy):
-            s.infra_m = float(np.min(np.hypot(*(infra_xy - p).T)))
-        s.landcover, s.tree_frac = landcover.around(bbox, s.lat, s.lon, 30.0)
-        s.rf_near = rf.nearest(s.lat, s.lon, txs)
+        kept.append(x)
     return kept
+
+
+def build(bbox, max_sac="mountain_hiking", with_dem_points=False, log=None, known_tx=(), *,
+          tiles=None, keep=None) -> list[Site]:
+    """Candidate sites in ``bbox`` (or in ``tiles``, filtered by ``keep(lat, lon)``), from the tile
+    cache (tile_sites), with the distance to the nearest transmitter of each class (``known_tx``:
+    checked by hand, they replace OSM entries close by)."""
+    log = log or (lambda m: None)
+    if tiles is None:
+        tiles = tiles_of(bbox)
+        s, w, n, e = bbox
+        keep = keep or (lambda la, lo: s <= la <= n and w <= lo <= e)
+    log(f"siti candidati da OSM e DEM (cime, rifugi, tralicci, impianti): {len(tiles)} riquadri...")
+    out = []
+    for k, t in enumerate(tiles, 1):
+        data = tile_sites(t, max_sac, log)
+        near = _pad(t, 0.01, 0.015)
+        txs = rf.transmitters(data["tx"], [x for x in known_tx if _inside(near, x["lat"], x["lon"])])
+        for d in data["sites"]:
+            if (d["kind"] == "dem_point" and not with_dem_points) or (keep and not keep(d["lat"], d["lon"])):
+                continue
+            x = Site(**d)
+            x.rf_near = rf.nearest(x.lat, x.lon, txs)
+            out.append(x)
+        if k % 10 == 0:
+            log(f"  riquadri pronti: {k}/{len(tiles)}")
+    return out

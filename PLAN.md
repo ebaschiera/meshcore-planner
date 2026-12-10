@@ -876,3 +876,47 @@ Passo C di `LONG_RANGE_PLAN.md`.
 - Qui il limite geometrico non scarta nulla. Le due reti distano 68 km e ogni sito sta a due tratte da
   60 km da entrambe: serve sui corridoi lunghi del passo D. Il tempo ora è diviso fra controlli rapidi
   (circa 0,5 ms per link) e la parte fissa di 12 s per caricare reti e siti.
+
+### 2026-12-10: siti per riquadro e corridoio a nastro (motore 4.2)
+
+Passo D di `LONG_RANGE_PLAN.md`.
+
+- **Siti per riquadro.** `candidates.tile_sites` costruisce i siti di un riquadro OSM fisso da 0,25° e li
+  salva in `cache/sites/` (circa 170 KB per riquadro). Dentro ci sono tutti i tipi, DEM compresi, senza
+  le regole dello scenario. Per ogni riquadro si leggono anche i dintorni: elementi OSM fino a 0,1°
+  (distanze da rifugi e impianti, tralicci), rete sentieri fino a 0,12°/0,16° (~13 km) per l'accesso.
+  Il rischio RF si calcola al caricamento, con i trasmettitori OSM del riquadro e quelli verificati a
+  mano. La memoria resta quella di un riquadro, qualunque sia la lunghezza del corridoio.
+- **Accesso per riquadro** (`access.build_box`). I riquadri di sentieri OSM restano in memoria come
+  array compatti (ultimi 16) e il grafo si taglia alla zona richiesta. Sulla stessa zona i tempi a
+  piedi sono identici al vecchio `access.build` su 400 punti interni, in metà tempo (2,2 s contro
+  4,6). Le cache per rettangolo (`cache/access_*.pkl`, `cache/landcover/wc_*` dei rettangoli) non si
+  usano più.
+- **Punti DEM su griglia fissa.** La griglia dei massimi locali partiva dal bordo nord della zona:
+  bastava cambiare zona per spostare i punti di ~100 m e sul bordo comparivano falsi massimi (per
+  esempio a 11,800° esatti nello scenario Santa Fosca). Ora è ancorata a multipli fissi del passo.
+- **Corridoio a nastro** (`search.ribbon`). La fascia di `pad_km` attorno al tratto fra le due reti, come
+  riquadri da 0,25° che la toccano, con i soli siti dentro la fascia. Niente più tetto di 1 grado
+  quadrato.
+- Scenari Santa Fosca (rettangolo fisso, 9 riquadri): stesse catene. Cambiano l'impianto più vicino a Col
+  Mat (11,3 km invece di 12,6: l'impianto sta appena fuori dal vecchio rettangolo) e un punto DEM
+  della catena #2, spostato di 55 m sulla stessa cima (quota 2499 invece di 2492, stesso margine).
+  Siti accessibili 423 invece di 432: le differenze sono punti DEM spostati o tolti dal bordo e la
+  scelta fra due elementi OSM dello stesso rifugio. Primo calcolo con i riquadri da costruire 158 s
+  (Overpass e WorldCover per riquadro), poi 13 s come prima.
+- Casi lunghi da IT-VEN-Sospirolo-L, companion all'arrivo, al massimo 4 nodi nuovi, `extra_new = 1`,
+  4 worker, cache dei siti fredda (riquadri OSM dei sentieri in parte già scaricati):
+
+  | Arrivo | Distanza | Reti più vicine | Riquadri | Siti (freddo) | Ricerca | Siti | Risultato | RSS max |
+  |---|---|---|---|---|---|---|---|---|
+  | Innsbruck | 136 km | 135 km | 33 | 777 s | 80 s | 1822 | 4 nodi nuovi, 15,5 dB, via Bruneck-Sambock | 0,88 GB |
+  | Innsbruck, cache calda | | | | 0,6 s | 80 s | | identico | 0,75 GB |
+  | Salisburgo | 199 km | 126 km | 32 | 891 s | 105 s | 1665 | 4 nodi nuovi, 14,4 dB, da Tricesimo | 0,98 GB |
+  | Graz | 276 km | 1 km | 11 | 520 s | 11 s | 541 | 1 nodo nuovo + 5 salti previsti deboli | 0,89 GB |
+
+  Graz è già raggiunta dalla rete di partenza attraverso la Carinzia, ma solo con salti previsti
+  deboli: la zona dei siti nuovi è attorno all'arrivo. A Innsbruck la catena passa per due repeater
+  esistenti altoatesini (Bruneck-Sambock e Gantkofel nelle alternative). Il budget adattivo parte da
+  0 nodi nuovi perché i repeater esistenti fra le due reti le avvicinano più di 60 km per tratta.
+- Tempo a freddo: 20-50 s per riquadro, quasi tutto rete (Overpass per siti, sentieri e aree protette;
+  finestra WorldCover del riquadro). Resta sequenziale per non caricare gli Overpass pubblici.

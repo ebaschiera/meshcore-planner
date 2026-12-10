@@ -425,9 +425,10 @@ def load_nodes(cfg, log=None, with_sites: bool = True):
     return target, backbone, reusable, new
 
 
-def new_sites(cfg, endpoints=frozenset(), log=None) -> list[Node]:
-    """Candidate sites for new repeaters in ``[gap].bbox`` that pass the access, canopy, RF and
-    discreet rules (OSM and DEM: the slow part of a new area)."""
+def new_sites(cfg, endpoints=frozenset(), log=None, area=None) -> list[Node]:
+    """Candidate sites for new repeaters in ``[gap].bbox`` (or in ``area`` = (tiles, keep), see
+    ribbon) that pass the access, canopy, RF and discreet rules (OSM and DEM: the slow part of a new
+    area, cached per tile)."""
     hw = cfg["hardware"]
     gap = cfg["gap"]["bbox"]
     c = cfg["constraints"]
@@ -435,8 +436,9 @@ def new_sites(cfg, endpoints=frozenset(), log=None) -> list[Node]:
     rf_cfg = dict(cfg.get("rf", {}))
     rf_cfg["known"] = known_transmitters() + list(rf_cfg.get("known", []))
     filtered = bool(hw.get("p1pro", {}).get("rx_filter", False))
+    tiles, keep = area or (None, None)
     sites = cand_mod.build(tuple(gap), c["max_sac"], with_dem_points=disc.get("dem_points", False), log=log,
-                           known_tx=rf_cfg.get("known", []))
+                           known_tx=rf_cfg.get("known", []), tiles=tiles, keep=keep)
     new, rf_excluded = [], 0
     for s in sites:
         if (s.lat, s.lon) in endpoints:
@@ -1470,12 +1472,15 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     if not covered:
         print(f"le due reti sono più vicine fra {ga.name} e {gb.name}: {_km(ga, gb):.1f} km")
     auto = cfg["gap"].get("auto")
+    area = None
     if auto and search:
-        cfg["gap"]["bbox"] = corridor(ga, gb, float(auto.get("pad_km", 30)),
-                                      float(auto.get("max_area_deg2", CORRIDOR_MAX_AREA_DEG2)), log=print)
-        print(f"zona dei siti nuovi: {cfg['gap']['bbox']}")
+        pad = float(auto.get("pad_km", 30))
+        tiles, keep, cfg["gap"]["bbox"] = ribbon(ga, gb, pad)
+        area = (tiles, keep)
+        print(f"zona dei siti nuovi: fascia di {pad:.0f} km attorno al tratto {ga.name} – {gb.name} "
+              f"({_km(ga, gb):.0f} km), {len(tiles)} riquadri da {cand_mod.osm.TILE}°")
     endpoints = {(n.lat, n.lon) for n in (source, target)} if explicit_source else set()
-    new = new_sites(cfg, endpoints, log=print) if search else []
+    new = new_sites(cfg, endpoints, log=print, area=area) if search else []
     if new:
         dem.elevation([n.lat for n in new], [n.lon for n in new])
     relay = reusable + new if search else []
@@ -1677,28 +1682,22 @@ def describe_alternatives(best, alt: Alternatives | None) -> list[str]:
     return lines
 
 
-CORRIDOR_MAX_AREA_DEG2 = 1.0    # ~ the old 45 km circle around the arrival: bounds OSM work
-
-
-def corridor(a, b, pad_km: float, max_area_deg2: float = CORRIDOR_MAX_AREA_DEG2, log=None) -> list[float]:
-    """Area for new sites: the box around the segment a-b widened by ``pad_km``, snapped outwards to
-    0.05 degrees (cache hits). A box larger than ``max_area_deg2`` shrinks around its centre."""
-    la0, la1 = sorted((a.lat, b.lat))
-    lo0, lo1 = sorted((a.lon, b.lon))
-    dlat = pad_km / 111.0
-    dlon = pad_km / (111.0 * math.cos(math.radians((la0 + la1) / 2)))
-    s, w, n, e = la0 - dlat, lo0 - dlon, la1 + dlat, lo1 + dlon
-    area = (n - s) * (e - w)
-    if area > max_area_deg2:
-        f = math.sqrt(max_area_deg2 / area)
-        cy, cx = (s + n) / 2, (w + e) / 2
-        s, n = cy - (cy - s) * f, cy + (n - cy) * f
-        w, e = cx - (cx - w) * f, cx + (e - cx) * f
-        if log:
-            log(f"ATTENZIONE: il tratto fra le due reti è lungo, la zona dei siti nuovi è ridotta a "
-                f"{max_area_deg2:g} gradi quadrati attorno al centro")
-    return [math.floor(s / 0.05) * 0.05, math.floor(w / 0.05) * 0.05,
-            math.ceil(n / 0.05) * 0.05, math.ceil(e / 0.05) * 0.05]
+def ribbon(a, b, pad_km: float):
+    """Area for new sites: the band within ``pad_km`` of the segment a-b (a capsule), as the fixed
+    OSM tiles it touches, a test for points inside it and its bounding box (s, w, n, e). Unlike a
+    box around the segment, its area grows with the length, not the square of it."""
+    from shapely import contains_xy, prepare
+    from shapely.geometry import LineString, Point, box
+    kx = 111.32 * math.cos(math.radians((a.lat + b.lat) / 2))   # local km per degree
+    ky = 110.574
+    pa, pb = (a.lon * kx, a.lat * ky), (b.lon * kx, b.lat * ky)
+    band = (LineString([pa, pb]) if pa != pb else Point(pa)).buffer(pad_km, quad_segs=16)
+    prepare(band)
+    x0, y0, x1, y1 = band.bounds
+    bbox = [y0 / ky, x0 / kx, y1 / ky, x1 / kx]
+    tiles = [t for t in cand_mod.tiles_of(bbox)
+             if band.intersects(box(t[1] * kx, t[0] * ky, t[3] * kx, t[2] * ky))]
+    return tiles, (lambda lat, lon: bool(contains_xy(band, lon * kx, lat * ky))), bbox
 
 
 def describe_coverage(coverage: dict) -> str:

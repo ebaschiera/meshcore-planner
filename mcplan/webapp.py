@@ -141,7 +141,8 @@ def make_cfg(p: JobParams) -> dict:
         "freshness": {"active_days": p.active_days, "dormant_days": p.dormant_days,
                       "future_tolerance_days": 2},
         # new sites: the corridor between the closest repeaters of the two networks, widened by the
-        # radius (search.corridor); the circle around the arrival is only the fallback
+        # radius (search.ribbon, a band along the segment); the circle around the arrival is only
+        # the fallback
         "gap": {"bbox": gap, "auto": {"pad_km": p.radius_km}},
         "constraints": {"max_walk_min": p.max_walk_min, "max_offtrail_m": 150, "max_sac": p.max_sac,
                         "max_link_km": 60, "max_new_nodes": p.max_new_nodes,

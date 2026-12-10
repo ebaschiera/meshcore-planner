@@ -47,7 +47,9 @@ storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.
 - Il container ha `mem_limit: 2g`. Un job web che finisce in "interrotto da un riavvio del servizio"
   senza traceback è quasi sempre un OOM: controllare `journalctl -k | grep -i oom`. Nelle zone di
   montagna la rete sentieri supera i 2 milioni di nodi: elaborare i dati OSM un riquadro alla volta
-  (`osm.ways_tiles`), mai tutti insieme come dict Python.
+  (`access._tile_arrays`, `access.build_box`), mai tutti insieme come dict Python. I siti candidati
+  si costruiscono e si salvano per riquadro (`candidates.tile_sites`, `cache/sites/`): se cambia cosa
+  contiene un riquadro, incrementare `candidates.SITES_VERSION`.
 - Overpass è lento e a volte rifiuta: `osm.py` ha failover tra endpoint, non aggiungere retry aggressivi.
 
 ## Messa in servizio

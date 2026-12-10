@@ -269,18 +269,106 @@ def test_weak_hop_in_the_arrival_network_counts_as_a_node():
     assert (s_far.cost, s_far.weak_predicted, s_far.predicted) == (2, 1, 1)
 
 
-def test_corridor_is_snapped_and_bounded():
+def test_ribbon_follows_the_segment_and_covers_its_tiles():
     from types import SimpleNamespace
     from mcplan import search
 
     a, b = SimpleNamespace(lat=46.0, lon=12.0), SimpleNamespace(lat=46.2, lon=12.3)
-    s, w, n, e = search.corridor(a, b, 10)
-    assert s <= 46.0 - 0.09 and n >= 46.2 + 0.09 and w <= 12.0 - 0.12 and e >= 12.3 + 0.12
-    assert all(abs(v / 0.05 - round(v / 0.05)) < 1e-9 for v in (s, w, n, e))
-    far = SimpleNamespace(lat=47.5, lon=14.0)
-    s, w, n, e = search.corridor(a, far, 30, max_area_deg2=1.0)
-    assert (n - s) * (e - w) < 1.3          # shrunk around the centre (snapping adds a little)
-    assert s < (46.0 + 47.5) / 2 < n
+    tiles, keep, (s, w, n, e) = search.ribbon(a, b, 10)
+    assert s <= 46.0 - 0.089 and n >= 46.2 + 0.089 and w <= 12.0 - 0.12 and e >= 12.3 + 0.12
+    assert keep(46.1, 12.15) and keep(46.0, 11.9) and not keep(46.0, 12.3) and not keep(46.25, 12.0)
+    # a long diagonal: the band, not the box around it (which would be ~4 times larger here)
+    far = SimpleNamespace(lat=48.5, lon=15.5)
+    tiles, keep, (s, w, n, e) = search.ribbon(a, far, 30)
+    box_tiles = (n - s) * (e - w) / 0.25 ** 2
+    assert len(tiles) < box_tiles / 2.5
+    assert keep(47.25, 13.75) and not keep(48.4, 12.1)
+    # every point of the band lies in a listed tile
+    import random
+    rnd = random.Random(1)
+    inside = 0
+    for _ in range(3000):
+        la, lo = s + rnd.random() * (n - s), w + rnd.random() * (e - w)
+        if keep(la, lo):
+            inside += 1
+            assert any(t[0] <= la < t[2] and t[1] <= lo < t[3] for t in tiles)
+    assert inside > 300
+
+
+def test_sites_are_cached_per_tile_and_filtered_per_scenario(monkeypatch, tmp_path):
+    from mcplan import candidates as cand, osm
+
+    monkeypatch.setattr(osm, "ROOT", tmp_path)
+    built = []
+
+    def fake_build_tile(tile, max_sac, log):
+        built.append(tile)
+        lat, lon = tile[0] + 0.1, tile[1] + 0.1
+        site = {"id": f"n{tile[0]}_{tile[1]}", "name": "Cima", "kind": "peak", "lat": lat, "lon": lon,
+                "ele": 2000.0, "walk_min": 60.0, "climb_m": 400.0, "offtrail_m": 0.0,
+                "winter_lift_km": float("inf"), "protected": [], "tags": {}, "landcover": 30,
+                "tree_frac": 0.0, "infra_m": float("inf"), "summit_cross": False}
+        dem = dict(site, id=f"d{tile[0]}_{tile[1]}", kind="dem_point", lat=lat + 0.05)
+        tx = [{"lat": lat, "lon": lon + 0.002, "tags": {"man_made": "mast", "communication:mobile_phone": "yes"}}]
+        return {"sites": [site, dem], "tx": tx}
+
+    monkeypatch.setattr(cand, "_build_tile", fake_build_tile)
+    bbox = (46.0, 12.0, 46.5, 12.25)
+    sites = cand.build(bbox, with_dem_points=False)
+    assert len(built) == 2 and [x.kind for x in sites] == ["peak", "peak"]
+    assert all(x.rf_near["high"][0] < 200 for x in sites)          # the OSM mast next to it
+    assert sites[0].winter_lift_km == float("inf")                # infinities survive the JSON cache
+    # the second call reads the cache; DEM points and a known transmitter are per-scenario choices
+    known = [{"lat": 46.1, "lon": 12.1, "class": "unknown", "note": "visto sul posto"}]
+    sites = cand.build(bbox, with_dem_points=True, known_tx=known)
+    assert len(built) == 2 and sorted(x.kind for x in sites) == ["dem_point", "dem_point", "peak", "peak"]
+    first = next(x for x in sites if x.id == "n46.0_12.0")
+    assert first.rf_near["unknown"] == (0, "visto sul posto")
+    only = cand.build(None, tiles=[(46.0, 12.0, 46.25, 12.25)], keep=lambda la, lo: la < 46.12)
+    assert [x.id for x in only] == ["n46.0_12.0"]
+    assert len(built) == 2
+
+
+def test_dem_points_do_not_move_with_the_area(monkeypatch):
+    from mcplan import candidates as cand, dem
+
+    def terrain(lat, lon):
+        lat, lon = np.asarray(lat, float), np.asarray(lon, float)
+        return 1500 + 300 * np.sin(lat * 260) * np.cos(lon * 190) + 80 * np.sin(lat * 900 + lon * 700)
+
+    monkeypatch.setattr(dem, "elevation", terrain)
+    a = cand.dem_points((46.00, 12.00, 46.20, 12.25))
+    b = cand.dem_points((46.07, 12.09, 46.25, 12.31))
+    inner = lambda x: 46.09 < x.lat < 46.18 and 12.12 < x.lon < 12.23      # noqa: E731
+    pa, pb = {x.id for x in a if inner(x)}, {x.id for x in b if inner(x)}
+    assert len(pa) > 5 and pa == pb
+
+
+def test_access_box_cuts_ways_at_the_edge(monkeypatch):
+    from mcplan import access, dem, osm
+
+    # a road (car) at lon 12.00 and a path east to 12.04; a second path continues to 12.30, outside
+    nodes = [(1, 46.1, 12.00), (2, 46.1, 12.01), (3, 46.1, 12.02), (4, 46.1, 12.04), (5, 46.1, 12.30)]
+    elements = ([{"type": "node", "id": i, "lat": la, "lon": lo} for i, la, lo in nodes]
+                + [{"type": "way", "id": 10, "nodes": [1, 2]}, {"type": "way", "id": 11, "nodes": [2, 3, 4]},
+                   {"type": "way", "id": 12, "nodes": [4, 5]},
+                   {"type": "way", "id": 10, "tags": {"highway": "residential"}},
+                   {"type": "way", "id": 11, "tags": {"highway": "path"}},
+                   {"type": "way", "id": 12, "tags": {"highway": "path", "sac_scale": "alpine_hiking"}}])
+    # the same ways in two neighbouring tiles (a way crossing a tile edge is in both): kept once
+    monkeypatch.setattr(osm, "_ways_tile", lambda tile, log=None: {"elements": elements if tile[0] == 46.0
+                                                                   and tile[1] in (12.0, 12.25) else []})
+    monkeypatch.setattr(dem, "elevation", lambda lat, lon: np.zeros(np.atleast_1d(lat).shape))
+    access._TILES.clear()
+    m = access.build_box((46.05, 11.95, 46.15, 12.1), "mountain_hiking")
+    assert len(m.lat) == 4                                 # node 5 is outside the box
+    near, far = m.query(46.1, 12.02), m.query(46.1, 12.04)
+    # walking starts at node 2, the end of the road: 0.03 deg of longitude on the flat
+    km = 0.03 * 111.32 * np.cos(np.radians(access.LAT0))
+    assert near[0] < far[0] and abs(far[0] - km / access.tobler_kmh(np.array([0.0]))[0] * 60) < 0.1
+    m = access.build_box((46.05, 11.95, 46.15, 12.5), "hiking")
+    assert len(m.lat) == 4                                 # way 12 too hard: node 5 unreachable
+    access._TILES.clear()
 
 
 def test_departure_network_has_no_hop_limit_and_trusts_bot_links(monkeypatch):
@@ -538,29 +626,6 @@ def test_discreet_issues_and_preference():
     s_hut, _ = search.chain_score([hook, hut, target], L, {"hook": hook}, prefer_discreet=False)
     s_peak, _ = search.chain_score([hook, peak, target], L, {"hook": hook}, prefer_discreet=False)
     assert s_hut < s_peak
-
-
-def test_parse_network_merges_overlapping_tiles():
-    from mcplan.access import _parse_network
-
-    def node(i, lat):
-        return {"type": "node", "id": i, "lat": lat, "lon": 12.0}
-
-    tile1 = [node(3, 46.3), node(1, 46.1), node(2, 46.2),
-             {"type": "way", "id": 10, "nodes": [1, 2, 3]},
-             {"type": "way", "id": 10, "tags": {"highway": "residential"}}]
-    # the way crosses the tile border: it comes again with its nodes, plus a new path
-    tile2 = [node(2, 46.2), node(3, 46.3), node(4, 46.4),
-             {"type": "way", "id": 10, "nodes": [1, 2, 3]},
-             {"type": "way", "id": 10, "tags": {"highway": "residential"}},
-             {"type": "way", "id": 11, "nodes": [3, 4]},
-             {"type": "way", "id": 11, "tags": {"highway": "path", "sac_scale": "alpine_hiking"}},
-             {"type": "way", "id": 12, "nodes": [4, 2]}]
-    ids, lat, lon, ways = _parse_network(iter([tile1, tile2]), "mountain_hiking")
-    assert ids.tolist() == [3, 1, 2, 4]  # first appearance order, no duplicates
-    assert lat.tolist() == [46.3, 46.1, 46.2, 46.4]
-    assert [(w.tolist(), car, walk) for w, car, walk in ways] == [
-        ([1, 2, 3], True, True), ([3, 4], False, False), ([4, 2], False, True)]
 
 
 def _graph(n_relays, seed, p_link=0.25, roles=("new", "new", "dormant"), spread=0.2, maxkm=None):

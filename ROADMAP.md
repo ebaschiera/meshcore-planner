@@ -46,7 +46,7 @@ Il caso Santa Fosca (rete vista dal bot → Thule) resta un caso particolare: A 
   attorno all'arrivo.
 - [x] Report "non collegati": i due grappoli sulla mappa e la distanza minima fra loro.
 - [ ] Corridoio scelto sulla coppia di repeater più vicina: provare più coppie o la linea A–B quando
-  le due reti sono lontane (oltre 1 grado quadrato la zona viene ridotta attorno al centro).
+  le due reti sono lontane. Il tetto di 1 grado quadrato non c'è più (fascia a nastro, motore 4.2).
 
 ### Passo 3 — togliere le ipotesi venete — fatto 2026-12-08 (motore 3.2)
 
@@ -74,7 +74,9 @@ Il caso Santa Fosca (rete vista dal bot → Thule) resta un caso particolare: A 
   - [x] Passo C: controllo rapido dei link e limite geometrico (A\*) sulle coppie da calcolare
     (motore 4.1, 2026-12-10): Brunico in metà tempo con risultati identici; budget di nodi nuovi
     adattivo a scelta (`[search].extra_new`).
-  - [ ] Passo D: corridoio a nastro, siti in cache per riquadro.
+  - [x] Passo D: corridoio a nastro, siti in cache per riquadro (motore 4.2, 2026-12-10). Sospirolo →
+    Innsbruck (136 km) e → Salisburgo (199 km) trovano catene con 4 nodi nuovi sotto 1 GB; primo
+    calcolo 13-15 minuti per i riquadri, poi 90 s.
   - [ ] Passo E: limite della web app alzato per gradi.
 
 ## Fase 0 — correttezza immediata

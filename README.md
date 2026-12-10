@@ -65,10 +65,18 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    lo chiede. Broadcast e telefonia, a poche decine di MHz da 869, possono saturare il ricevitore LoRa,
    che non ha filtri d'ingresso, e renderlo sordo ai link deboli. I tralicci sono classificati dai tag
    OSM `communication:*`; le verifiche fatte a mano stanno in `config/transmitters.toml`.
+   I siti si costruiscono e si salvano **per riquadro** di 0,25° (`candidates.tile_sites`,
+   `cache/sites/`, 30 giorni), con tutti i tipi e senza le regole dello scenario. Ogni riquadro
+   guarda anche i dintorni: ~10 km per distanze da rifugi e impianti e per i tralicci, ~13 km di rete
+   sentieri per l'accesso. I filtri (tempo a piedi, bosco, discrezione, trasmettitori noti) si
+   applicano dopo, quindi scenari diversi riusano gli stessi riquadri. I massimi locali del DEM
+   stanno su una griglia fissa: non si spostano con la zona richiesta.
 3. **Accessibilità** (`access.py`). Rete stradale e sentieristica OSM: Dijkstra multi-sorgente dalle
    strade carrozzabili (rispettando `access`/`motor_vehicle`), velocità a piedi con la funzione di
    Tobler sul DEM, fuori sentiero a velocità ridotta, esclusione di vie ferrate e `sac_scale` oltre la
-   soglia configurata.
+   soglia configurata. Il grafo di ogni riquadro di siti è la rete sentieri del riquadro allargato,
+   tagliata al bordo (`access.build_box`); i riquadri OSM vicini restano in memoria in forma
+   compatta mentre si scorre un corridoio.
 4. **Motore radio** (`link.py`, `antennas.py`, `dem.py`). Vedi sotto.
 5. **Ricerca** (`search.py`). Grafo con endpoint, repeater esistenti e siti nuovi. Ordine
    lessicografico: meno nodi nuovi, contando come nodo nuovo ogni salto solo previsto sotto 30 dB fra
@@ -165,6 +173,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | 3.3 | 2026-12-10 | Seconda fonte di verifica: oltre 100 km da ogni repeater verificato dal bot (`analyzer_min_bot_km`) è verificato anche un repeater che l'analyzer MeshCore Italia ha sentito in almeno 3 giorni degli ultimi 7 (`proven_from_analyzer`). La web app trova una rete verificata in Nord-Ovest, Centro e Sud (402 repeater in più il 2026-12-10), dove prima si fermava. Scenari Santa Fosca invariati. |
 | 4.0 | 2026-12-10 | Ricerca a etichette al posto dell'elenco di tutte le catene (`[search].engine`): esatta sulla graduatoria fino al margine peggiore e sulla frontiera di Pareto, senza il limite di 300 mila catene che con 4 nodi nuovi faceva perdere la catena migliore (Sospirolo → Brunico: 2 nodi nuovi a 15,5 dB invece di 3). I link restano in memoria in forma compatta e il calcolo si ferma con un messaggio vicino al limite di memoria. Scenari Santa Fosca invariati (report identico). |
 | 4.1 | 2026-12-10 | Correzione: i link fra due repeater esistenti già calcolati per le due reti ora valgono anche come salto fra relay di una catena; prima la ricerca li ignorava (con una partenza esplicita poteva perdere catene attraverso repeater fuori dalle due reti). Controllo rapido dei link e limite geometrico sulle coppie da calcolare, senza effetto sui risultati: Sospirolo → Brunico in metà tempo (69 s invece di 139 con 3 nodi nuovi, 87 invece di 183 con 4). Budget di nodi nuovi adattivo a scelta (`[search].extra_new`). Scenari Santa Fosca invariati (testo e report identici). |
+| 4.2 | 2026-12-10 | Siti candidati costruiti e salvati per riquadro di 0,25°, con i dintorni di ogni riquadro, invece che per il rettangolo della zona: le distanze da impianti e rifugi non si fermano più al bordo della zona e spariscono i falsi massimi DEM sul bordo. Punti DEM su una griglia fissa. Nella web app la zona dei siti nuovi è una fascia lungo il tratto fra le due reti, senza il tetto di 1 grado quadrato: Sospirolo → Innsbruck (136 km) trova una catena con 4 nodi nuovi. Scenari Santa Fosca: stesse catene, un punto DEM spostato di 55 m sulla stessa cima. |
 
 ## Dati esterni
 
@@ -180,7 +189,9 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | [Analyzer MeshCore Italia](https://analyzer.meshcoreitalia.it) `api/nodes` | repeater sentiti dagli osservatori italiani: verifica lontano dal bot | `cache/analyzer_nodes/history.json`, 1 scaricamento al giorno, 14 giorni di storico |
 
 Tutto viene scaricato al primo uso e messo in cache sotto `cache/` (non versionata). Una zona nuova
-può richiedere qualche minuto, soprattutto per Overpass.
+può richiedere qualche minuto, soprattutto per Overpass e WorldCover: circa 25 s per riquadro di
+0,25°, 13 minuti per un corridoio di 135 km. I siti pronti restano in `cache/sites/`, un riquadro per
+file.
 
 ## Installazione
 
@@ -255,7 +266,7 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 | `[target]` (e `[source]` opzionale) | un repeater della mappa (`repeater` = prefisso della chiave pubblica, `name` opzionale) oppure un punto: nome, coordinate, altezza antenna, settore di azimut utile, profilo hardware (senza: companion basso; `companion = true` per dichiararlo con un hardware proprio), incertezza di posizione |
 | `[network]` | con `[source]`: riquadro in cui leggere i repeater esistenti (default `[gap].bbox`) |
 | `[coverage]` | `search_if_covered` (false): cerca siti nuovi anche se l'arrivo è già raggiunto senza salti deboli |
-| `[gap].auto` | `pad_km`, `max_area_deg2` (1): la zona dei siti nuovi diventa il corridoio fra i repeater più vicini della rete di partenza e di quella dell'arrivo; `[gap].bbox` resta per i repeater dormienti |
+| `[gap].auto` | `pad_km`: la zona dei siti nuovi diventa la fascia larga 2 × `pad_km` attorno al tratto fra i repeater più vicini della rete di partenza e di quella dell'arrivo (`search.ribbon`), senza limite di lunghezza; `[gap].bbox` resta per i repeater dormienti |
 | `[freshness]` | finestre relative in giorni: attivo, dormiente, tolleranza per orologi nel futuro |
 | `[backbone]` | riquadro della rete esistente (oppure `auto`: attorno all'arrivo e al repeater verificato più vicino, `pad_deg` 0,3, `max_km` 150), classi di freschezza ammesse, lista `proven` di repeater verificati, uso dei dati del bot, uso dell'analyzer MeshCore Italia lontano dal bot (`proven_from_analyzer`, sì; `analyzer_min_bot_km`, 100), giorni di silenzio dopo cui il bot non verifica più (`bot_recent_days`, 7), margine sotto cui un salto solo previsto verso la rete verificata conta come nodo nuovo (`predicted_hop_strong_db`, 30 dB) e quanto conta (`predicted_hop_cost`, 1; 0 lo ignora) |
 | `[gap]` | riquadro in cui cercare siti nuovi e repeater dormienti riutilizzabili |
