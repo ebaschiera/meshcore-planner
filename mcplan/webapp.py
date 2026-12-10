@@ -133,10 +133,11 @@ def make_cfg(p: JobParams) -> dict:
         "target": {"name": p.name, "lat": p.lat, "lon": p.lon, "h_agl": p.h_agl, "clutter_r_m": target_clutter,
                    "position_uncertainty_m": p.target_position_uncertainty_m,
                    "sector_deg": sector, "hardware": "target", "companion": p.target_companion},
-        # the verified network: what the meshcore-bot hears regularly, read around the arrival and
-        # the nearest verified repeater (search.auto_backbone_bbox), not a fixed regional list
+        # the verified network: what the meshcore-bot hears regularly and, farther than 100 km from
+        # it, what the MeshCore Italia analyzer hears regularly; read around the arrival and the
+        # nearest verified repeater (search.auto_backbone_bbox), not a fixed regional list
         "backbone": {"auto": {"pad_deg": NETWORK_PAD_DEG, "max_km": MAX_ENDPOINT_KM}, "freshness": ["active"], "proven": [],
-                     "proven_from_bot": True},
+                     "proven_from_bot": True, "proven_from_analyzer": True},
         "freshness": {"active_days": p.active_days, "dormant_days": p.dormant_days,
                       "future_tolerance_days": 2},
         # new sites: the corridor between the closest repeaters of the two networks, widened by the
@@ -267,6 +268,19 @@ def _startup():
         except Exception:
             pass
     threading.Thread(target=_worker, daemon=True).start()
+    threading.Thread(target=_analyzer_refresher, daemon=True).start()
+
+
+def _analyzer_refresher():
+    """Keep the analyzer history growing by one snapshot a day, even when no job runs: the
+    'heard on 3 of the last 7 days' rule needs a daily refresh (analyzer.MAX_AGE_H)."""
+    from . import analyzer
+    while True:
+        try:
+            analyzer.refresh(log=lambda m: print(m, flush=True))
+        except Exception:   # never let the thread die
+            traceback.print_exc()
+        time.sleep(3600)
 
 
 # ---------- API ----------

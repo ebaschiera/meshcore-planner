@@ -6,7 +6,7 @@ li collegano con un margine radio robusto, preferendo siti **isolati, facili da 
 e capaci di **reggere l'inverno** a energia solare.
 
 A è un repeater esistente che il proprio nodo raggiunge, un punto qualsiasi (un companion basso) o la
-rete verificata dal meshcore-bot. B è un punto (companion basso o nodo fisso) o un repeater esistente.
+rete verificata (dal meshcore-bot e, lontano dal bot, dall'analyzer MeshCore Italia). B è un punto (companion basso o nodo fisso) o un repeater esistente.
 
 Caso guida: rete esistente del Veneto (Mirano, Valbelluna) → Santa Fosca, Val Fiorentina (BL).
 
@@ -49,7 +49,11 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    L'orologio del nodo non viene usato perché molti repeater lo hanno fermo al 2024 o al 1970.
    Un repeater è "verificato" se compare in una lista configurata o se un
    [meshcore-bot](https://github.com/agessaman/meshcore-bot) locale ne riceve i pacchetti con
-   regolarità (almeno 5 percorsi di advert in almeno 3 giorni diversi). Gli altri valgono solo se
+   regolarità (almeno 5 percorsi di advert in almeno 3 giorni diversi). Oltre 100 km da ogni
+   repeater verificato dal bot vale anche l'[analyzer MeshCore Italia](https://analyzer.meshcoreitalia.it):
+   verificato se i suoi osservatori l'hanno sentito in almeno 3 giorni degli ultimi 7 (`analyzer.py`,
+   storico giornaliero della lista nodi). Vicino al bot conta solo il bot: definisce la *nostra* rete,
+   e l'Alto Adige, che il bot non sente con regolarità, sta fra 31 e 93 km dai suoi verificati. Gli altri valgono solo se
    raggiungibili dai verificati con link osservati o previsti. Le isole scollegate vengono scartate.
    Per ogni repeater si sceglie il percorso verso i verificati con meno salti deboli solo previsti
    (sotto 30 dB), poi con meno salti previsti, meno salti e il salto previsto più debole più solido:
@@ -136,6 +140,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | 2.2 | 2026-12-07 | Il percorso di ogni repeater verso la rete verificata è quello con meno salti deboli solo previsti, non più quello con meno salti: un aggancio può risultare verificato o meno penalizzato. Nuove alternative accanto alla graduatoria: frontiera di Pareto, margine massimo, accesso più facile e soluzione ridondata senza relay in comune. Graduatoria degli scenari Santa Fosca invariata. |
 | 3.0 | 2026-12-08 | Partenza e arrivo possono essere repeater della mappa; un punto senza hardware è un companion basso (1,5 m). Con una partenza esplicita contano tutti i repeater attivi che la partenza raggiunge, con link osservati o previsti e senza limite di salti, e ognuno può fare da aggancio. Un link visto dal bot vale anche come salto di catena. Se l'arrivo è già raggiunto senza salti deboli, la ricerca di siti nuovi non parte e il report dice "già collegati". Scenari Santa Fosca invariati. |
 | 3.1 | 2026-12-08 | Rete dell'arrivo: i repeater attivi fuori dalla rete di partenza che raggiungono l'arrivo (link osservati o previsti, senza limite di salti). Una catena può finire su uno di loro e proseguire sui suoi link; i salti deboli solo previsti di quel tratto contano come nodi nuovi, come dal lato della partenza. Nella web app la zona dei siti nuovi è il corridoio fra i repeater più vicini delle due reti, allargato del raggio (al massimo 1 grado quadrato). Scenari Santa Fosca invariati. |
+| 3.3 | 2026-12-10 | Seconda fonte di verifica: oltre 100 km da ogni repeater verificato dal bot (`analyzer_min_bot_km`) è verificato anche un repeater che l'analyzer MeshCore Italia ha sentito in almeno 3 giorni degli ultimi 7 (`proven_from_analyzer`). La web app trova una rete verificata in Nord-Ovest, Centro e Sud (402 repeater in più il 2026-12-10), dove prima si fermava. Scenari Santa Fosca invariati. |
 | 3.2 | 2026-12-08 | Web app senza ipotesi regionali: la rete verificata è quella che il meshcore-bot sente con regolarità, letta attorno all'arrivo e al repeater verificato più vicino (al massimo 150 km), senza lista fissa; coordinate accettate in tutta Europa. Il pannello verticale a ovest per l'arrivo vale solo se lo scenario lo dichiara (`solar_west_wall`). Scenari Santa Fosca invariati. |
 
 ## Dati esterni
@@ -149,6 +154,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/) `seriescalc` (SARAH3, orizzonte da DEM) | produzione fotovoltaica oraria | `cache/solar/` |
 | [Open-Meteo](https://open-meteo.com) archive (ERA5) | temperatura oraria riportata alla quota del sito | `cache/solar/` |
 | DB SQLite del meshcore-bot (sola lettura) | percorsi reali dei pacchetti: link osservati, aggancio verificato | — |
+| [Analyzer MeshCore Italia](https://analyzer.meshcoreitalia.it) `api/nodes` | repeater sentiti dagli osservatori italiani: verifica lontano dal bot | `cache/analyzer_nodes/history.json`, 1 scaricamento al giorno, 14 giorni di storico |
 
 Tutto viene scaricato al primo uso e messo in cache sotto `cache/` (non versionata). Una zona nuova
 può richiedere qualche minuto, soprattutto per Overpass.
@@ -193,11 +199,12 @@ scenario.
 # prova in solitaria: cosa ha registrato il bot (entro 2 giorni) + bozza CSV
 .venv/bin/python -m mcplan.fieldbot --name TEST-VS --start 2026-12-14T09:30Z --end 2026-12-14T10:30Z \
     --fixed 0221f1 --csv data/misure_vallon_scuro.csv
+.venv/bin/python -m mcplan.analyzer [--force]    # storico dell'analyzer (la web app lo aggiorna da sola ogni giorno)
 ```
 
 ### Web app
 
-Interfaccia per uso personale in LAN. Partenza: la rete verificata dal bot, un repeater esistente che
+Interfaccia per uso personale in LAN. Partenza: la rete verificata (bot, lontano dal bot analyzer), un repeater esistente che
 il proprio nodo raggiunge, o un punto (companion). Arrivo: un punto (companion basso o nodo fisso con
 verifica solare) o un repeater esistente; i repeater si scelgono cliccandoli sulla mappa. Si impostano
 antenne, settore utile, raggio di ricerca, tempo a piedi, difficoltà e numero di nodi nuovi (al massimo 3).
@@ -205,6 +212,8 @@ Partenza e arrivo devono stare fra 1 e 120 km in linea d'aria (con la rete verif
 verificato più vicino entro 120 km): oltre, la ricerca per combinazioni supera il limite di catene e la
 memoria del container. Il calcolo gira in coda, un job alla volta. Il risultato è
 lo stesso report della riga di comando, servito su `/r/<id>`. Lo storico è in `out/jobs/<id>/`.
+Un thread della web app aggiorna una volta al giorno lo storico dell'analyzer MeshCore Italia anche se
+non girano job: la regola "3 giorni su 7" ha bisogno di un'istantanea al giorno.
 
 ```bash
 .venv/bin/uvicorn mcplan.webapp:app --host 0.0.0.0 --port 8099
@@ -225,7 +234,7 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 | `[coverage]` | `search_if_covered` (false): cerca siti nuovi anche se l'arrivo è già raggiunto senza salti deboli |
 | `[gap].auto` | `pad_km`, `max_area_deg2` (1): la zona dei siti nuovi diventa il corridoio fra i repeater più vicini della rete di partenza e di quella dell'arrivo; `[gap].bbox` resta per i repeater dormienti |
 | `[freshness]` | finestre relative in giorni: attivo, dormiente, tolleranza per orologi nel futuro |
-| `[backbone]` | riquadro della rete esistente (oppure `auto`: attorno all'arrivo e al repeater verificato più vicino, `pad_deg` 0,3, `max_km` 150), classi di freschezza ammesse, lista `proven` di repeater verificati, uso dei dati del bot, giorni di silenzio dopo cui il bot non verifica più (`bot_recent_days`, 7), margine sotto cui un salto solo previsto verso la rete verificata conta come nodo nuovo (`predicted_hop_strong_db`, 30 dB) e quanto conta (`predicted_hop_cost`, 1; 0 lo ignora) |
+| `[backbone]` | riquadro della rete esistente (oppure `auto`: attorno all'arrivo e al repeater verificato più vicino, `pad_deg` 0,3, `max_km` 150), classi di freschezza ammesse, lista `proven` di repeater verificati, uso dei dati del bot, uso dell'analyzer MeshCore Italia lontano dal bot (`proven_from_analyzer`, sì; `analyzer_min_bot_km`, 100), giorni di silenzio dopo cui il bot non verifica più (`bot_recent_days`, 7), margine sotto cui un salto solo previsto verso la rete verificata conta come nodo nuovo (`predicted_hop_strong_db`, 30 dB) e quanto conta (`predicted_hop_cost`, 1; 0 lo ignora) |
 | `[gap]` | riquadro in cui cercare siti nuovi e repeater dormienti riutilizzabili |
 | `[constraints]` | tempo massimo a piedi, fuori sentiero, difficoltà `sac_scale`, distanza massima di tratta, nodi nuovi (`max_new_nodes`), nodi intermedi in tutto (`max_relays`, default nodi nuovi + 1), margine minimo, frazione di bosco |
 | `[rf]` | rischio di sordità vicino ai trasmettitori: raggi per classe (alta potenza 300 m, sconosciuto 150 m, con filtro 50 m), `exclude` per scartare invece di penalizzare, voci `known` aggiuntive |
@@ -235,7 +244,7 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 `config/transmitters.toml` raccoglie i siti trasmittenti verificati a mano. Vale per tutti gli scenari
 e per la web app e prevale sui tag OSM entro 50 m.
 
-Senza `[source]` la catena parte dalla rete verificata (lista `proven` e bot). Con `[source]` parte da
+Senza `[source]` la catena parte dalla rete verificata (lista `proven`, bot e, oltre 100 km dal bot, analyzer). Con `[source]` parte da
 A: contano come rete di partenza i repeater attivi che A raggiunge (link osservati dal bot o previsti,
 senza limite di salti); gli altri repeater attivi possono fare da relay. In entrambi i casi il primo
 risultato è la **verifica di copertura**: se l'arrivo è già raggiunto senza salti deboli solo previsti,
@@ -249,6 +258,7 @@ sui suoi link.
 mcplan/
   nodes.py         rete esistente dalla mappa MeshCore, freschezza
   observed.py      link osservati dal meshcore-bot
+  analyzer.py      repeater sentiti dall'analyzer MeshCore Italia, storico giornaliero
   dem.py           tile Copernicus GLO-30, profili
   link.py          motore radio punto-punto
   antennas.py      preset d'antenna e limite ERP

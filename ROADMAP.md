@@ -169,6 +169,11 @@ corrispondono a prestazioni misurate.
   (2026-12-07, motore 2.2: Dijkstra su tutti i link del backbone).
 - [ ] Leggere gli archi del bot su un riquadro più ampio (oggi 10,5–14,2 E): i ponti via Emilia e Lombardia
   restano invisibili.
+- [x] Verificare i repeater lontano dal bot con l'analyzer MeshCore Italia (2026-12-10, motore 3.3):
+  sentiti in 3 giorni su 7, oltre 100 km dai verificati del bot; storico giornaliero della lista nodi.
+- [ ] Raccoglitore continuo degli archi dall'analyzer (hash ≥ 2 byte univoci, solo coppie aggregate in
+  SQLite), da concordare con MeshCore Italia: 4 654 archi in 48 ore contro 543 del bot.
+- [ ] Usare come nodi anche i repeater presenti solo sull'analyzer (112 il 2026-12-10, 74 al Sud).
 
 **Gate:** il risultato è il minimo rispetto all'insieme di candidati e vincoli dichiarati, senza un limite
 strutturale fisso a due relay.

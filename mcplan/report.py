@@ -122,6 +122,8 @@ def _node_json(n):
             o["botLast"] = n.info.get("bot_last", "")[:10]
             if n.info.get("bot_silent_since"):
                 o["botSilentSince"] = n.info["bot_silent_since"]
+        if n.info.get("analyzer_days"):
+            o["anDays"] = n.info["analyzer_days"]
         if n.info.get("heard_by") == "bot":
             o["heardBy"] = "bot"
         o["last"] = (n.info.get("last_heard") or "")[:10]

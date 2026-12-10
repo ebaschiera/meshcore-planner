@@ -751,3 +751,33 @@ meshcore-planner/
   conferma che per la pianificazione fra repeater, a 30 km e oltre, la perdita è giusta entro pochi dB.
   Per tarare davvero servono posizioni e stazioni verificate degli osservatori o prove sul campo, non
   altre ore di raccolta passiva.
+
+### 2026-12-10: l'analyzer MeshCore Italia verifica i repeater lontano dal bot (motore 3.3)
+- Domanda: la raccolta dall'analyzer può estendere la zona in cui il planner trova una rete verificata?
+  Il bot sente solo il Nord-Est: 111 repeater verificati (93 nel Nord-Est, 10 al Centro, 6 fra
+  Lombardia ed Emilia, nessuno a Nord-Ovest o al Sud). Fuori di lì la web app si fermava con "repeater
+  verificato più vicino oltre 120 km" (Matera: 468 km).
+- Fonti esaminate. Il grafo dei vicini (`/api/analytics/neighbor-graph`) copre solo la finestra di ~10
+  minuti dei pacchetti: 215 archi fra repeater, 3,5% dei 4 654 della raccolta di 48 ore, distanza mediana
+  6 km contro ~31 km di bot e raccolta (probabile risoluzione degli hash corti per vicinanza). Non usabile
+  per gli archi. La lista nodi (`/api/nodes`, ~750 KB) è persistente: tutti i nodi sentiti negli ultimi
+  7 giorni con first_seen, last_heard e advert_count, 1 430 repeater con posizione, 107 dei 111
+  verificati dal bot. Le posizioni sono quelle dichiarate, identiche alla mappa MeshCore per 1 274 su
+  1 281: l'analyzer prova che un repeater trasmette, non dove sta.
+- Ritmo: fra due liste a 37 ore di distanza ~3-4% di ricambio al giorno; il 65% dei repeater è sentito
+  entro 24 ore, il 78% entro 48. Basta un'istantanea al giorno: `mcplan/analyzer.py` tiene uno storico
+  (`cache/analyzer_nodes/history.json`, 14 giorni) dei giorni in cui ogni repeater è stato sentito; la web
+  app lo aggiorna con un thread ogni 24 ore, la riga di comando al bisogno. Avviato con gli advert della
+  raccolta del 2026-12-06/09 più due liste: oggi 1 427 repeater sentiti, 674 in almeno 3 giorni.
+- Regola (motore 3.3): verificato dall'analyzer se sentito in almeno 3 giorni degli ultimi 7 (la regola
+  del bot, con giorni al posto dei percorsi), solo oltre 100 km da ogni repeater verificato dal bot
+  (`analyzer_min_bot_km`). Vicino al bot conta solo il bot, che definisce la nostra rete: i 36 repeater
+  altoatesini che vede solo l'analyzer stanno fra 31 e 93 km dai verificati del bot, e con un raggio
+  minore la correzione del motore 1.1 sarebbe saltata. Nel report l'origine compare come "analyzer".
+- Effetto oggi: 402 repeater verificati in più (Nord-Ovest 223, Sud e isole 97, Centro 81,
+  Lombardia/Emilia 1, Nord-Est 0). Matera trova una rete verificata a 68 km, Cuneo a 27 km (8 repeater
+  verificati nel riquadro); Bolzano resta sul bot (Monte Gaggia, 51 km). Scenari CLI Santa Fosca
+  (normale e discreto) identici con e senza analyzer: cambia solo la riga informativa sull'aggancio.
+- Limiti: la prova è più debole del bot (sentito da un osservatore qualsiasi, non collegato alla nostra
+  rete); 112 repeater presenti solo sull'analyzer (74 al Sud) non entrano ancora come nodi; gli archi
+  dell'analyzer richiedono un raccoglitore continuo, da concordare con MeshCore Italia.

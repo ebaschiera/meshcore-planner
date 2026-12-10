@@ -37,6 +37,11 @@ BOT_RECENT_DAYS = 7.0   # bot evidence counts only if the bot heard the repeater
 # the time at 10-20 dB, 54% at 20-30 dB and 77% above 30 dB
 # (data/calibration_negatives_2026-12-06.txt, weak negatives: lower bounds).
 PREDICTED_HOP_STRONG_DB = 30.0
+# Far from the bot, a repeater the MeshCore Italia analyzer heard on MIN_DAYS of the last 7 days is
+# verified too ([backbone] proven_from_analyzer, analyzer_min_bot_km). Closer than this to a
+# repeater the bot verifies, only the bot counts: the bot defines *our* network, and the South Tyrol
+# cluster it does not hear regularly lies 31-93 km from the nearest bot-verified repeater (2026-12-10).
+ANALYZER_MIN_BOT_KM = 100.0
 PREDICTED_HOP_COST = 1.0
 # A point endpoint with no hardware of its own is a low companion (handheld, or a node by a window),
 # not a rooftop station: antenna 1.5 m above the DSM and no radius in which it clears local obstacles.
@@ -158,23 +163,62 @@ def _repeater_endpoint(cfg, role, spec, window):
 AUTO_BACKBONE_MAX_KM = 150.0   # a verified network farther than this is not the one to start from
 
 
-def auto_backbone_bbox(cfg, target, activity, now, recent_days, log=None) -> list[float]:
+def analyzer_activity(log=None) -> dict[str, dict]:
+    """Repeaters heard by the MeshCore Italia analyzer (analyzer.activity), refreshed once a day."""
+    try:
+        from . import analyzer
+        return analyzer.activity(analyzer.refresh(log=log))
+    except Exception:
+        return {}
+
+
+def analyzer_verified(act: dict | None, now: datetime, recent_days: float = BOT_RECENT_DAYS) -> bool:
+    """True when the analyzer heard a repeater on at least MIN_DAYS distinct days of the window
+    and within ``recent_days`` (the bot's rule, with days instead of advert paths)."""
+    from .negatives import MIN_DAYS
+    t = nodes_mod._parse_time((act or {}).get("last"))
+    return (t is not None and (now - t).total_seconds() <= recent_days * 86400
+            and act.get("days", 0) >= MIN_DAYS)
+
+
+def verification(cfg, activity, an_activity, now, recent_days):
+    """Evidence labels of a map repeater (a dict with public_key, adv_name, adv_lat, adv_lon):
+    "lista" (``[backbone].proven``), "bot" (well observed by the bot) and "analyzer" (heard
+    regularly by the analyzer, farther than ``analyzer_min_bot_km`` from any bot-verified repeater)."""
+    bb = cfg.get("backbone", {})
+    names = [p.lower() for p in bb.get("proven", [])]
+    min_bot_km = float(bb.get("analyzer_min_bot_km", ANALYZER_MIN_BOT_KM))
+    pt = lambda n: SimpleNamespace(lat=n["adv_lat"], lon=n["adv_lon"])   # noqa: E731
+
+    def by_bot(n):
+        info = bot_info(activity.get(n["public_key"][:8]), now, recent_days)
+        return well_observed(info["bot_paths"], info["bot_days"], info["bot_recent"])
+
+    bot_pts = [pt(n) for n in nodes_mod.repeaters(WORLD) if by_bot(n)] if an_activity else []
+
+    def by_analyzer(n):
+        if not analyzer_verified(an_activity.get(n["public_key"][:8]), now, recent_days):
+            return False
+        p = pt(n)
+        return all(_km(p, b) > min_bot_km for b in bot_pts)
+
+    def sources(n) -> list[str]:
+        return [lab for lab, ok in (("lista", lambda: any(n["adv_name"].lower().startswith(p) for p in names)),
+                                    ("bot", lambda: by_bot(n)), ("analyzer", lambda: by_analyzer(n))) if ok()]
+    return sources
+
+
+def auto_backbone_bbox(cfg, target, activity, now, recent_days, log=None, an_activity=None) -> list[float]:
     """Area of the verified network for an arrival anywhere (``[backbone].auto``): the box around
-    the arrival and the nearest verified repeater (bot or ``proven`` list), widened by ``pad_deg``
-    (in longitude scaled by latitude), joined with ``[gap].bbox``."""
+    the arrival and the nearest verified repeater (bot, analyzer or ``proven`` list, see
+    verification), widened by ``pad_deg`` (in longitude scaled by latitude), joined with ``[gap].bbox``."""
     bb = cfg["backbone"]
     pad = float(bb["auto"].get("pad_deg", 0.3))
-    names = [p.lower() for p in bb.get("proven", [])]
-
-    def verified(n):
-        info = bot_info(activity.get(n["public_key"][:8]), now, recent_days)
-        return (well_observed(info["bot_paths"], info["bot_days"], info["bot_recent"])
-                or any(n["adv_name"].lower().startswith(p) for p in names))
-
-    seeds = [n for n in nodes_mod.repeaters(WORLD, window=cfg.get("freshness", {})) if verified(n)]
+    sources = verification(cfg, activity, an_activity or {}, now, recent_days)
+    seeds = [n for n in nodes_mod.repeaters(WORLD, window=cfg.get("freshness", {})) if sources(n)]
     if not seeds:
-        raise ValueError("Nessun repeater verificato (meshcore-bot o lista): scegli come partenza un "
-                         "repeater che il tuo nodo raggiunge")
+        raise ValueError("Nessun repeater verificato (meshcore-bot, analyzer MeshCore Italia o lista): "
+                         "scegli come partenza un repeater che il tuo nodo raggiunge")
     pt = lambda n: SimpleNamespace(lat=n["adv_lat"], lon=n["adv_lon"])   # noqa: E731
     near = min(seeds, key=lambda n: _km(pt(n), target))
     far = float(bb["auto"].get("max_km", AUTO_BACKBONE_MAX_KM))
@@ -216,6 +260,10 @@ def load_nodes(cfg, log=None, with_sites: bool = True):
     use_bot = bot_cfg.get("proven_from_bot", True)
     recent_days = float(bot_cfg.get("bot_recent_days", BOT_RECENT_DAYS))
     activity = bot_activity() if use_bot else {}
+    # far from the bot, the analyzer's daily node list verifies repeaters too (only without a
+    # departure: with one, the departure is the only verified node)
+    use_an = not source and bot_cfg.get("proven_from_analyzer", True)
+    an_act = analyzer_activity(log) if use_an else {}
     now = datetime.now(timezone.utc)
 
     def refreshed(n):
@@ -248,16 +296,16 @@ def load_nodes(cfg, log=None, with_sites: bool = True):
                 backbone.append(map_node(n, "backbone", proven=False))
     else:
         if bb.get("auto") is not None:
-            bb = dict(bb, bbox=auto_backbone_bbox(cfg, target, activity, now, recent_days, log))
+            bb = dict(bb, bbox=auto_backbone_bbox(cfg, target, activity, now, recent_days, log, an_act))
         for n in map(refreshed, nodes_mod.repeaters(tuple(bb["bbox"]), window=freshness_window)):
             if n["freshness"] in bb["freshness"] and not is_endpoint(n):
                 backbone.append(map_node(n, "backbone"))
-        proven = [p.lower() for p in bb.get("proven", [])]
+        sources = verification(dict(cfg, backbone=bb), activity, an_act, now, recent_days)
         for n in backbone:
             n.info.update(bot_info(activity.get(n.key), now, recent_days))
-            src = [lab for lab, ok in (("lista", any(n.name.lower().startswith(p) for p in proven)),
-                                       ("bot", well_observed(n.info["bot_paths"], n.info["bot_days"],
-                                                             n.info["bot_recent"]))) if ok]
+            if n.key in an_act:
+                n.info.update(analyzer_days=an_act[n.key]["days"], analyzer_last=an_act[n.key]["last"][:10])
+            src = sources(n.info)
             n.info["proven"] = bool(src)
             n.info["proven_src"] = src
     bbk = {n.key for n in backbone}
@@ -391,10 +439,11 @@ def well_observed(rows: int, days: int, recent: bool) -> bool:
 
 
 def anchor_evidence(node) -> int:
-    """Bot evidence for a chain's first node: 0 well observed, 1 seen less often or silent, 2 never seen."""
+    """Evidence for a chain's first node: 0 well observed by the bot (or, far from it, verified by
+    the analyzer), 1 seen less often or silent, 2 never seen."""
     info = node.info or {}
     rows, days = info.get("bot_paths", 0), info.get("bot_days", 0)
-    if well_observed(rows, days, info.get("bot_recent", False)):
+    if well_observed(rows, days, info.get("bot_recent", False)) or "analyzer" in (info.get("proven_src") or []):
         return 0
     return 1 if rows > 0 else 2
 
@@ -1191,7 +1240,11 @@ def describe(best, top=15, alt: Alternatives | None = None):
                      f"{origin}: {ch[0].name}"
                      + (f"  [{', '.join(tags[idx])}]" if idx in tags else ""))
         if ch[0].role != "source":
-            lines.append(f"    aggancio visto dal bot in {(ch[0].info or {}).get('bot_paths', 0)} percorsi")
+            info0 = ch[0].info or {}
+            lines.append(f"    aggancio visto dal bot in {info0.get('bot_paths', 0)} percorsi"
+                         + (f", sentito dall'analyzer MeshCore Italia in {info0['analyzer_days']} giorni su 7"
+                            + (" (verificato)" if "analyzer" in (info0.get("proven_src") or []) else "")
+                            if info0.get("analyzer_days") else ""))
         for n in ch:
             if (n.info or {}).get("bot_silent_since"):
                 lines.append(f"      ATTENZIONE: il bot non sente {n.name} dal {n.info['bot_silent_since']}")

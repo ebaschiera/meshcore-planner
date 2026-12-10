@@ -164,7 +164,7 @@ table.solar { font-size: .8rem } table.solar td:first-child { white-space: nowra
       <li><b>Margine</b>: SNR previsto nel verso peggiore meno la soglia di demodulazione SF8 (−10 dB), dopo una perdita di sistema di 15 dB tarata sui link reali ricevuti da un meshcore-bot in pianura veneta. Sopra 10 dB il salto è <b>promettente secondo il modello</b>, tra 0 e 10 <b>marginale</b>, sotto 0 non chiude.</li>
       <li><b>Taratura</b>: il modello è tarato su link fra pianura e Prealpi venete; in alta montagna e in altre regioni non ci sono ancora misure. Prima di comprare tutto, provare sul posto la tratta più lunga.</li>
       <li><b>Accesso</b>: tempi a piedi sui sentieri OpenStreetMap con la funzione di Tobler. Le strade senza divieti segnati contano come carrozzabili: rivedere a mano l'accesso dei siti scelti.</li>
-      <li id="note-reach"><b>Rete esistente</b>: contano solo i repeater collegati alla rete verificata, cioè controllati a mano, visti dal bot nei percorsi reali o previsti raggiungibili da questi. I collegamenti solo previsti restano ipotesi (antenne e altezze stimate: 3 dBi, 3 m). Clic su un repeater della mappa per vederne il percorso.</li>
+      <li id="note-reach"><b>Rete esistente</b>: contano solo i repeater collegati alla rete verificata, cioè controllati a mano, visti dal bot nei percorsi reali (oltre 100 km dalla rete del bot: sentiti in almeno 3 giorni su 7 dall'analyzer MeshCore Italia) o previsti raggiungibili da questi. I collegamenti solo previsti restano ipotesi (antenne e altezze stimate: 3 dBi, 3 m). Clic su un repeater della mappa per vederne il percorso.</li>
       <li><b>Batterie</b>: le 18650 del P1-Pro non si caricano sotto 0 °C, le celle LTO fino a −20 °C. Il riscaldamento del box isolato al sole è stimato, non misurato: le opzioni con il box (*) vanno verificate con un registratore di temperatura.</li>
     </ul>
   </section>
@@ -250,6 +250,7 @@ function existStyle(n) {
 const BYKEY = {};
 for (const n of [...D.existing, ...Object.values(D.sites)]) BYKEY[n.key] ??= n;
 const SRC = {lista: "nella catena verificata a mano", bot: "visto nei percorsi reali dei pacchetti (meshcore-bot)",
+             analyzer: "sentito con regolarità dall'analyzer MeshCore Italia, lontano dalla rete del bot",
              partenza: "punto di partenza", utente: "repeater di partenza, raggiunto dal tuo nodo"};
 function reachPath(n) {            // [n, via, via-of-via, ..., proven node]
   const out = [n], seen = new Set([n.key]);
@@ -414,7 +415,7 @@ const RANK_CRITERIA = [
   "meno siti nuovi con strutture, rifugi o aree protette (se si preferiscono i siti discreti)",
   "cammino più breve fino al sito più lontano dalla strada, a scaglioni di 15 minuti",
   "margine più alto sul salto più debole",
-  "repeater d'aggancio visto più spesso dal bot",
+  "repeater d'aggancio visto più spesso dal bot (lontano dal bot: verificato dall'analyzer)",
   "margini più alti sugli altri salti",
 ];
 const chainLink = r => `<button type="button" data-rank="${r}">catena ${r}</button>`;
@@ -478,9 +479,10 @@ function renderDetail(c) {
   const hook = D.sites[c.nodes[0]];
   const predicted = hook.reach && reachPath(hook).some(x => x.reach?.how === "predicted" && !x.reach.endpoint);
   const bot = hook.botPaths ? `visto dal bot in <span class="num">${hook.botPaths}</span> percorsi su ${hook.botDays} ${hook.botDays === 1 ? "giorno" : "giorni"}` + (hook.botSilentSince ? `, ma <b>il bot non lo sente dal ${esc(hook.botSilentSince)}</b>` : "") : "";
+  const an = hook.anDays ? `sentito dall'analyzer MeshCore Italia in <span class="num">${hook.anDays}</span> giorni degli ultimi 7` : "";
   const r = hook.reach;
   const status = r?.how === "proven"
-    ? `verificato (${bot || (r.src?.includes("lista") ? "nella catena controllata a mano" : "nodo di partenza")})`
+    ? `verificato (${(r.src?.includes("analyzer") ? an : bot) || (r.src?.includes("lista") ? "nella catena controllata a mano" : "nodo di partenza")})`
     : r ? reachSummary(hook) + (bot ? `; ${bot}` : "") : reachStep(hook);
   const reachBox = c.nodes[0] === "source" ? "" : `<div class="reach">
     <p>${D.source ? "Aggancio" : "Aggancio alla rete"}: <b>${esc(short(hook.name))}</b>, ${status}.</p>

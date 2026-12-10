@@ -820,3 +820,79 @@ def test_auto_backbone_area_reaches_the_nearest_verified_repeater(monkeypatch):
         search.auto_backbone_bbox(cfg, far, activity, now, 7.0)
     with pytest.raises(ValueError, match="Nessun repeater verificato"):
         search.auto_backbone_bbox({"backbone": {"auto": {}}, "gap": cfg["gap"]}, target, {}, now, 7.0)
+
+
+def _analyzer_act(days, hours_ago=2, now=None):
+    from datetime import datetime, timedelta, timezone
+    now = now or datetime.now(timezone.utc)
+    return {"days": days, "last": (now - timedelta(hours=hours_ago)).isoformat()}
+
+
+def test_analyzer_verifies_only_far_from_the_bot(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from mcplan import search
+    from mcplan.observed import BOT_TZ
+
+    now = datetime.now(timezone.utc)
+    recent = (now.astimezone(BOT_TZ).replace(tzinfo=None) - timedelta(days=1)).isoformat()
+    reps = [_rep("aaaaaaaa", "Bot", 12.0, lat=46.0),
+            _rep("bbbbbbbb", "Vicino al bot", 12.5, lat=46.0),           # ~39 km from "Bot"
+            _rep("cccccccc", "Lontano", 16.0, lat=40.0),                 # far south
+            _rep("dddddddd", "Lontano ma raro", 16.1, lat=40.0)]
+    monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [dict(r) for r in reps])
+    activity = {"aaaaaaaa": (9, 4, recent)}
+    an = {"bbbbbbbb": _analyzer_act(5, now=now), "cccccccc": _analyzer_act(3, now=now),
+          "dddddddd": _analyzer_act(2, now=now)}
+    src = search.verification({"backbone": {}}, activity, an, now, 7.0)
+    assert {r["adv_name"]: src(r) for r in reps} == {
+        "Bot": ["bot"], "Vicino al bot": [], "Lontano": ["analyzer"], "Lontano ma raro": []}
+    # the radius is configurable, and a silent analyzer node does not count
+    src = search.verification({"backbone": {"analyzer_min_bot_km": 20}}, activity, an, now, 7.0)
+    assert src(reps[1]) == ["analyzer"]
+    an["cccccccc"] = _analyzer_act(5, hours_ago=24 * 8, now=now)
+    assert search.verification({"backbone": {}}, activity, an, now, 7.0)(reps[2]) == []
+
+
+def test_auto_backbone_area_uses_the_analyzer_where_the_bot_is_absent(monkeypatch):
+    from datetime import datetime, timezone
+    import pytest
+    from mcplan import search
+
+    now = datetime(2026, 12, 8, 12, tzinfo=timezone.utc)
+    reps = [_rep("aaaaaaaa", "Bot", 12.0, lat=46.0), _rep("cccccccc", "Sud", 16.0, lat=40.1)]
+    monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [dict(r) for r in reps])
+    target = search.Node("target", "B", 40.0, 16.0, "target", None)
+    cfg = {"backbone": {"auto": {"pad_deg": 0.3}, "proven": []}, "gap": {"bbox": [39.9, 15.9, 40.1, 16.1]}}
+    activity = {"aaaaaaaa": (9, 4, "2026-12-08 10:00:00")}
+    with pytest.raises(ValueError, match="oltre 150 km"):       # only the bot: its network is too far
+        search.auto_backbone_bbox(cfg, target, activity, now, 7.0)
+    an = {"cccccccc": _analyzer_act(4, now=now)}
+    s, w, n, e = search.auto_backbone_bbox(cfg, target, activity, now, 7.0, an_activity=an)
+    assert n == pytest.approx(40.1 + 0.3)
+
+
+def test_load_nodes_labels_analyzer_evidence(monkeypatch):
+    from datetime import datetime, timezone
+    from mcplan import search
+
+    hw = {"h_agl": 3, "tx_dbm": 22, "ant_dbi": 2, "loss_db": 0.5}
+    cfg = {"target": {"name": "Arrivo", "lat": 40.0, "lon": 16.2, "h_agl": 3, "hardware": "local"},
+           "hardware": {"local": hw, "existing": hw},
+           "backbone": {"bbox": [39.5, 15.5, 40.5, 16.5], "freshness": ["active"], "proven": []},
+           "gap": {"bbox": [39.9, 16.1, 40.1, 16.3]},
+           "constraints": {"max_link_km": 60, "max_new_nodes": 2, "max_sac": "hiking",
+                           "max_walk_min": 120, "max_offtrail_m": 150}}
+    reps = [_rep("cccccccc", "Sud", 16.0, lat=40.0), _rep("dddddddd", "Raro", 16.1, lat=40.0)]
+    monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [dict(r) for r in reps])
+    monkeypatch.setattr(search.cand_mod, "build", lambda *a, **kw: [])
+    monkeypatch.setattr(search, "bot_activity", lambda: {})
+    now = datetime.now(timezone.utc)
+    monkeypatch.setattr(search, "analyzer_activity", lambda log=None: {
+        "cccccccc": _analyzer_act(4, now=now), "dddddddd": _analyzer_act(1, now=now)})
+    _, backbone, _, _ = search.load_nodes(cfg)
+    by = {n.name: n for n in backbone}
+    assert by["Sud"].info["proven_src"] == ["analyzer"] and by["Sud"].info["analyzer_days"] == 4
+    assert by["Raro"].info["proven_src"] == [] and search.anchor_evidence(by["Sud"]) == 0
+    cfg["backbone"]["proven_from_analyzer"] = False
+    _, backbone, _, _ = search.load_nodes(cfg)
+    assert not any(n.info["proven"] for n in backbone)
