@@ -78,8 +78,8 @@ header { display: grid; gap: 12px }
 
 .cols { display: grid; grid-template-columns: minmax(0, 330px) minmax(0, 1fr); gap: 24px; align-items: start }
 @media (max-width: 860px) { .cols { grid-template-columns: minmax(0, 1fr) } }
-.chains { display: grid; gap: 8px }
-.chain { all: unset; cursor: pointer; display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line);
+.chains { display: grid; gap: 8px; min-width: 0 }
+.chain { all: unset; cursor: pointer; display: grid; gap: 4px; min-width: 0; padding: 12px 14px; border: 1px solid var(--line);
   border-radius: 6px; background: var(--surface) }
 .chain:hover { border-color: var(--muted) }
 .chain:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
@@ -90,7 +90,7 @@ header { display: grid; gap: 12px }
 .alt-box p { margin: 0 } .alt-box button { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline }
 .criteria { font-size: .85rem; margin-bottom: 4px } .criteria ol { margin: 6px 0 0; padding-left: 1.3em; display: grid; gap: 2px }
 .alts { font-size: .85rem } .alts td, .alts th { padding: 3px 8px 3px 0 }
-.pill { font: 500 .72rem/1 var(--f-body); padding: 4px 7px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap }
+.pill { font: 500 .72rem/1.25 var(--f-body); padding: 2px 7px; border-radius: 10px; border: 1px solid currentColor; max-width: 100%; overflow-wrap: anywhere }
 .pill.ok { color: var(--ok) } .pill.warn { color: var(--warn) } .pill.bad { color: var(--bad) } .pill.neutral { color: var(--muted) }
 
 .detail { display: grid; gap: 18px; min-width: 0 }
