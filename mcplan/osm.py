@@ -14,6 +14,10 @@ CACHE = ROOT / "cache" / "osm"
 ENDPOINTS = ["https://overpass.private.coffee/api/interpreter",
              "https://overpass-api.de/api/interpreter"]
 EUROPE_ENDPOINT = "https://ovp.dresel.systems/api/interpreter"
+# where EUROPE_ENDPOINT is tried first: the area the web app accepts. Probed 2026-12-10 with highway
+# counts from Reykjavik and Lisbon to Helsinki and Athens; the public endpoints often answer 502 to
+# tile queries north of the Alps
+EUROPE_BBOX = (34.0, -25.0, 72.0, 45.0)
 
 
 def query(q: str, max_age_days: float = 30, *, bbox=None, log=None) -> dict:
@@ -24,7 +28,8 @@ def query(q: str, max_age_days: float = 30, *, bbox=None, log=None) -> dict:
         return json.loads(p.read_text())
     data = urllib.parse.urlencode({"data": q}).encode()
     endpoints = ENDPOINTS
-    if bbox and 35 <= bbox[0] <= bbox[2] <= 48 and 6 <= bbox[1] <= bbox[3] <= 19:
+    s0, w0, n0, e0 = EUROPE_BBOX
+    if bbox and s0 <= bbox[0] <= bbox[2] <= n0 and w0 <= bbox[1] <= bbox[3] <= e0:
         endpoints = [EUROPE_ENDPOINT, *ENDPOINTS]
     failures = []
     for url in endpoints:

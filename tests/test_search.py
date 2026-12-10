@@ -314,19 +314,33 @@ def test_sites_are_cached_per_tile_and_filtered_per_scenario(monkeypatch, tmp_pa
 
     monkeypatch.setattr(cand, "_build_tile", fake_build_tile)
     bbox = (46.0, 12.0, 46.5, 12.25)
-    sites = cand.build(bbox, with_dem_points=False)
+    log = []
+    sites = cand.build(bbox, with_dem_points=False, log=log.append)
     assert len(built) == 2 and [x.kind for x in sites] == ["peak", "peak"]
+    assert any("primo calcolo in questa zona: 2 riquadri da preparare" in m for m in log)
     assert all(x.rf_near["high"][0] < 200 for x in sites)          # the OSM mast next to it
     assert sites[0].winter_lift_km == float("inf")                # infinities survive the JSON cache
     # the second call reads the cache; DEM points and a known transmitter are per-scenario choices
     known = [{"lat": 46.1, "lon": 12.1, "class": "unknown", "note": "visto sul posto"}]
-    sites = cand.build(bbox, with_dem_points=True, known_tx=known)
+    log.clear()
+    sites = cand.build(bbox, with_dem_points=True, known_tx=known, log=log.append)
+    assert not any("primo calcolo" in m for m in log)
     assert len(built) == 2 and sorted(x.kind for x in sites) == ["dem_point", "dem_point", "peak", "peak"]
     first = next(x for x in sites if x.id == "n46.0_12.0")
     assert first.rf_near["unknown"] == (0, "visto sul posto")
     only = cand.build(None, tiles=[(46.0, 12.0, 46.25, 12.25)], keep=lambda la, lo: la < 46.12)
     assert [x.id for x in only] == ["n46.0_12.0"]
     assert len(built) == 2
+
+    # a tile that cannot be fetched stops the calculation, saying what is already cached
+    import pytest
+
+    def refuse(tile, max_sac, log):
+        raise RuntimeError("Dati OpenStreetMap non disponibili")
+
+    monkeypatch.setattr(cand, "_build_tile", refuse)
+    with pytest.raises(RuntimeError, match="già pronti: 2 su 3"):
+        cand.build((46.0, 12.0, 46.75, 12.25))
 
 
 def test_dem_points_do_not_move_with_the_area(monkeypatch):

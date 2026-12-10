@@ -167,11 +167,10 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
           <option value="demanding_mountain_hiking">T3 impegnativo</option></select></label>
       </div>
       <div class="row">
-        <label>Nodi nuovi al massimo<select id="max_new_nodes" name="max_new_nodes">
-          <option value="1">1</option><option value="2" selected>2</option><option value="3">3 (più lento)</option></select></label>
         <label>Margine minimo per tratta (dB)<input id="min_link_margin_db" name="min_link_margin_db" type="number" step="1" min="0" max="30" value="10"></label>
       </div>
       <span class="hint">10 dB è il minimo prudente. Valori inferiori servono solo per esplorare catene marginali da verificare sul campo.</span>
+      <span class="hint">Nodi nuovi: la ricerca trova la catena che ne richiede meno e cerca alternative con un nodo in più (al massimo 6). Il primo calcolo in una zona nuova prepara i siti riquadro per riquadro: fra reti lontane 100–200 km può durare 15–30 minuti, i calcoli successivi nella stessa zona pochi minuti.</span>
       <div class="row">
         <label>Repeater attivo entro (giorni)<input id="active_days" name="active_days" type="number" min="1" max="90" value="14"></label>
         <label>Dormiente entro (giorni)<input id="dormant_days" name="dormant_days" type="number" min="2" max="730" value="180"></label>
@@ -383,7 +382,7 @@ async function api(path, opt) {
   if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = j.detail?.[0]?.msg || j.detail || m; } catch {} throw new Error(m); }
   return r.json();
 }
-const MAX_ENDPOINT_KM = 120;   // same as webapp.MAX_ENDPOINT_KM
+const MAX_ENDPOINT_KM = 300;   // same as webapp.MAX_ENDPOINT_KM
 $("#f").addEventListener("submit", async ev => {
   ev.preventDefault();
   if (!$("#lat").value) { $("#formmsg").textContent = "Clicca sulla mappa il punto da collegare."; return; }
@@ -416,7 +415,6 @@ $("#f").addEventListener("submit", async ev => {
       return;
     }
   }
-  body.max_new_nodes = +body.max_new_nodes;
   $("#go").disabled = true; $("#formmsg").textContent = "";
   try {
     const {id} = await api("/api/jobs", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});

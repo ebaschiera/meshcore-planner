@@ -77,7 +77,8 @@ Il caso Santa Fosca (rete vista dal bot → Thule) resta un caso particolare: A 
   - [x] Passo D: corridoio a nastro, siti in cache per riquadro (motore 4.2, 2026-12-10). Sospirolo →
     Innsbruck (136 km) e → Salisburgo (199 km) trovano catene con 4 nodi nuovi sotto 1 GB; primo
     calcolo 13-15 minuti per i riquadri, poi 90 s.
-  - [ ] Passo E: limite della web app alzato per gradi.
+  - [x] Passo E: limite della web app alzato a 300 km, budget di nodi nuovi adattivo (motore 4.3,
+    2026-12-10). Misure nel container in `PLAN.md`.
 
 ## Fase 0 — correttezza immediata
 

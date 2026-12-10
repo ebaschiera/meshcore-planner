@@ -141,6 +141,13 @@ def _cache_path(tile, max_sac) -> Path:
             / f"{tile[0]:.2f}_{tile[1]:.2f}_{max_sac}.json")
 
 
+def _fresh(path: Path) -> bool:
+    return path.exists() and time.time() - path.stat().st_mtime < SITES_MAX_AGE_DAYS * 86400
+
+
+TILE_SECONDS = 30   # typical time to prepare a tile from scratch (Overpass, WorldCover), 2026-12-10
+
+
 def _pad(box, dlat, dlon) -> tuple:
     s, w, n, e = box
     return (round(s - dlat, 4), round(w - dlon, 4), round(n + dlat, 4), round(e + dlon, 4))
@@ -155,7 +162,7 @@ def tile_sites(tile, max_sac="mountain_hiking", log=None) -> dict:
     """Candidate sites of one tile, every kind included (DEM points too) and without the rules of a
     scenario: {"sites": [Site fields], "tx": [OSM transmitters within FEAT_PAD]}. Cached on disk."""
     path = _cache_path(tile, max_sac)
-    if path.exists() and time.time() - path.stat().st_mtime < SITES_MAX_AGE_DAYS * 86400:
+    if _fresh(path):
         return json.loads(path.read_text())
     data = _build_tile(tile, max_sac, log or (lambda m: None))
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -244,9 +251,19 @@ def build(bbox, max_sac="mountain_hiking", with_dem_points=False, log=None, know
         s, w, n, e = bbox
         keep = keep or (lambda la, lo: s <= la <= n and w <= lo <= e)
     log(f"siti candidati da OSM e DEM (cime, rifugi, tralicci, impianti): {len(tiles)} riquadri...")
+    todo = sum(not _fresh(_cache_path(t, max_sac)) for t in tiles)
+    if todo:
+        log(f"primo calcolo in questa zona: {todo} riquadri da preparare, circa "
+            f"{max(1, round(todo * TILE_SECONDS / 60))} minuti (dati OpenStreetMap e WorldCover); "
+            "i calcoli successivi nella zona li riusano")
     out = []
     for k, t in enumerate(tiles, 1):
-        data = tile_sites(t, max_sac, log)
+        try:
+            data = tile_sites(t, max_sac, log)
+        except RuntimeError as e:     # Overpass refused every endpoint: what is ready stays cached
+            ready = sum(_fresh(_cache_path(x, max_sac)) for x in tiles)
+            raise RuntimeError(f"{e}. Riquadri della zona già pronti: {ready} su {len(tiles)}, restano in "
+                               "cache: riprovando più tardi il calcolo riparte da lì") from e
         near = _pad(t, 0.01, 0.015)
         txs = rf.transmitters(data["tx"], [x for x in known_tx if _inside(near, x["lat"], x["lon"])])
         for d in data["sites"]:

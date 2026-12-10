@@ -108,7 +108,7 @@ Ogni passo si chiude con test, scenari Santa Fosca confrontati e una misura su c
 | B ✓ | Ricerca a etichette accanto a `find_chains` (`[search].engine`), alternative ricalcolate | sì, motore 4.0 | uguale a `find_chains` sui criteri esatti in migliaia di grafi casuali (come per la 2.1); Santa Fosca e Brunico uguali o migliori |
 | C ✓ | Espansione pigra con A\* e controllo grossolano dei link | no, se il controllo non scarta link buoni (4.1 per una correzione) | stessi risultati di B, link calcolati e tempi a confronto |
 | D ✓ | Corridoio a nastro, cache dei siti per riquadro, via il tetto di 1 grado quadrato | sì (4.2) | casi da 150, 200 e 300 km; tempi con cache fredda e calda |
-| E | Limite della web app alzato per gradi (120 → 200 → 300 km) e via il "nodi nuovi al massimo" | — | ogni gradino misurato nel container |
+| E ✓ | Limite della web app alzato per gradi (120 → 200 → 300 km) e via il "nodi nuovi al massimo" | sì nella web app (4.3) | ogni gradino misurato nel container |
 | F | Due livelli (passo 4 sopra) | sì | solo se D non basta |
 
 Casi di prova lunghi, tutti su repeater pubblici della mappa: Sospirolo → Brunico (75 km, il
@@ -135,10 +135,9 @@ Lubiana (circa 200 km). Oltre i 200 km vanno scelti dove la mappa ha reti a entr
   `enum` resta per i confronti finché i passi C e D cambiano il calcolo dei link.
 - Larghezza della fascia del corridoio di default: il raggio di ricerca attuale (10–45 km) o un valore
   fisso?
-- Budget adattivo nella web app (passo E): con `extra_new = 1` il campo "nodi nuovi al massimo" può
-  diventare un tetto alto (6–8) senza costi, perché la ricerca si ferma un nodo oltre la catena più
-  economica. Le alternative con 2 o più nodi oltre la migliore non compaiono più. Va bene così, o
-  serve `extra_new = 2`?
+- ~~Budget adattivo nella web app (passo E)~~: `extra_new = 1` con tetto 6 (motore 4.3). Le
+  alternative con 2 o più nodi oltre la migliore non compaiono più; `extra_new = 2` resta possibile
+  se mancano.
 
 ## Stato
 
@@ -207,3 +206,16 @@ Lubiana (circa 200 km). Oltre i 200 km vanno scelti dove la mappa ha reti a entr
 - Per il passo E: la web app rifiuta ancora partenza e arrivo oltre 120 km e il repeater verificato
   più vicino oltre 120 km (`MAX_ENDPOINT_KM`). Il primo calcolo in una zona nuova lunga dura più di
   10 minuti: la pagina del job deve dirlo, o la cache va preparata in anticipo per le zone usate.
+
+### 2026-12-10: passo E (motore 4.3)
+
+- Web app fino a 300 km fra partenza e arrivo, nodi nuovi decisi dalla ricerca (`extra_new = 1`, tetto
+  6). Il log del job stima il primo calcolo e, se Overpass rifiuta, dice quanti riquadri sono già
+  pronti.
+- Misure nel container in `PLAN.md`: Innsbruck, Salisburgo, Zurigo est (290 km, reti a 177 km, 5 nodi
+  nuovi) e Linz (293 km, 3 nodi nuovi) trovano catene sotto 0,9 GB di memoria dei processi; con i
+  riquadri pronti 3-12 minuti, a freddo 15-25.
+- Il collo di bottiglia del primo calcolo sono i server Overpass: i pubblici rifiutano spesso a nord
+  delle Alpi. Il server europeo ora è il primo tentativo in tutta l'Europa.
+- Passo F (due livelli): non serve per 300 km. Da riconsiderare se servono catene oltre i 6 nodi nuovi
+  o corridoi con molte migliaia di siti.

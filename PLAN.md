@@ -920,3 +920,40 @@ Passo D di `LONG_RANGE_PLAN.md`.
   0 nodi nuovi perché i repeater esistenti fra le due reti le avvicinano più di 60 km per tratta.
 - Tempo a freddo: 20-50 s per riquadro, quasi tutto rete (Overpass per siti, sentieri e aree protette;
   finestra WorldCover del riquadro). Resta sequenziale per non caricare gli Overpass pubblici.
+
+### 2026-12-10: web app fino a 300 km, budget di nodi nuovi adattivo (motore 4.3)
+
+Passo E di `LONG_RANGE_PLAN.md`, misurato nel container (limite 2 GB, 4 worker).
+
+- La web app non chiede più "nodi nuovi al massimo": tetto 6 (`MAX_NEW_NODES`) con
+  `[search].extra_new = 1`. La ricerca alza i nodi nuovi finché trova la catena più economica e cerca
+  alternative con un nodo in più. Un `max_new_nodes` esplicito nella richiesta API è ancora rispettato.
+- Partenza e arrivo fino a 300 km (`MAX_ENDPOINT_KM`), anche per il repeater verificato più vicino.
+- Il log del job dice, prima di preparare i siti, quanti riquadri mancano e quanti minuti servono
+  (~30 s a riquadro). Se Overpass rifiuta, l'errore dice quanti riquadri sono già in cache: un nuovo
+  tentativo riparte da lì.
+- Overpass: i server pubblici rispondevano 502 su quasi ogni riquadro a nord di 48° N (Linz, quattro
+  tentativi falliti). Il server europeo (`ovp.dresel.systems`), finora usato solo fra 35 e 48° N e 6 e
+  19° E, copre tutta l'Europa (provato con il conteggio delle strade a Reykjavik, Lisbona, Madrid,
+  Dublino, Oslo, Helsinki, Atene e Linz): ora è il primo tentativo in 34-72° N, 25° O-45° E
+  (`osm.EUROPE_BBOX`). Con questo Linz è passato al primo colpo.
+- Casi da IT-VEN-Sospirolo-L, companion all'arrivo, job lanciati dall'API con il container appena
+  riavviato. "Anon max" è la memoria dei processi campionata ogni 5 s; il picco del cgroup comprende
+  la cache dei file, che il kernel libera prima di un OOM.
+
+  | Arrivo | Distanza | Reti più vicine | Riquadri | Durata job | Risultato | Anon max | Picco cgroup |
+  |---|---|---|---|---|---|---|---|
+  | Innsbruck (riquadri pronti) | 136 km | 135 km | 33 | 201 s | 4 nodi nuovi, 16,6 dB | 0,58 GB | 0,77 GB |
+  | Salisburgo (riquadri pronti) | 199 km | 126 km | 32 | 246 s | 4 nodi nuovi, 14,4 dB | 0,54 GB | 1,06 GB |
+  | Zurigo est | 290 km | 177 km | 41 (20 da fare) | 359 s* | 5 nodi nuovi, 10,7 dB | 0,71 GB | 1,19 GB |
+  | Linz | 293 km | 113 km | 27 (6 da fare) | 734 s* | 3 nodi nuovi, 12,4 dB | 0,86 GB | 1,93 GB |
+
+  \* secondo tentativo: il primo si era fermato su Overpass dopo 19 riquadri (Zurigo, 9 minuti) e 21
+  riquadri (Linz, tre tentativi). A freddo un caso da 300 km è quindi 15-25 minuti in tutto.
+- Innsbruck migliora rispetto alla 4.2 (16,6 dB invece di 15,5) perché la catena più economica ha 4
+  nodi nuovi e il budget adattivo cerca fino a 5, con più relay esistenti ammessi: la catena passa da
+  Gantkofel e Plose. Zurigo est è il primo caso fra reti davvero separate (177 km): 5 nodi nuovi, 13
+  salti, salto peggiore 10,7 dB. La ricerca a 6 nodi nuovi ha richiesto 4,5 minuti e 0,7 GB: il passo F
+  (due livelli) non serve ancora.
+- Scenari Santa Fosca: invariati (la riga di comando non usa il budget adattivo, l'endpoint Overpass
+  era già quello europeo).

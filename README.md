@@ -174,6 +174,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | 4.0 | 2026-12-10 | Ricerca a etichette al posto dell'elenco di tutte le catene (`[search].engine`): esatta sulla graduatoria fino al margine peggiore e sulla frontiera di Pareto, senza il limite di 300 mila catene che con 4 nodi nuovi faceva perdere la catena migliore (Sospirolo → Brunico: 2 nodi nuovi a 15,5 dB invece di 3). I link restano in memoria in forma compatta e il calcolo si ferma con un messaggio vicino al limite di memoria. Scenari Santa Fosca invariati (report identico). |
 | 4.1 | 2026-12-10 | Correzione: i link fra due repeater esistenti già calcolati per le due reti ora valgono anche come salto fra relay di una catena; prima la ricerca li ignorava (con una partenza esplicita poteva perdere catene attraverso repeater fuori dalle due reti). Controllo rapido dei link e limite geometrico sulle coppie da calcolare, senza effetto sui risultati: Sospirolo → Brunico in metà tempo (69 s invece di 139 con 3 nodi nuovi, 87 invece di 183 con 4). Budget di nodi nuovi adattivo a scelta (`[search].extra_new`). Scenari Santa Fosca invariati (testo e report identici). |
 | 4.2 | 2026-12-10 | Siti candidati costruiti e salvati per riquadro di 0,25°, con i dintorni di ogni riquadro, invece che per il rettangolo della zona: le distanze da impianti e rifugi non si fermano più al bordo della zona e spariscono i falsi massimi DEM sul bordo. Punti DEM su una griglia fissa. Nella web app la zona dei siti nuovi è una fascia lungo il tratto fra le due reti, senza il tetto di 1 grado quadrato: Sospirolo → Innsbruck (136 km) trova una catena con 4 nodi nuovi. Scenari Santa Fosca: stesse catene, un punto DEM spostato di 55 m sulla stessa cima. |
+| 4.3 | 2026-12-10 | Web app: niente più "nodi nuovi al massimo". La ricerca alza il numero di nodi nuovi finché trova la catena più economica e cerca alternative con un nodo in più, fino a 6 (`extra_new = 1`). Possono comparire catene con più di 3 nodi nuovi, prima impossibili, e alternative con più relay esistenti (Sospirolo → Innsbruck: 4 nodi nuovi a 16,6 dB invece di 15,5). Partenza e arrivo fino a 300 km. Riga di comando e scenari Santa Fosca invariati. |
 
 ## Dati esterni
 
@@ -241,10 +242,13 @@ scenario.
 Interfaccia per uso personale in LAN. Partenza: la rete verificata (bot, lontano dal bot analyzer), un repeater esistente che
 il proprio nodo raggiunge, o un punto (companion). Arrivo: un punto (companion basso o nodo fisso con
 verifica solare) o un repeater esistente; i repeater si scelgono cliccandoli sulla mappa. Si impostano
-antenne, settore utile, raggio di ricerca, tempo a piedi, difficoltà e numero di nodi nuovi (al massimo 3).
-Partenza e arrivo devono stare fra 1 e 120 km in linea d'aria (con la rete verificata: il repeater
-verificato più vicino entro 120 km): oltre, la ricerca per combinazioni supera il limite di catene e la
-memoria del container. Il calcolo gira in coda, un job alla volta. Il risultato è
+antenne, settore utile, raggio di ricerca, tempo a piedi e difficoltà. Il numero di nodi nuovi non si
+sceglie: la ricerca trova la catena che ne richiede meno e cerca alternative con un nodo in più, fino a
+6 (`[search].extra_new = 1`, dal motore 4.3).
+Partenza e arrivo devono stare fra 1 e 300 km in linea d'aria (con la rete verificata: il repeater
+verificato più vicino entro 300 km). Il primo calcolo in una zona nuova prepara i siti riquadro per
+riquadro e il log del job dice quanti minuti servono; fra reti lontane 100-200 km sono 15-30 minuti.
+Il calcolo gira in coda, un job alla volta. Il risultato è
 lo stesso report della riga di comando, servito su `/r/<id>`. Lo storico è in `out/jobs/<id>/`.
 Un thread della web app aggiorna una volta al giorno lo storico dell'analyzer MeshCore Italia anche se
 non girano job: la regola "3 giorni su 7" ha bisogno di un'istantanea al giorno.

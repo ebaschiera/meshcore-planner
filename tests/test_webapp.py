@@ -152,7 +152,7 @@ def test_verified_network_has_no_regional_list_and_europe_is_accepted():
     import pytest
 
     cfg = make_cfg(JobParams(name="Fjell", lat=61.5, lon=8.5))
-    assert cfg["backbone"]["proven"] == [] and cfg["backbone"]["auto"] == {"pad_deg": 0.3, "max_km": 120.0}
+    assert cfg["backbone"]["proven"] == [] and cfg["backbone"]["auto"] == {"pad_deg": 0.3, "max_km": 300.0}
     assert "bbox" not in cfg["backbone"]
     assert cfg["title"] == "Rete verificata → Fjell"
     with pytest.raises(ValueError):
@@ -163,6 +163,13 @@ def test_departure_and_arrival_farther_than_the_limit_are_refused():
     import pytest
 
     src = {"name": "A", "lat": 46.0, "lon": 12.0}
-    JobParams(lat=47.0, lon=12.0, source=src)                    # 111 km: accepted
-    with pytest.raises(ValueError, match="al massimo 120 km"):
-        JobParams(lat=47.2, lon=12.0, source=src)                # 133 km
+    JobParams(lat=48.65, lon=12.0, source=src)                   # 295 km: accepted
+    with pytest.raises(ValueError, match="al massimo 300 km"):
+        JobParams(lat=48.8, lon=12.0, source=src)                # 311 km
+
+
+def test_new_nodes_are_an_adaptive_budget():
+    cfg = make_cfg(JobParams(name="X", lat=46.0, lon=12.0))
+    assert cfg["constraints"]["max_new_nodes"] == 6 and cfg["search"] == {"extra_new": 1}
+    # an explicit ceiling from an older client is still honoured
+    assert make_cfg(JobParams(name="X", lat=46.0, lon=12.0, max_new_nodes=2))["constraints"]["max_new_nodes"] == 2

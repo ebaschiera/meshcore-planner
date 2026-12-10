@@ -31,9 +31,13 @@ JOBS = ROOT / "out" / "jobs"
 # a departure this close to the arrival is a mistake in the form (e.g. the departure's coordinates
 # typed in the arrival's fields), not a planning question
 MIN_ENDPOINT_KM = 1.0
-# the chain search enumerates combinations of sites: past ~120 km a bridge needs 4+ new nodes and
-# overflows both the chain cap and the container memory (Brunico, 2026-12-08), so refuse it up front
-MAX_ENDPOINT_KM = 120.0
+# raised step by step and measured in the container (LONG_RANGE_PLAN step E): 120 km until engine
+# 4.0, 300 km with the tile cache, the ribbon corridor and the adaptive budget (engine 4.3)
+MAX_ENDPOINT_KM = 300.0
+# new nodes: no limit to choose. The search raises the budget until the cheapest chain appears and
+# looks for alternatives EXTRA_NEW nodes beyond it ([search].extra_new), up to MAX_NEW_NODES
+MAX_NEW_NODES = 6
+EXTRA_NEW = 1
 # margin around departure and arrival for the existing network (~30 km; 1.4x in longitude at 45 N)
 NETWORK_PAD_DEG = 0.3
 WEB = Path(__file__).with_name("web")
@@ -85,7 +89,7 @@ class JobParams(BaseModel):
     sector_from: float = Field(0, ge=0, le=360)
     sector_to: float = Field(360, ge=0, le=360)
     max_walk_min: int = Field(120, ge=15, le=300)
-    max_new_nodes: int = Field(2, ge=1, le=3)
+    max_new_nodes: int | None = Field(None, ge=1, le=MAX_NEW_NODES)   # None: MAX_NEW_NODES
     min_link_margin_db: float = Field(10.0, ge=0, le=30)
     max_sac: str = Field("mountain_hiking", pattern="^(hiking|mountain_hiking|demanding_mountain_hiking)$")
     discreet: bool = False
@@ -145,7 +149,7 @@ def make_cfg(p: JobParams) -> dict:
         # the fallback
         "gap": {"bbox": gap, "auto": {"pad_km": p.radius_km}},
         "constraints": {"max_walk_min": p.max_walk_min, "max_offtrail_m": 150, "max_sac": p.max_sac,
-                        "max_link_km": 60, "max_new_nodes": p.max_new_nodes,
+                        "max_link_km": 60, "max_new_nodes": p.max_new_nodes or MAX_NEW_NODES,
                         "min_margin_db": p.min_link_margin_db, "max_tree_frac": 0.3},
         "hardware": {"target": {"tx_dbm": 22.0, "h_agl": p.h_agl,
                                   "clutter_r_m": target_clutter,
@@ -159,6 +163,7 @@ def make_cfg(p: JobParams) -> dict:
                                   "position_uncertainty_m": 60.0, "ant_preset": "unknown",
                                   "ant_source_type": "assumed", "ant_source": "hardware remoto ignoto"}},
     }
+    cfg["search"] = {"extra_new": EXTRA_NEW}
     cfg["rf"] = {"exclude": p.rf_exclude}
     cfg["hardware"]["p1pro"]["rx_filter"] = p.rx_filter
     cfg["discreet"] = {"enabled": p.discreet, "prefer": p.prefer_discreet, "dem_points": True,
