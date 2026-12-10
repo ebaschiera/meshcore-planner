@@ -781,3 +781,45 @@ meshcore-planner/
 - Limiti: la prova è più debole del bot (sentito da un osservatore qualsiasi, non collegato alla nostra
   rete); 112 repeater presenti solo sull'analyzer (74 al Sud) non entrano ancora come nodi; gli archi
   dell'analyzer richiedono un raccoglitore continuo, da concordare con MeshCore Italia.
+
+### 2026-12-10: link compatti e ricerca a etichette (motore 4.0)
+
+Passi A e B di `LONG_RANGE_PLAN.md`.
+
+- **Link compatti** (passo A). La ricerca tiene di ogni link solo margine, distanza e Fresnel
+  (`search.Link`, simmetrici: un oggetto per coppia nei due versi) invece di due `LinkResult`
+  completi. Il risultato completo si ricalcola solo per i salti e gli agganci alternativi delle catene
+  mostrate (`full_hops`). Graduatoria identica: il margine resta in doppia precisione.
+- **Stop pulito per memoria.** `check_memory` legge la memoria anonima del cgroup (nel container,
+  `mem_limit` 2 GB) o, con `MCPLAN_MEM_LIMIT_MB`, quella del processo e dei worker; oltre l'85% del
+  limite il calcolo si ferma con un messaggio in italiano, che la web app mostra come errore del job.
+  La cache di file non conta: i riquadri DEM mappati da ogni worker gonfiano l'RSS (1,1 GB per worker
+  nella misura di base) ma sono pagine condivise e recuperabili, non fanno scattare l'OOM.
+- **Ricerca a etichette** (passo B, `[search].engine = "labels"`, default). Sugli stessi link noti
+  della ricerca a strati, due ricerche di Pareto (Martins), in avanti dagli agganci e all'indietro
+  dalle destinazioni, tengono a ogni relay le etichette non dominate su (dormienti, salti deboli,
+  nodi nuovi, salti previsti, trasmettitori, non discreti, cammino, margine peggiore, relay). Unite
+  relay per relay danno la catena migliore attraverso ogni relay e tutta la frontiera di Pareto.
+  `Ranker` scompone `chain_score` in parti per aggancio, relay, salto e uscita sulla rete dell'arrivo;
+  l'ordine finale resta quello di `chain_score`.
+- Verifiche: le etichette coincidono con l'insieme di Pareto calcolato a forza bruta su tutti i
+  cammini (150 grafi; togliendo un criterio dalla dominanza il test fallisce). Su 2000 grafi casuali
+  con agganci presunti, dormienti, siti vicini a trasmettitori o non discreti e uscite sulla rete
+  dell'arrivo, la catena migliore coincide con l'elenco completo su tutti i criteri fino al margine
+  peggiore e la frontiera di Pareto è la stessa: 49 mila catene candidate contro 1,3 milioni elencate.
+- Scenari Santa Fosca (normale e discreto): testo identico, report HTML identico byte per byte.
+- Sospirolo → companion a Brunico (75 km, cache calda, stessa macchina):
+
+  | Nodi nuovi | Motore | Tempo | Link | Catene | RSS processo principale |
+  |---|---|---|---|---|---|
+  | 3 | 3.3 elenco | 149 s | 267 mila | tutte | 1,13 GB |
+  | 3 | 4.0 etichette | 143 s | 267 mila | 928 candidate | 0,71 GB |
+  | 4 | 3.3 elenco | 206 s | 361 mila | 300 mila (limite) | 1,92 GB |
+  | 4 | 4.0 etichette | 184 s | 361 mila | 2974 candidate | 0,71 GB |
+
+  Con 4 nodi nuovi il vecchio elenco si fermava al limite e proponeva Sospirolo–Col Mat–Monte Pore–
+  Störes–Sambock (3 nodi nuovi, 16,6 dB); la ricerca a etichette ritrova Eagle–Monte Mondeval–quota
+  2214–Sambock (2 nodi nuovi, 15,5 dB), la stessa catena trovata con 3. La memoria anonima di tutti i
+  processi resta sotto 0,6 GB. Con 3 nodi nuovi le prime 8 catene e le alternative sono identiche ai
+  due motori; cambia solo la posizione di due catene di Pareto (#17 e #22 diventano #14 e #18). Il
+  tempo ora è quasi tutto nel calcolo dei link (passo C); la ricerca a etichette dura meno di 4 s.

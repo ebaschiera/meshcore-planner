@@ -10,6 +10,7 @@ import argparse
 import heapq
 import json
 import math
+import os
 import time
 import tomllib
 from collections import deque
@@ -97,10 +98,92 @@ def _station(name, lat, lon, hw: dict, **kw) -> Station:
                    hw["loss_db"], extra=extra, **kw)
 
 
+class Link(NamedTuple):
+    """What the search keeps of a link: the Bullington margin in the worst direction, the length and
+    the Fresnel clearance, all symmetric, so one object serves both directions. About 0.3 KB per pair
+    of sites in the search dictionary instead of 2.6 KB for two full LinkResult; the full result is
+    recomputed only for the chains shown (compute_links(full=True))."""
+    margin: float
+    dist_km: float
+    min_fresnel_ratio: float
+
+    @property
+    def margin_db(self) -> dict:
+        return {"bull": self.margin}
+
+
 def _analyze_pair(args):
     a, b = args
     r = analyze(a.station, b.station, Radio(), with_itm=False)
-    return a.key, b.key, r
+    return a.key, b.key, Link(float(r.margin_db["bull"]), float(r.dist_km), float(r.min_fresnel_ratio))
+
+
+def _analyze_pair_full(args):
+    a, b = args
+    return a.key, b.key, analyze(a.station, b.station, Radio(), with_itm=False)
+
+
+class MemoryLimit(RuntimeError):
+    """The calculation stopped before the kernel kills it for lack of memory."""
+
+
+# Stop the calculation past this share of the memory limit: the container (mem_limit 2g) or
+# MCPLAN_MEM_LIMIT_MB. Without a limit there is no check.
+MEMORY_STOP_FRACTION = 0.85
+
+
+def _cgroup_dir() -> Path | None:
+    try:
+        rel = Path("/proc/self/cgroup").read_text().strip().splitlines()[0].split(":", 2)[2]
+    except (OSError, IndexError):
+        return None
+    d = Path("/sys/fs/cgroup") / rel.lstrip("/")
+    return d if (d / "memory.max").exists() else None
+
+
+def _tree_rss() -> int:
+    """Anonymous resident memory of this process and its children (the link workers), in bytes.
+    File pages (the DEM tiles mapped by every worker) are shared and reclaimable: not counted."""
+    pids, total = [os.getpid()], 0
+    while pids:
+        pid = pids.pop()
+        try:
+            status = Path(f"/proc/{pid}/status").read_text()
+            total += int(status.split("RssAnon:")[1].split()[0]) * 1024
+            for task in Path(f"/proc/{pid}/task").iterdir():
+                pids += [int(c) for c in (task / "children").read_text().split()]
+        except (OSError, ValueError, IndexError):
+            continue
+    return total
+
+
+def memory_state() -> tuple[int, int] | None:
+    """(bytes in use, limit) or None without a limit. In use: anonymous memory of the cgroup (page
+    cache is reclaimable and does not trigger the OOM killer), or the RSS of this process and its
+    workers when the limit comes from MCPLAN_MEM_LIMIT_MB."""
+    env = os.environ.get("MCPLAN_MEM_LIMIT_MB")
+    if env:
+        return _tree_rss(), int(float(env) * 2 ** 20)
+    d = _cgroup_dir()
+    if d is None:
+        return None
+    try:
+        limit = (d / "memory.max").read_text().strip()
+        if limit == "max":
+            return None
+        stat = dict(line.split() for line in (d / "memory.stat").read_text().splitlines())
+        return int(stat["anon"]), int(limit)
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def check_memory(stage: str) -> None:
+    """Raise MemoryLimit when the calculation nears the memory limit (MEMORY_STOP_FRACTION)."""
+    st = memory_state()
+    if st and st[0] > MEMORY_STOP_FRACTION * st[1]:
+        raise MemoryLimit(f"Calcolo fermato per memoria insufficiente ({st[0] / 2 ** 30:.1f} GB usati su "
+                          f"{st[1] / 2 ** 30:.1f} GB) durante: {stage}. Riduci il numero di nodi nuovi, il "
+                          "raggio o la distanza fra partenza e arrivo")
 
 
 MAP_EXTRA = {"position_source": "mappa pubblica MeshCore", "position_source_type": "declared",
@@ -519,7 +602,7 @@ def connected_backbone(backbone, maxkm, workers=4, log=print, min_margin_db=10.0
         f"{sum((a.key, b.key) not in L for a, b in pairs)}")
     L.update(compute_links([(a, b) for a, b in pairs if (a.key, b.key) not in L], workers))
     for a, b in pairs:
-        m = float(L[(a.key, b.key)].margin_db["bull"])
+        m = float(L[(a.key, b.key)].margin)
         if m >= min_margin_db:
             m = round(m, 1)          # the value stored in reach, so weak_predicted_hops agrees
             end = _companion(a) or _companion(b)
@@ -625,7 +708,7 @@ class ChainScore(NamedTuple):
 
 def hop_margin(h, a, b, observed=frozenset(), floor: float = 10.0) -> float:
     """Margin a hop counts with: the predicted one, raised to ``floor`` if the bot saw the link."""
-    m = float(h.margin_db["bull"])
+    m = float(h.margin)
     return max(m, floor) if frozenset((a.key, b.key)) in observed else m
 
 
@@ -663,15 +746,24 @@ def chain_score(ch, L, backbone_by_key, prefer_discreet: bool = True,
                       tuple(-m for m in margins[1:])), hops
 
 
-def compute_links(pairs, workers=4):
+def compute_links(pairs, workers=4, full: bool = False):
+    """Links of ``pairs`` in both directions: compact Link records (one object per pair), or with
+    ``full`` the complete LinkResult of each direction (for the chains shown in the report)."""
     import multiprocessing as mp
     out = {}
     if not pairs:
         return out
+    check_memory("calcolo dei link")
     # spawn: safe when called from a web server thread (fork + threads can deadlock)
     with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn")) as ex:
-        for ka, kb, r in ex.map(_analyze_pair, pairs, chunksize=16):
+        for i, (ka, kb, r) in enumerate(ex.map(_analyze_pair_full if full else _analyze_pair, pairs,
+                                               chunksize=16)):
+            if i % 2048 == 2047:
+                check_memory("calcolo dei link")
             out[(ka, kb)] = r
+            if not full:
+                out[(kb, ka)] = r
+                continue
             out[(kb, ka)] = replace(
                 r, a=r.b, b=r.a, z_a=r.z_b, z_b=r.z_a,
                 obstacle_km=r.dist_km - r.obstacle_km,
@@ -684,6 +776,9 @@ def compute_links(pairs, workers=4):
     return out
 
 
+# "labels": label_chains (exact on the leading ranking keys, no cap on chains); "enum": every chain
+# up to MAX_CHAINS (find_chains), kept for comparison ([search].engine)
+DEFAULT_ENGINE = "labels"
 MAX_CHAINS = 300_000    # enumeration guard: past this many chains the search stops and says so
 
 
@@ -702,9 +797,10 @@ def _relax(start: dict[str, int], adj: dict[str, set], weight: dict[str, int]) -
 
 
 def find_chains(anchors, relays, target, L, min_margin, *, max_new: int, max_relays: int, maxkm: float,
-                links, log=print, observed=frozenset(), exits=()) -> list[list[Node]]:
+                links, log=print, observed=frozenset(), exits=(), ranker=None) -> list[list[Node]]:
     """Every chain anchor -> relays -> target whose hops all keep ``min_margin``, with at most
-    ``max_new`` new nodes and ``max_relays`` relays.
+    ``max_new`` new nodes and ``max_relays`` relays; with a ``ranker`` (engine "labels") only the
+    pool of chains label_chains selects instead of every chain.
 
     ``exits`` are repeaters that already reach the target through the existing network: a chain may
     end on one of them instead of the target (the caller appends the exit's path to the target).
@@ -726,7 +822,7 @@ def find_chains(anchors, relays, target, L, min_margin, *, max_new: int, max_rel
 
     def ok(a, b):
         r = L.get((a, b))
-        return r is not None and (r.margin_db["bull"] >= min_margin or frozenset((a, b)) in observed)
+        return r is not None and (r.margin >= min_margin or frozenset((a, b)) in observed)
 
     adj: dict[str, set] = {k: set() for k in rel}       # usable relay-relay links
 
@@ -788,11 +884,18 @@ def find_chains(anchors, relays, target, L, min_margin, *, max_new: int, max_rel
     t1 = [k for k in rel if any(ok(k, t.key) for t in terms)]
     to_t_new = _relax({k: weight[k] for k in t1}, adj, weight)
     to_t_hops = _relax({k: 1 for k in t1}, adj, {k: 1 for k in rel})
+    if ranker is not None:
+        return label_chains(anchors, rel, terms, adj, ok, ranker, max_new=max_new, max_relays=max_relays,
+                            to_t=(to_t_new, to_t_hops), log=log)
     chains: list[list[Node]] = []
+    next_check = [0]
 
     def extend(path, keys, n_new):
         if len(chains) >= MAX_CHAINS:
             return
+        if len(chains) >= next_check[0]:
+            check_memory("elenco delle catene")
+            next_check[0] = len(chains) + 20_000
         last = path[-1]
         if len(path) > 1:
             chains.extend(path + [t] for t in terms if ok(last.key, t.key))
@@ -810,6 +913,229 @@ def find_chains(anchors, relays, target, L, min_margin, *, max_new: int, max_rel
     if len(chains) >= MAX_CHAINS:
         log(f"ATTENZIONE: troppe catene, la ricerca si ferma a {MAX_CHAINS}: "
             "ridurre max_relays o il riquadro")
+    return chains
+
+
+class Ranker:
+    """chain_score split into the parts the label search adds up along a chain: per anchor (weak and
+    model-only hops to the verified network), per relay (dormant, new, near a transmitter, not
+    discreet, walk), per hop (margin, raised to the floor when the bot saw the link) and per exit
+    (hops of its path to the arrival, ``tails``: exit key -> nodes from the exit to the arrival).
+    ``score`` is chain_score itself, the reference for the final order."""
+
+    def __init__(self, L, by_key, prefer_discreet=True, strong_db=PREDICTED_HOP_STRONG_DB,
+                 hop_cost=PREDICTED_HOP_COST, observed=frozenset(), floor=10.0, tails=None):
+        self.L, self.by_key, self.prefer_discreet = L, by_key, prefer_discreet
+        self.strong_db, self.hop_cost, self.observed, self.floor = strong_db, hop_cost, observed, floor
+        self.tails = tails or {}
+
+    def margin(self, a, b) -> float:
+        return hop_margin(self.L[(a.key, b.key)], a, b, self.observed, self.floor)
+
+    def source(self, a) -> tuple[int, int]:
+        return (weak_predicted_hops(a, self.by_key, self.strong_db),
+                predicted_hops_to_proven(a, self.by_key))
+
+    def sink(self, t) -> tuple[int, int, float]:
+        """(weak hops, model-only hops, -worst margin) of an exit's path to the arrival."""
+        if t.role != "bnet":
+            return 0, 0, -math.inf
+        tail = self.tails.get(t.key, [t])
+        return (weak_predicted_hops(t, self.by_key, self.strong_db, "reach_b"),
+                predicted_hops_to_proven(t, self.by_key, "reach_b"),
+                max((-self.margin(a, b) for a, b in zip(tail, tail[1:])), default=-math.inf))
+
+    def node(self, n) -> tuple[int, int, int, int, int]:
+        """(dormant, new, near a transmitter, not discreet, walk in 15-minute steps) of a relay."""
+        if n.role != "new":
+            return int(n.role == "dormant"), 0, 0, 0, 0
+        return (0, 1, int(bool(getattr(n.site, "rf_risk", None))),
+                int(self.prefer_discreet and bool(getattr(n.site, "not_discreet", None))),
+                round(n.site.walk_min / 15))
+
+    def score(self, ch):
+        return chain_score(ch, self.L, self.by_key, self.prefer_discreet, self.strong_db, self.hop_cost,
+                           observed=self.observed, observed_floor=self.floor)
+
+
+# Label vector: (dormant, weak, new, predicted, rf_risk, non_discreet, walk_q, -worst margin, relays).
+# Every part only grows along a chain (sums and maxima), so a label that is no worse in every part
+# than another one at the same node can be dropped (Pareto dominance): no extension makes it better.
+def _dominates(a, b) -> bool:
+    return (a[0] <= b[0] and a[1] <= b[1] and a[2] <= b[2] and a[3] <= b[3] and a[4] <= b[4]
+            and a[5] <= b[5] and a[6] <= b[6] and a[7] <= b[7] and a[8] <= b[8])
+
+
+def _label_key(v, hop_cost) -> tuple:
+    """Order of a label vector: the leading fields of ChainScore (cost, worst class, ...)."""
+    return (v[2] + hop_cost * v[1], CLASS_RANK[verdict(-v[7])]) + v[:8] + (v[8],)
+
+
+def _pareto_labels(starts, nbrs, wt, hop_cost, ok_label):
+    """Multi-criteria label setting (Martins): every Pareto-optimal label vector at every relay.
+
+    ``starts``: [(key, vector)] at the start nodes (anchors or terminals, never relays);
+    ``nbrs(key)``: [(relay key, effective margin)] over usable links; ``wt[key]``: the relay's
+    (dormant, new, rf, non discreet, walk) part; ``ok_label(key, vector)``: False prunes a label that
+    cannot end within the limits. Labels are popped in ChainScore order, so a popped label is never
+    dominated later. Returns (per relay: [label ids], vectors, parent ids, nodes)."""
+    vecs, parent, node = [], [], []
+    labels: dict[str, list[int]] = {}
+    dead: set[int] = set()
+    heap = []
+    for k, v in starts:
+        vecs.append(v), parent.append(-1), node.append(k)
+        heapq.heappush(heap, (_label_key(v, hop_cost), len(vecs) - 1))
+    next_check = 200_000
+    while heap:
+        _, i = heapq.heappop(heap)
+        if i in dead:
+            continue
+        if len(vecs) > next_check:
+            check_memory("ricerca a etichette")
+            next_check += 200_000
+        v = vecs[i]
+        for k, m in nbrs(node[i]):
+            w = wt[k]
+            nv = (v[0] + w[0], v[1], v[2] + w[1], v[3], v[4] + w[2], v[5] + w[3], max(v[6], w[4]),
+                  max(v[7], -m), v[8] + 1)
+            if not ok_label(k, nv):
+                continue
+            here = labels.setdefault(k, [])
+            if any(_dominates(vecs[j], nv) for j in here):
+                continue
+            keep = []
+            for j in here:
+                if _dominates(nv, vecs[j]):
+                    dead.add(j)
+                else:
+                    keep.append(j)
+            vecs.append(nv), parent.append(i), node.append(k)
+            keep.append(len(vecs) - 1)
+            labels[k] = keep
+            heapq.heappush(heap, (_label_key(nv, hop_cost), len(vecs) - 1))
+    return labels, vecs, parent, node
+
+
+def _label_path(i, parent, node) -> list[str]:
+    out = []
+    while i >= 0:
+        out.append(node[i])
+        i = parent[i]
+    return out
+
+
+POOL_ANCHOR_VARIANTS = 300   # best pooled chains that also get every other anchor of their first relay
+
+
+def label_chains(anchors, rel, terms, adj, ok, ranker: Ranker, *, max_new: int, max_relays: int,
+                 to_t, log=print) -> list[list[Node]]:
+    """Pool of chains for the ranking, from a label search instead of listing every chain.
+
+    A forward search from the anchors and a backward one from the terminals keep, at every relay,
+    the Pareto-optimal labels (see _pareto_labels). Joining the two at each relay gives, for every
+    relay, the best chain through it and every chain no other beats on all the label parts. So the
+    pool holds the best chain of the full ranking up to the worst margin (cost, worst class, dormant,
+    weak, new, model-only hops, transmitters, discreet, walk, worst margin) and the whole Pareto
+    front of the alternatives; the other chains (variety, redundant pair, alternative anchors) are
+    good candidates, not a complete list. Direct anchor-terminal chains are all included."""
+    by_key = {**rel, **{t.key: t for t in terms}, **{a.key: a for a in anchors}}
+    wt = {k: ranker.node(n) for k, n in rel.items()}
+    hc = ranker.hop_cost
+    to_t_new, to_t_hops = to_t
+    a_adj = {a.key: [(k, ranker.margin(a, rel[k])) for k in rel if ok(a.key, k)] for a in anchors}
+    t_adj = {t.key: [(k, ranker.margin(rel[k], t)) for k in rel if ok(k, t.key)] for t in terms}
+    r_adj = {k: [(j, ranker.margin(rel[k], rel[j])) for j in adj[k]] for k in rel}
+    weight = {k: w[1] for k, w in wt.items()}
+    a1 = {k for lst in a_adj.values() for k, _ in lst}
+    from_a_new = _relax({k: weight[k] for k in a1}, adj, weight)
+    from_a_hops = _relax({k: 1 for k in a1}, adj, {k: 1 for k in rel})
+
+    def fwd_ok(k, v):
+        return (k in to_t_new and v[2] - weight[k] + to_t_new[k] <= max_new
+                and v[8] - 1 + to_t_hops[k] <= max_relays)
+
+    def bwd_ok(k, v):
+        return (k in from_a_new and v[2] - weight[k] + from_a_new[k] <= max_new
+                and v[8] - 1 + from_a_hops[k] <= max_relays)
+
+    inf = -math.inf
+    src = {a.key: ranker.source(a) for a in anchors}
+    snk = {t.key: ranker.sink(t) for t in terms}
+    starts_f = [(k, (0, w, 0, p, 0, 0, 0, inf, 0)) for k, (w, p) in src.items()]
+    starts_b = [(k, (0, w, 0, p, 0, 0, 0, tail, 0)) for k, (w, p, tail) in snk.items()]
+    F = _pareto_labels(starts_f, lambda k: a_adj.get(k) or r_adj.get(k, ()), wt, hc, fwd_ok)
+    B = _pareto_labels(starts_b, lambda k: t_adj.get(k) or r_adj.get(k, ()), wt, hc, bwd_ok)
+    log(f"ricerca a etichette: {len(F[1])} etichette in avanti, {len(B[1])} all'indietro")
+
+    pool: dict[tuple, tuple] = {}            # node keys -> (label key, chain)
+
+    def add(keys, vec):
+        # a joined walk may pass twice through a relay: cutting the loop gives a chain no worse
+        seen, path = {}, []
+        for k in keys:
+            if k in seen:
+                del path[seen[k] + 1:]
+                seen = {x: i for i, x in enumerate(path)}
+                continue
+            seen[k] = len(path)
+            path.append(k)
+        t = tuple(path)
+        key = _label_key(vec, hc)
+        if t not in pool or key < pool[t][0]:
+            pool[t] = (key, [by_key[k] for k in t])
+
+    # Pareto front of the alternatives (_criteria: cost, problem sites, worst margin in whole dB, walk),
+    # with the best label of each criteria vector
+    front: dict[tuple, tuple] = {}
+    for k in rel:
+        fl, bl = F[0].get(k, ()), B[0].get(k, ())
+        w = wt[k]
+        best = None
+        for i in fl:
+            f = F[1][i]
+            for j in bl:
+                b = B[1][j]
+                v = (f[0] + b[0] - w[0], f[1] + b[1], f[2] + b[2] - w[1], f[3] + b[3], f[4] + b[4] - w[2],
+                     f[5] + b[5] - w[3], max(f[6], b[6]), max(f[7], b[7]), 0)
+                if v[2] > max_new or f[8] + b[8] - 1 > max_relays:
+                    continue
+                key = _label_key(v, hc)
+                if best is None or key < best[0]:
+                    best = (key, v, i, j)
+                c = (key[0], v[4] + v[5], -round(-v[7]), v[6])
+                old = front.get(c)
+                if old is not None:
+                    if key < old[0]:
+                        front[c] = (key, v, i, j)
+                elif not any(all(x <= y for x, y in zip(fc, c)) for fc in front):
+                    for fc in [fc for fc in front if all(x <= y for x, y in zip(c, fc))]:
+                        del front[fc]
+                    front[c] = (key, v, i, j)
+        if best:
+            _, v, i, j = best
+            add(_label_path(i, F[2], F[3])[::-1] + _label_path(j, B[2], B[3])[1:], v)
+    for _, v, i, j in front.values():
+        add(_label_path(i, F[2], F[3])[::-1] + _label_path(j, B[2], B[3])[1:], v)
+    for a in anchors:
+        sw, sp = src[a.key]
+        for t in terms:
+            if ok(a.key, t.key):
+                tw, tp, tail = snk[t.key]
+                add([a.key, t.key], (0, sw + tw, 0, sp + tp, 0, 0, 0, max(-ranker.margin(a, t), tail), 0))
+    # other anchors of the best chains' first relay (same relays, another existing repeater)
+    ranked = sorted(pool.values(), key=lambda x: x[0])[:POOL_ANCHOR_VARIANTS]
+    chains = [ch for _, ch in pool.values()]
+    have = set(pool)
+    for _, ch in ranked:
+        if len(ch) < 3:
+            continue
+        for a in anchors:
+            t = (a.key,) + tuple(n.key for n in ch[1:])
+            if t not in have and ok(a.key, ch[1].key):
+                have.add(t)
+                chains.append([a] + ch[1:])
+    log(f"catene candidate dalla ricerca a etichette: {len(chains)} (frontiera {len(front)})")
     return chains
 
 
@@ -1008,7 +1334,7 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
 
     def ok(a, b):
         r = L.get((a.key, b.key))
-        return r is not None and (r.margin_db["bull"] >= min_margin or frozenset((a.key, b.key)) in obs)
+        return r is not None and (r.margin >= min_margin or frozenset((a.key, b.key)) in obs)
 
     backbone_by_key = {n.key: n for n in backbone + bnet + [target]}
     prefer_discreet = bool(cfg.get("discreet", {}).get("prefer", True))
@@ -1069,11 +1395,11 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
 
     max_new = int(c["max_new_nodes"])
     max_relays = int(c.get("max_relays", max_new + 1))
-    print(f"catene con al massimo {max_new} nodi nuovi e {max_relays} relay")
-    chains = find_chains(backbone, relay, target, L, min_margin, max_new=max_new,
-                         max_relays=max_relays, maxkm=maxkm,
-                         links=lambda pairs: compute_links(pairs, workers), log=print, observed=obs,
-                         exits=bnet)
+    engine = cfg.get("search", {}).get("engine", DEFAULT_ENGINE)
+    if engine not in ("labels", "enum"):
+        raise ValueError(f"[search].engine sconosciuto: {engine}")
+    print(f"catene con al massimo {max_new} nodi nuovi e {max_relays} relay "
+          f"(ricerca {'a etichette' if engine == 'labels' else 'per elenco completo'})")
     # a chain ending on the arrival's network continues along that repeater's path to the arrival
     by_b = {n.key: n for n in bnet + [target]}
 
@@ -1083,7 +1409,16 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
             out.append(by_b[out[-1].info["reach_b"]["via"]])
         return out
 
-    chains = [ch if ch[-1] is target else ch[:-1] + tail(ch[-1]) for ch in chains]
+    tails = {x.key: tail(x) for x in bnet}
+    missing = {(a.key, b.key): (a, b) for t in tails.values() for a, b in zip(t, t[1:])
+               if (a.key, b.key) not in L}
+    L.update(compute_links(list(missing.values()), workers))
+    ranker = Ranker(L, backbone_by_key, prefer_discreet, strong_db, hop_cost, obs, min_margin, tails)
+    chains = find_chains(backbone, relay, target, L, min_margin, max_new=max_new,
+                         max_relays=max_relays, maxkm=maxkm,
+                         links=lambda pairs: compute_links(pairs, workers), log=print, observed=obs,
+                         exits=bnet, ranker=ranker if engine == "labels" else None)
+    chains = [ch if ch[-1] is target else ch[:-1] + tails[ch[-1].key] for ch in chains]
     missing = {(a.key, b.key): (a, b) for ch in chains for a, b in zip(ch, ch[1:]) if (a.key, b.key) not in L}
     L.update(compute_links(list(missing.values()), workers))
     print(f"catene trovate: {len(chains)}, {sum(ch[-2].role == 'bnet' for ch in chains)} attraverso la rete "
@@ -1113,8 +1448,8 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     alt = alternatives([sc for (sc, _), _ in scored], [ch for _, ch in scored])
     extra = {i for i in (alt.margin, alt.access, *alt.pareto, *(alt.redundant or ())) if i is not None}
     shown = sorted(set(shown) | extra)
-    own_alts = {i: a for i, a in alts.values()}
-    best = [(*scored[i][0], scored[i][1], own_alts.get(i, [])) for i in shown]
+    own_alts = {i: a[:ALT_HOOKS] for i, a in alts.values()}
+    best = full_hops([(*scored[i][0], scored[i][1], own_alts.get(i, [])) for i in shown], workers)
     pos = {i: p for p, i in enumerate(shown)}
     alt = Alternatives(pos.get(alt.margin), pos.get(alt.access), [pos[i] for i in alt.pareto],
                        tuple(pos[i] for i in alt.redundant) if alt.redundant else None)
@@ -1122,17 +1457,34 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
           f"coppia ridondata {'trovata' if alt.redundant else 'assente'}")
     # diagnostics
     print("\nrelay che vedono il target (margine verso il target):")
-    for n in sorted(t_ok, key=lambda n: -L[(target.key, n.key)].margin_db["bull"]):
+    for n in sorted(t_ok, key=lambda n: -L[(target.key, n.key)].margin):
         r = L[(target.key, n.key)]
-        hb = sorted(b_ok[n.key], key=lambda b: -L[(b.key, n.key)].margin_db["bull"])[:2]
-        print(f"  {n.name[:40]:40s} {r.dist_km:5.1f} km {r.margin_db['bull']:5.1f} dB  "
+        hb = sorted(b_ok[n.key], key=lambda b: -L[(b.key, n.key)].margin)[:2]
+        print(f"  {n.name[:40]:40s} {r.dist_km:5.1f} km {r.margin:5.1f} dB  "
               f"agganci diretti al backbone: {[b.name for b in hb] or '-'}")
     for n in (n for n in relay if n.role != "new"):
         r = L.get((target.key, n.key))
         print(f"  {n.name}: verso target "
-              f"{'fuori settore/distanza' if r is None else f'{r.margin_db[chr(98)+chr(117)+chr(108)+chr(108)]:.1f} dB'}; "
+              f"{'fuori settore/distanza' if r is None else f'{r.margin:.1f} dB'}; "
               f"agganci backbone: {[b.name for b in b_ok[n.key]][:3] or '-'}")
     return best, L, (target, backbone, reusable, new, dropped, coverage), alt
+
+
+ALT_HOOKS = 3    # alternative anchors kept per chain (same relays, another existing repeater)
+
+
+def full_hops(best, workers=4):
+    """``best`` with the complete LinkResult of every hop and alternative anchor: the search keeps
+    only compact Link records, the report needs angles, gains and power."""
+    pairs = {}
+    for _, _, ch, hooks in best:
+        for a, b in zip(ch, ch[1:]):
+            pairs.setdefault((a.key, b.key), (a, b))
+        for a, _ in hooks:
+            pairs.setdefault((a.key, ch[1].key), (a, ch[1]))
+    F = compute_links(list(pairs.values()), workers, full=True)
+    return [(s, [F[(a.key, b.key)] for a, b in zip(ch, ch[1:])], ch,
+             [(a, F[(a.key, ch[1].key)]) for a, _ in hooks]) for s, _, ch, hooks in best]
 
 
 def alternative_tags(alt: Alternatives | None) -> dict[int, list[str]]:

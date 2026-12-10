@@ -68,6 +68,12 @@ Il caso Santa Fosca (rete vista dal bot → Thule) resta un caso particolare: A 
   5 nodi fermato a 6 minuti e 2,4 GB.
 - [ ] Ricerca del percorso migliore diretta al posto dell'enumerazione delle catene, corridoio a nastro
   lungo A–B, dati OSM/DEM e link caricati a tratti: piano in `LONG_RANGE_PLAN.md`.
+  - [x] Passo A: link compatti in memoria, stop pulito vicino al limite di memoria (2026-12-10).
+  - [x] Passo B: ricerca a etichette (motore 4.0, 2026-12-10). Brunico a 4 nodi nuovi ritrova la
+    catena a 2 nodi, 0,71 GB invece di 1,92 GB nel processo principale.
+  - [ ] Passo C: link calcolati solo quando servono (A\*), controllo grossolano dei link.
+  - [ ] Passo D: corridoio a nastro, siti in cache per riquadro.
+  - [ ] Passo E: limite della web app alzato per gradi.
 
 ## Fase 0 — correttezza immediata
 

@@ -43,11 +43,11 @@ def test_connected_backbone_drops_islands(monkeypatch):
                                    node("chain", 46.4, 12.0), node("island", 46.8, 11.9))
     good = {frozenset(("seed", "near"))}            # only seed-near has a predicted link
 
-    def fake_links(pairs, workers=4):
+    def fake_links(pairs, workers=4, full=False):
         out = {}
         for a, b in pairs:
             m = 20.0 if frozenset((a.key, b.key)) in good else -5.0
-            out[(a.key, b.key)] = out[(b.key, a.key)] = SimpleNamespace(margin_db={"bull": m})
+            out[(a.key, b.key)] = out[(b.key, a.key)] = search.Link(m, 0.0, 1.0)
         return out
 
     monkeypatch.setattr(search, "compute_links", fake_links)
@@ -70,9 +70,9 @@ def test_connected_backbone_rejects_predicted_link_below_required_margin(monkeyp
 
     seed, marginal = node("seed", 12.0, True), node("marginal", 12.1)
 
-    def fake_links(pairs, workers=4):
-        return {(a.key, b.key): SimpleNamespace(margin_db={"bull": 5.0})
-                for a, b in pairs} | {(b.key, a.key): SimpleNamespace(margin_db={"bull": 5.0})
+    def fake_links(pairs, workers=4, full=False):
+        return {(a.key, b.key): search.Link(5.0, 0.0, 1.0)
+                for a, b in pairs} | {(b.key, a.key): search.Link(5.0, 0.0, 1.0)
                                       for a, b in pairs}
 
     monkeypatch.setattr(search, "compute_links", fake_links)
@@ -118,7 +118,7 @@ def test_weak_predicted_anchor_costs_a_new_node():
     presumed = node("presumed", "backbone", {"how": "predicted", "via": "seed", "margin": 14.0})
     n1, n2, target = node("n1", "new"), node("n2", "new"), node("target", "target")
     by_key = {n.key: n for n in (seed, presumed)}
-    L = {k: SimpleNamespace(margin_db={"bull": 20.0})
+    L = {k: search.Link(20.0, 0.0, 1.0)
          for k in (("presumed", "n1"), ("n1", "target"), ("seed", "n2"), ("n2", "n1"))}
     one_presumed = [presumed, n1, target]
     two_verified = [seed, n2, n1, target]
@@ -171,12 +171,11 @@ def _fake_network(monkeypatch, repeaters, margins, observed=(), sites=None):
     monkeypatch.setattr(search.cand_mod, "build", build)
     monkeypatch.setattr(dem, "elevation", lambda *a: [])
 
-    def fake_links(pairs, workers=4):
+    def fake_links(pairs, workers=4, full=False):
         out = {}
         for a, b in pairs:
             margin = margins.get(frozenset((a.key, b.key)), 5)
-            out[(a.key, b.key)] = out[(b.key, a.key)] = SimpleNamespace(
-                margin_db={"bull": margin}, dist_km=search._km(a, b))
+            out[(a.key, b.key)] = out[(b.key, a.key)] = search.Link(margin, search._km(a, b), 1.0)
         return out
 
     monkeypatch.setattr(search, "compute_links", fake_links)
@@ -261,7 +260,7 @@ def test_weak_hop_in_the_arrival_network_counts_as_a_node():
     far = node("far", "bnet", reach_b={"how": "predicted", "via": "exit", "margin": 14.0})
     n1 = node("n1", "new")
     by_key = {n.key: n for n in (hook, target, exit_, far)}
-    L = {k: SimpleNamespace(margin_db={"bull": 20.0})
+    L = {k: search.Link(20.0, 0.0, 1.0)
          for k in (("hook", "n1"), ("n1", "far"), ("far", "exit"), ("exit", "target"), ("n1", "exit"))}
     s_far, _ = search.chain_score([hook, n1, far, exit_, target], L, by_key)
     s_near, _ = search.chain_score([hook, n1, exit_, target], L, by_key)
@@ -363,7 +362,7 @@ def test_chain_score_breaks_shared_bottleneck_ties_on_remaining_hops():
     col, mast, thule = node("col", "new"), node("mast", "new"), node("thule", "target")
     margins = {("far", "col"): 21.9, ("near", "col"): 29.2, ("col", "mast"): 18.0,
                ("mast", "thule"): 40.0}
-    L = {k: SimpleNamespace(margin_db={"bull": m}) for k, m in margins.items()}
+    L = {k: search.Link(m, 0.0, 1.0) for k, m in margins.items()}
     by_key = {n.key: n for n in (far, near)}
     s_far, _ = search.chain_score([far, col, mast, thule], L, by_key)
     s_near, hops = search.chain_score([near, col, mast, thule], L, by_key)
@@ -495,12 +494,12 @@ def test_chain_score_penalises_new_sites_near_transmitters():
     mast = node("mast", "new", risk={"m": 0, "class": "high"})
     peak = node("peak", "new")
     L = {("hook", "mast"): 30.0, ("mast", "t"): 40.0, ("hook", "peak"): 16.6, ("peak", "t"): 20.0}
-    L = {k: SimpleNamespace(margin_db={"bull": m}) for k, m in L.items()}
+    L = {k: search.Link(m, 0.0, 1.0) for k, m in L.items()}
     s_mast, _ = search.chain_score([hook, mast, target], L, {"hook": hook})
     s_peak, _ = search.chain_score([hook, peak, target], L, {"hook": hook})
     assert (s_mast.rf_risk, s_peak.rf_risk) == (1, 0)
     assert s_peak < s_mast                  # weaker but clean chain ranks first
-    L[("peak", "t")] = SimpleNamespace(margin_db={"bull": 5.0})
+    L[("peak", "t")] = search.Link(5.0, 0.0, 1.0)
     s_peak, _ = search.chain_score([hook, peak, target], L, {"hook": hook})
     assert s_mast < s_peak                  # ... but not if it drops to a worse verdict class
 
@@ -532,7 +531,7 @@ def test_discreet_issues_and_preference():
     hook, target = node("hook", "backbone"), node("t", "target")
     hut, peak = node("hut", "new", ["struttura esistente"]), node("peak", "new")
     L = {("hook", "hut"): 30.0, ("hut", "t"): 40.0, ("hook", "peak"): 16.6, ("peak", "t"): 20.0}
-    L = {k: SimpleNamespace(margin_db={"bull": m}) for k, m in L.items()}
+    L = {k: search.Link(m, 0.0, 1.0) for k, m in L.items()}
     s_hut, _ = search.chain_score([hook, hut, target], L, {"hook": hook})
     s_peak, _ = search.chain_score([hook, peak, target], L, {"hook": hook})
     assert s_peak < s_hut
@@ -586,7 +585,7 @@ def _graph(n_relays, seed, p_link=0.25, roles=("new", "new", "dormant")):
         out = {}
         for a, b in pairs:
             asked.append(frozenset((a.key, b.key)))
-            r = SimpleNamespace(margin_db={"bull": 20.0 if frozenset((a.key, b.key)) in good else -5.0})
+            r = search.Link(20.0 if frozenset((a.key, b.key)) in good else -5.0, 0.0, 1.0)
             out[(a.key, b.key)] = out[(b.key, a.key)] = r
         return out
 
@@ -669,7 +668,7 @@ def test_find_chains_reuses_free_relays_beyond_two_hops():
         out = {}
         for x, y in pairs:
             m = 20.0 if (x.key, y.key) in good or (y.key, x.key) in good else -5.0
-            out[(x.key, y.key)] = out[(y.key, x.key)] = SimpleNamespace(margin_db={"bull": m})
+            out[(x.key, y.key)] = out[(y.key, x.key)] = search.Link(m, 0.0, 1.0)
         return out
 
     relays = [d, n1, n2]
@@ -682,13 +681,13 @@ def test_find_chains_reuses_free_relays_beyond_two_hops():
 
 
 def _fake_backbone_links(margins):
-    from types import SimpleNamespace
+    from mcplan import search
 
-    def links(pairs, workers=4):
+    def links(pairs, workers=4, full=False):
         out = {}
         for a, b in pairs:
             m = margins.get(frozenset((a.key, b.key)), -5.0)
-            out[(a.key, b.key)] = out[(b.key, a.key)] = SimpleNamespace(margin_db={"bull": m})
+            out[(a.key, b.key)] = out[(b.key, a.key)] = search.Link(m, 0.0, 1.0)
         return out
     return links
 
@@ -896,3 +895,205 @@ def test_load_nodes_labels_analyzer_evidence(monkeypatch):
     cfg["backbone"]["proven_from_analyzer"] = False
     _, backbone, _, _ = search.load_nodes(cfg)
     assert not any(n.info["proven"] for n in backbone)
+
+
+def test_check_memory_stops_near_the_limit(monkeypatch):
+    import pytest
+    from mcplan import search
+
+    monkeypatch.setattr(search, "memory_state", lambda: (90, 100))
+    with pytest.raises(search.MemoryLimit, match="memoria insufficiente"):
+        search.check_memory("prova")
+    monkeypatch.setattr(search, "memory_state", lambda: (50, 100))
+    search.check_memory("prova")
+    monkeypatch.setattr(search, "memory_state", lambda: None)
+    search.check_memory("prova")
+
+
+def test_memory_state_from_environment_counts_this_process(monkeypatch):
+    from mcplan import search
+
+    monkeypatch.setenv("MCPLAN_MEM_LIMIT_MB", "100000")
+    used, limit = search.memory_state()
+    assert limit == 100000 * 2 ** 20 and 10 * 2 ** 20 < used < limit
+
+
+def test_find_chains_stops_cleanly_on_memory(monkeypatch):
+    import pytest
+    from mcplan import search
+
+    anchors, relays, target, L, links, _, _ = _graph(8, seed=1, p_link=0.6)
+    monkeypatch.setattr(search, "memory_state", lambda: (95, 100))
+    with pytest.raises(search.MemoryLimit):
+        search.find_chains(anchors, relays, target, L, 10.0, max_new=2, max_relays=3, maxkm=1000,
+                           links=links, log=lambda m: None)
+
+
+def test_full_hops_recomputes_shown_hops_and_alternative_anchors(monkeypatch):
+    from mcplan import search
+
+    def node(key):
+        return search.Node(key, key, 46, 12, "backbone", None)
+
+    a, a2, r, t = node("a"), node("a2"), node("r"), node("t")
+    asked = []
+
+    def fake_links(pairs, workers=4, full=False):
+        assert full
+        asked.extend(frozenset((x.key, y.key)) for x, y in pairs)
+        return {k: ("full",) + k for x, y in pairs for k in ((x.key, y.key), (y.key, x.key))}
+
+    monkeypatch.setattr(search, "compute_links", fake_links)
+    compact = search.Link(12.0, 1.0, 1.0)
+    out = search.full_hops([("score", [compact, compact], [a, r, t], [(a2, compact)])])
+    assert out == [("score", [("full", "a", "r"), ("full", "r", "t")], [a, r, t],
+                    [(a2, ("full", "a2", "r"))])]
+    assert sorted(map(sorted, asked)) == [["a", "r"], ["a2", "r"], ["r", "t"]]
+
+
+def _rich_graph(seed, n_relays=9, n_anchors=3, n_exits=2, p_link=0.35):
+    """Random instance with every part of the ranking: presumed anchors, dormant and existing relays,
+    new sites near transmitters, not discreet or far to walk, exits with a path to the arrival,
+    links seen by the bot."""
+    import random
+    from types import SimpleNamespace
+    from mcplan import search
+
+    rnd = random.Random(seed)
+
+    def node(key, role, info=None, site=None):
+        return search.Node(key, key, 46 + rnd.random() * 0.3, 12 + rnd.random() * 0.3, role, None,
+                           site=site, info=info or {})
+
+    seed_node = node("seed", "backbone", {"reach": {"how": "proven"}})
+    anchors = []
+    for i in range(n_anchors):
+        if rnd.random() < 0.4:
+            reach = {"how": "proven"}
+        else:
+            reach = {"how": "predicted", "via": "seed", "margin": round(rnd.uniform(10, 40), 1)}
+        anchors.append(node(f"a{i}", "backbone", {"reach": reach, "bot_paths": rnd.choice([0, 3, 9]),
+                                                  "bot_days": 3, "bot_recent": True}))
+    relays = []
+    for i in range(n_relays):
+        role = rnd.choice(["new", "new", "new", "dormant", "existing"])
+        site = None
+        if role == "new":
+            site = SimpleNamespace(walk_min=rnd.choice([10, 20, 40, 70, 100]),
+                                   rf_risk={"m": 100, "label": "tx"} if rnd.random() < 0.2 else None,
+                                   not_discreet=["struttura"] if rnd.random() < 0.3 else [])
+        relays.append(node(f"r{i}", role, site=site))
+    target = node("target", "target")
+    exits = []
+    for i in range(n_exits):
+        if rnd.random() < 0.5:
+            reach = {"how": "observed", "via": "target"}
+        else:
+            reach = {"how": "predicted", "via": "target", "margin": round(rnd.uniform(10, 40), 1)}
+        exits.append(node(f"x{i}", "bnet", {"reach_b": reach}))
+    everyone = [seed_node] + anchors + relays + exits + [target]
+    margins = {}
+    for i, a in enumerate(everyone):
+        for b in everyone[i + 1:]:
+            if rnd.random() < p_link:
+                margins[frozenset((a.key, b.key))] = round(rnd.uniform(10, 40), 1)
+            else:
+                margins[frozenset((a.key, b.key))] = round(rnd.uniform(-10, 9.9), 1)
+    for x in exits:
+        r = x.info["reach_b"]
+        margins[frozenset((x.key, "target"))] = r.get("margin", round(rnd.uniform(0, 30), 1))
+    observed = {k for k in margins if rnd.random() < 0.08}
+    observed |= {frozenset((x.key, "target")) for x in exits if x.info["reach_b"]["how"] == "observed"}
+
+    def links(pairs):
+        out = {}
+        for a, b in pairs:
+            out[(a.key, b.key)] = out[(b.key, a.key)] = search.Link(margins[frozenset((a.key, b.key))],
+                                                                   1.0, 1.0)
+        return out
+
+    L = links([(t, n) for t in [target] + exits for n in anchors + relays]
+              + [(a, n) for a in anchors for n in relays] + [(x, target) for x in exits])
+    by_key = {n.key: n for n in [seed_node] + anchors + exits + [target]}
+    tails = {x.key: [x, target] for x in exits}
+    prefer = rnd.random() < 0.8
+    every = links([(a, b) for i, a in enumerate(everyone) for b in everyone[i + 1:]])
+    ranker = search.Ranker(every, by_key, prefer, 30.0, rnd.choice([1.0, 0.5]), observed, 10.0, tails)
+    return anchors, relays, target, exits, L, links, observed, ranker
+
+
+def _ranked(chains, target, ranker):
+    full = [ch if ch[-1] is target else ch + ranker.tails[ch[-1].key][1:] for ch in chains]
+    return sorted((ranker.score(ch)[0], [n.key for n in ch]) for ch in full)
+
+
+def test_label_search_matches_full_listing_on_random_graphs():
+    """The label engine finds the best chain of the full listing on every exact ranking key (up to
+    the worst margin) and the same Pareto front of alternatives, on random instances."""
+    from mcplan import search
+
+    checked = 0
+    for seed in range(400):
+        anchors, relays, target, exits, L, links, observed, ranker = _rich_graph(seed)
+        max_new, max_relays = seed % 3 + 1, seed % 3 + 2
+        kw = dict(max_new=max_new, max_relays=max_relays, maxkm=1000, links=links, log=lambda m: None,
+                  observed=observed, exits=exits)
+        full = _ranked(search.find_chains(anchors, relays, target, dict(L), 10.0, **kw), target, ranker)
+        pool = _ranked(search.find_chains(anchors, relays, target, dict(L), 10.0, ranker=ranker, **kw),
+                       target, ranker)
+        assert bool(full) == bool(pool), seed
+        if not full:
+            continue
+        checked += 1
+        assert {tuple(k) for _, k in pool} <= {tuple(k) for _, k in full}, seed
+        assert pool[0][0][:10] == full[0][0][:10], (seed, pool[0], full[0])
+        fs, ps = [s for s, _ in full], [s for s, _ in pool]
+        crit = lambda scores: {search._criteria(scores[i])
+                               for i in search.pareto_front(scores, [frozenset()] * len(scores))}
+        assert crit(ps) == crit(fs), seed
+    assert checked > 300
+
+
+def _brute_pareto(starts, nbrs, wt):
+    """Pareto set of label vectors over every simple path from the starts, per relay."""
+    from mcplan import search
+    best: dict[str, list] = {}
+
+    def walk(k, v, seen):
+        for j, m in nbrs(k):
+            if j in seen:
+                continue
+            w = wt[j]
+            nv = (v[0] + w[0], v[1], v[2] + w[1], v[3], v[4] + w[2], v[5] + w[3], max(v[6], w[4]),
+                  max(v[7], -m), v[8] + 1)
+            best.setdefault(j, []).append(nv)
+            walk(j, nv, seen | {j})
+
+    for k, v in starts:
+        walk(k, v, {k})
+    return {k: {v for v in vs if not any(search._dominates(u, v) and u != v for u in vs)}
+            for k, vs in best.items()}
+
+
+def test_pareto_labels_equal_brute_force_on_random_graphs():
+    import math
+    import random
+    from mcplan import search
+
+    for seed in range(150):
+        rnd = random.Random(seed)
+        relays = [f"r{i}" for i in range(8)]
+        wt = {k: (int(rnd.random() < 0.2), int(rnd.random() < 0.6), int(rnd.random() < 0.2),
+                  int(rnd.random() < 0.3), rnd.choice([0, 1, 3, 5])) for k in relays}
+        adj = {k: [] for k in relays + ["a0", "a1"]}
+        for i, a in enumerate(relays + ["a0", "a1"]):
+            for b in relays[i + 1:] if a in relays else relays:
+                if rnd.random() < 0.35:
+                    m = round(rnd.uniform(10, 40))
+                    adj[a].append((b, m))
+                    if a in relays:
+                        adj[b].append((a, m))
+        starts = [("a0", (0, 0, 0, 0, 0, 0, 0, -math.inf, 0)), ("a1", (0, 1, 0, 2, 0, 0, 0, -math.inf, 0))]
+        labels, vecs, _, _ = search._pareto_labels(starts, lambda k: adj[k], wt, 1.0, lambda k, v: True)
+        got = {k: {vecs[i] for i in ids} for k, ids in labels.items()}
+        assert got == _brute_pareto(starts, lambda k: adj[k], wt), seed

@@ -250,6 +250,9 @@ def _worker():
         except report_mod.NoChain as e:
             _log(jid, str(e))
             _save(jid, status="nochain", error=str(e), seconds=round(time.time() - t0))
+        except search_mod.MemoryLimit as e:   # stopped before the kernel kills the container
+            _log(jid, str(e))
+            _save(jid, status="error", error=str(e), seconds=round(time.time() - t0))
         except Exception as e:  # keep the worker alive
             _log(jid, traceback.format_exc())
             _save(jid, status="error", error=f"{type(e).__name__}: {e}", seconds=round(time.time() - t0))

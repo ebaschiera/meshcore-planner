@@ -1,6 +1,7 @@
 # Piano: collegamenti a lunga distanza
 
-Stato al 2026-12-08, motore 3.2. Obiettivo dichiarato: collegare due punti qualsiasi in Europa attraverso
+Scritto il 2026-12-08 (motore 3.2). Passi A e B fatti il 2026-12-10 (motore 4.0, vedi "Stato" in
+fondo). Obiettivo dichiarato: collegare due punti qualsiasi in Europa attraverso
 la rete MeshCore esistente, anche a centinaia di km, nella web app (container con `mem_limit: 2g`) e in
 tempi di minuti.
 
@@ -103,8 +104,8 @@ Ogni passo si chiude con test, scenari Santa Fosca confrontati e una misura su c
 
 | Passo | Contenuto | Cambia le catene? | Verifica |
 |---|---|---|---|
-| A | Link compatti in memoria, controllo della memoria con stop pulito | no | Brunico a 4 nodi sotto 2 GB |
-| B | Ricerca a etichette accanto a `find_chains` (`[search].engine`), alternative ricalcolate | sì, motore 4.0 | uguale a `find_chains` sui criteri esatti in migliaia di grafi casuali (come per la 2.1); Santa Fosca e Brunico uguali o migliori |
+| A ✓ | Link compatti in memoria, controllo della memoria con stop pulito | no | Brunico a 4 nodi sotto 2 GB |
+| B ✓ | Ricerca a etichette accanto a `find_chains` (`[search].engine`), alternative ricalcolate | sì, motore 4.0 | uguale a `find_chains` sui criteri esatti in migliaia di grafi casuali (come per la 2.1); Santa Fosca e Brunico uguali o migliori |
 | C | Espansione pigra con A\* e controllo grossolano dei link | no, se il controllo non scarta link buoni | stessi risultati di B, link calcolati e tempi a confronto |
 | D | Corridoio a nastro, cache dei siti per riquadro, via il tetto di 1 grado quadrato | sì | casi da 150, 200 e 300 km; tempi con cache fredda e calda |
 | E | Limite della web app alzato per gradi (120 → 200 → 300 km) e via il "nodi nuovi al massimo" | — | ogni gradino misurato nel container |
@@ -129,7 +130,28 @@ Lubiana (circa 200 km). Oltre i 200 km vanno scelti dove la mappa ha reti a entr
 
 ## Decisioni da prendere
 
-- Il passo B cambia il motore di ricerca: lo teniamo accanto al vecchio (scelto da configurazione) per
-  un po', o lo sostituiamo appena i confronti sono puliti?
+- ~~Il passo B cambia il motore di ricerca: lo teniamo accanto al vecchio (scelto da configurazione) per
+  un po', o lo sostituiamo appena i confronti sono puliti?~~ Tenuto accanto: `labels` è il default,
+  `enum` resta per i confronti finché i passi C e D cambiano il calcolo dei link.
 - Larghezza della fascia del corridoio di default: il raggio di ricerca attuale (10–45 km) o un valore
   fisso?
+
+## Stato
+
+### 2026-12-10: passi A e B (motore 4.0)
+
+- **A.** `search.Link` (margine, distanza, Fresnel; un oggetto per coppia nei due versi) al posto di due
+  `LinkResult`; il risultato completo si ricalcola per le sole catene mostrate. Invece di array
+  `float32` resta un dizionario di tuple in doppia precisione: con `float32` le parità fra margini
+  potevano cambiare la graduatoria, e il dizionario costa già circa 0,3 KB per coppia invece di 2,6.
+  `check_memory` ferma il calcolo all'85% del limite (memoria anonima del cgroup, o
+  `MCPLAN_MEM_LIMIT_MB`).
+- **B.** `label_chains`: ricerca di Pareto in avanti e all'indietro sui link già noti, unione a ogni
+  relay. Etichette non dominate su tutte le parti della graduatoria fino al margine peggiore, non solo
+  su (costo, margine): con soli due criteri un sito vicino a un trasmettitore o non discreto con
+  margine migliore avrebbe nascosto la catena giusta. Il limite di nodi nuovi e di relay resta, perché
+  il calcolo dei link (ricerca a strati) dipende ancora da quei limiti fino al passo C.
+- Misure in `PLAN.md` (2026-12-10). Brunico a 4 nodi: 184 s, 361 mila link, 0,71 GB nel processo
+  principale, catena a 2 nodi nuovi ritrovata. Il tempo è quasi tutto nei link: 2,1 ms per link a
+  passo 30 m su un worker, di cui 1,6 ms per il profilo DEM; a passo 200 m 0,65 ms (base per il
+  controllo grossolano del passo C).
