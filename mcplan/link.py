@@ -175,11 +175,16 @@ def local_max(lat: float, lon: float, r_m: float) -> float:
 
 
 def analyze(a: Station, b: Station, radio: Radio | None = None, k: float = 4 / 3,
-            step_m: float = 30.0, with_itm: bool = True, clutter_r_m: float = 60.0) -> LinkResult:
+            step_m: float = 30.0, with_itm: bool = True, clutter_r_m: float = 60.0,
+            stride: int = 1) -> LinkResult:
     """clutter_r_m: radius around each endpoint where the antenna is assumed to clear local
-    obstacles (roofs, trees) and where declared positions are uncertain. 0 = raw DSM."""
+    obstacles (roofs, trees) and where declared positions are uncertain. 0 = raw DSM.
+
+    stride > 1: quick check on every stride-th sample of the same profile (dem.profile). Bullington
+    loss never decreases when a terrain point is added, so the "bull" margin is then an upper bound
+    of the full one (up to rounding): below the threshold here, below it with every sample too."""
     radio = radio or Radio()
-    d_m, z, _, _ = dem.profile(a.lat, a.lon, b.lat, b.lon, step_m)
+    d_m, z, _, _ = dem.profile(a.lat, a.lon, b.lat, b.lon, step_m, stride)
     dist = float(d_m[-1])
     ra = a.clutter_r_m if a.clutter_r_m is not None else clutter_r_m
     rb = b.clutter_r_m if b.clutter_r_m is not None else clutter_r_m

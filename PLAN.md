@@ -823,3 +823,56 @@ Passi A e B di `LONG_RANGE_PLAN.md`.
   processi resta sotto 0,6 GB. Con 3 nodi nuovi le prime 8 catene e le alternative sono identiche ai
   due motori; cambia solo la posizione di due catene di Pareto (#17 e #22 diventano #14 e #18). Il
   tempo ora è quasi tutto nel calcolo dei link (passo C); la ricerca a etichette dura meno di 4 s.
+
+### 2026-12-10: controllo rapido dei link e limite geometrico (motore 4.1)
+
+Passo C di `LONG_RANGE_PLAN.md`.
+
+- **Controllo rapido dei link.** `link.analyze(stride=7)` usa un campione ogni ~200 m dello stesso
+  profilo a 30 m (`dem.profile(stride)`: stesse posizioni, stessi valori). La perdita di Bullington
+  non cala mai aggiungendo punti di terreno: i due segmenti di pendenza massima non scendono, e il
+  punto di Bullington ha il parametro di Fresnel-Kirchhoff più alto di ogni punto del profilo. Quindi
+  il margine rapido è un limite superiore di quello completo. Sotto il margine richiesto meno 0,05 dB
+  (solo arrotondamenti) il link resta "sotto" senza profilo completo (`Link.coarse`); il profilo
+  completo si calcola solo per i link che possono passare. Su 3000 coppie casuali in montagna fino a
+  60 km nessuna violazione, con passo 4, 7 e 10. Costo 0,52 ms contro 1,55 ms per il profilo
+  completo. Test anche su terreno sintetico.
+- **Limite geometrico (A\*).** `hop_bounds`: da ogni relay, il minimo di nodi nuovi e di relay che una
+  catena deve ancora attraversare per raggiungere l'altro capo, se ogni tratta misura al massimo
+  `max_link_km` (⌈d / tratta⌉ − 1 nodi nuovi per ogni tratto senza repeater esistenti, Dijkstra sui
+  repeater esistenti). Le coppie che nessuna catena entro i limiti può usare non si calcolano, né
+  verso la rete di partenza e l'arrivo né nell'espansione a strati. Il limite non supera mai il bisogno
+  reale (test su grafi casuali). Su grafi larghi 0,8° con tratte di 25 km, le catene trovate sono
+  identiche alla forza bruta, con meno link calcolati.
+- **Correzione.** `find_chains` costruiva le adiacenze fra relay solo dai link calcolati al suo interno
+  e saltava le coppie già presenti in `L`. I link fra due repeater esistenti calcolati da
+  `connected_backbone` per la rete dell'arrivo non entravano mai in una catena come salto fra relay.
+  Ora le adiacenze partono dai link noti. Può aggiungere catene con una partenza esplicita: per
+  questo il motore passa alla 4.1.
+- **Budget adattivo** (`[search].extra_new`, facoltativo, per ora non usato dalla web app). Il numero di
+  nodi nuovi sale dal limite geometrico finché compare una catena, poi la ricerca prosegue fino a
+  `extra_new` nodi in più, senza superare `max_new_nodes`. I link già calcolati si riusano da un
+  livello all'altro.
+- Scenari Santa Fosca (normale e discreto): testo e report HTML identici alla 4.0. Tempo dello
+  scenario normale da 18 a 13 s.
+- Sospirolo → companion a Brunico (75 km, cache calda, stessa macchina, 4 worker):
+
+  | Nodi nuovi | Motore | Tempo | Link | Scartati dal controllo rapido | RSS processo principale |
+  |---|---|---|---|---|---|
+  | 3 | 4.0 | 139 s | 267 mila | — | 0,72 GB |
+  | 3 | 4.1 | 69 s | 267 mila | 241 mila (90%) | 0,71 GB |
+  | 4 | 4.0 | 183 s | 361 mila | — | 0,72 GB |
+  | 4 | 4.1 | 87 s | 361 mila | 331 mila (92%) | 0,72 GB |
+  | 4, `extra_new = 1` | 4.1 | 74 s | 267 mila | 241 mila | 0,72 GB |
+  | 6, `extra_new = 1` | 4.1 | 74 s | 267 mila | 241 mila | 0,72 GB |
+  | 4, `extra_new = 0` | 4.1 | 44 s | 137 mila | 127 mila | 0,72 GB |
+
+  Prime 8 catene e alternative identiche fra 4.0 e 4.1, sia con 3 sia con 4 nodi nuovi. Con
+  `extra_new = 1` il risultato è quello della ricerca completa a 3 nodi, qualunque sia il massimo:
+  la catena più economica ha 2 nodi nuovi. Con `extra_new = 0` restano solo le catene a 2 nodi. Si
+  perdono le alternative a 3 nodi: margine massimo a 18,2 dB e accesso più facile. Il numero di catene
+  candidate varia di poche unità fra due esecuzioni dello stesso codice (parità rotte in ordine
+  diverso), le catene mostrate no.
+- Qui il limite geometrico non scarta nulla. Le due reti distano 68 km e ogni sito sta a due tratte da
+  60 km da entrambe: serve sui corridoi lunghi del passo D. Il tempo ora è diviso fra controlli rapidi
+  (circa 0,5 ms per link) e la parte fissa di 12 s per caricare reti e siti.

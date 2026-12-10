@@ -106,14 +106,31 @@ class Link(NamedTuple):
     margin: float
     dist_km: float
     min_fresnel_ratio: float
+    # True: only the quick check ran (analyze stride=COARSE_STRIDE) and found the link below the
+    # required margin; ``margin`` is then an upper bound of the full one, not its value
+    coarse: bool = False
 
     @property
     def margin_db(self) -> dict:
         return {"bull": self.margin}
 
 
+# Quick check of a link: every COARSE_STRIDE-th sample of the 30 m profile (~200 m), about a third of
+# the full calculation. Its Bullington margin is an upper bound of the full one (link.analyze), so a
+# link it finds below the required margin minus COARSE_EPS_DB (rounding only) is below with every
+# sample too: the decision is the same, the full profile is computed only for links that may pass.
+COARSE_STRIDE = 7
+COARSE_EPS_DB = 0.05
+COARSE_MIN_KM = 2.0     # shorter links have too few samples to thin out
+
+
 def _analyze_pair(args):
-    a, b = args
+    a, b, reject_below = args
+    if reject_below is not None and _km(a, b) > COARSE_MIN_KM:
+        r = analyze(a.station, b.station, Radio(), with_itm=False, stride=COARSE_STRIDE)
+        if r.margin_db["bull"] < reject_below - COARSE_EPS_DB:
+            return a.key, b.key, Link(float(r.margin_db["bull"]), float(r.dist_km),
+                                      float(r.min_fresnel_ratio), True)
     r = analyze(a.station, b.station, Radio(), with_itm=False)
     return a.key, b.key, Link(float(r.margin_db["bull"]), float(r.dist_km), float(r.min_fresnel_ratio))
 
@@ -600,7 +617,8 @@ def connected_backbone(backbone, maxkm, workers=4, log=print, min_margin_db=10.0
                 pairs.append((a, b))
     log(f"link previsti fra repeater {'della rete' if reach_key == 'reach' else 'verso l’arrivo'}: "
         f"{sum((a.key, b.key) not in L for a, b in pairs)}")
-    L.update(compute_links([(a, b) for a, b in pairs if (a.key, b.key) not in L], workers))
+    L.update(compute_links([(a, b) for a, b in pairs if (a.key, b.key) not in L], workers,
+                           reject_below=min_margin_db))
     for a, b in pairs:
         m = float(L[(a.key, b.key)].margin)
         if m >= min_margin_db:
@@ -746,17 +764,22 @@ def chain_score(ch, L, backbone_by_key, prefer_discreet: bool = True,
                       tuple(-m for m in margins[1:])), hops
 
 
-def compute_links(pairs, workers=4, full: bool = False):
+def compute_links(pairs, workers=4, full: bool = False, reject_below: float | None = None):
     """Links of ``pairs`` in both directions: compact Link records (one object per pair), or with
-    ``full`` the complete LinkResult of each direction (for the chains shown in the report)."""
+    ``full`` the complete LinkResult of each direction (for the chains shown in the report).
+
+    ``reject_below``: the margin the caller requires. A link the quick check (COARSE_STRIDE) puts
+    below it is kept with ``coarse`` set and its upper-bound margin, without the full profile: every
+    comparison with ``reject_below`` (or a lower threshold) comes out as with the full margin."""
     import multiprocessing as mp
     out = {}
     if not pairs:
         return out
     check_memory("calcolo dei link")
+    work = ((a, b) for a, b in pairs) if full else ((a, b, reject_below) for a, b in pairs)
     # spawn: safe when called from a web server thread (fork + threads can deadlock)
     with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn")) as ex:
-        for i, (ka, kb, r) in enumerate(ex.map(_analyze_pair_full if full else _analyze_pair, pairs,
+        for i, (ka, kb, r) in enumerate(ex.map(_analyze_pair_full if full else _analyze_pair, work,
                                                chunksize=16)):
             if i % 2048 == 2047:
                 check_memory("calcolo dei link")
@@ -796,8 +819,74 @@ def _relax(start: dict[str, int], adj: dict[str, set], weight: dict[str, int]) -
     return best
 
 
+def _km_matrix(a_lat, a_lon, b_lat, b_lon):
+    """Great-circle distances (km) between two arrays of points, as _km."""
+    import numpy as np
+    p1, p2 = np.radians(a_lat)[:, None], np.radians(b_lat)[None, :]
+    dl = np.radians(np.asarray(b_lon)[None, :] - np.asarray(a_lon)[:, None])
+    h = np.sin((p2 - p1) / 2) ** 2 + np.cos(p1) * np.cos(p2) * np.sin(dl / 2) ** 2
+    return 6371 * 2 * np.arcsin(np.sqrt(np.clip(h, 0, 1)))
+
+
+UNREACHABLE = 1 << 20
+
+
+class Bound(NamedTuple):
+    """Lower bounds, from geometry only, of what a chain still needs after a node to reach one end."""
+    new: int       # new nodes
+    relays: int    # relays (new or existing)
+
+
+def hop_bounds(ends, via, nodes, maxkm: float) -> dict[str, Bound]:
+    """For every node of ``nodes``: the fewest new nodes and relays any chain needs after it (the node
+    itself excluded) to reach one of ``ends``, when every hop is at most ``maxkm`` long whatever the
+    terrain. ``via``: the existing repeaters a chain may pass through for free; every other relay is
+    a new node.
+
+    A straight stretch of d km with no existing repeater needs at least ceil(d / maxkm) - 1 new nodes
+    in between, and the whole path at least ceil(d / maxkm) - 1 relays: so the bounds never exceed the
+    truth and pruning with them drops only pairs no chain within the limits can use (the A* bound of
+    LONG_RANGE_PLAN step C)."""
+    import numpy as np
+    nodes, ends = list(nodes), list(ends)
+    if not ends:
+        return {n.key: Bound(UNREACHABLE, UNREACHABLE) for n in nodes}
+    if not nodes:
+        return {}
+    via = [v for v in via if v.role != "new"]
+    pts = ends + via
+    lat = np.array([n.lat for n in pts])
+    lon = np.array([n.lon for n in pts])
+
+    def gaps(d):
+        return np.maximum(np.ceil(d / maxkm - 1e-9) - 1, 0)
+
+    # cheapest way from every end and existing repeater to an end, in new nodes (dense Dijkstra)
+    D = gaps(_km_matrix(lat, lon, lat, lon))
+    g = np.full(len(pts), np.inf)
+    g[:len(ends)] = 0
+    done = np.zeros(len(pts), bool)
+    for _ in range(len(pts)):
+        i = int(np.argmin(np.where(done, np.inf, g)))
+        if done[i] or not np.isfinite(g[i]):
+            break
+        done[i] = True
+        g = np.minimum(g, g[i] + D[i])
+    out = {}
+    n_lat = np.array([n.lat for n in nodes])
+    n_lon = np.array([n.lon for n in nodes])
+    for s in range(0, len(nodes), 2000):
+        d = _km_matrix(n_lat[s:s + 2000], n_lon[s:s + 2000], lat, lon)
+        new = (gaps(d) + g[None, :]).min(axis=1)
+        rel = gaps(d[:, :len(ends)].min(axis=1))
+        for n, a, b in zip(nodes[s:s + 2000], new, rel):
+            out[n.key] = Bound(int(a), int(b))
+    return out
+
+
 def find_chains(anchors, relays, target, L, min_margin, *, max_new: int, max_relays: int, maxkm: float,
-                links, log=print, observed=frozenset(), exits=(), ranker=None) -> list[list[Node]]:
+                links, log=print, observed=frozenset(), exits=(), ranker=None,
+                bounds=None) -> list[list[Node]]:
     """Every chain anchor -> relays -> target whose hops all keep ``min_margin``, with at most
     ``max_new`` new nodes and ``max_relays`` relays; with a ``ranker`` (engine "labels") only the
     pool of chains label_chains selects instead of every chain.
@@ -814,17 +903,31 @@ def find_chains(anchors, relays, target, L, min_margin, *, max_new: int, max_rel
     side, or joins the two sides at the split. Pairs that would exceed ``max_new`` (by a lower
     bound of the new nodes on each side) are never computed. With ``max_relays`` = 2 this computes
     the same links as the old 0/1/2-relay search.
+
+    ``bounds`` = (from the anchors, to the terminals), each hop_bounds of the relays (computed here
+    when not given): a pair whose far end cannot reach the other side within the limits, whatever the
+    terrain, is not computed either. Every hop of a chain, anchors' and terminals' included, must be
+    at most ``maxkm`` long.
     """
     rel = {n.key: n for n in relays}
     weight = {k: int(n.role == "new") for k, n in rel.items()}
     terms = [target, *exits]
     by_key = {**rel, **{t.key: t for t in terms}, **{a.key: a for a in anchors}}
+    if bounds is None:
+        bounds = (hop_bounds(anchors, relays, relays, maxkm), hop_bounds(terms, relays, relays, maxkm))
+    # side -> bounds towards the *other* side
+    far = {"A": bounds[1], "T": bounds[0]}
 
     def ok(a, b):
         r = L.get((a, b))
         return r is not None and (r.margin >= min_margin or frozenset((a, b)) in observed)
 
     adj: dict[str, set] = {k: set() for k in rel}       # usable relay-relay links
+    # links already known count too: those between existing repeaters computed for the two networks
+    # (connected_backbone), or by an earlier call with a smaller budget (run, [search].extra_new)
+    for a, b in L:
+        if a in rel and b in rel and ok(a, b):
+            adj[a].add(b)
 
     def learn(pairs):
         for a, b in pairs:
@@ -856,8 +959,9 @@ def find_chains(anchors, relays, target, L, min_margin, *, max_new: int, max_rel
 
     while depth["A"] + depth["T"] < max_relays and (front["A"] or front["T"]):
         sd = "A" if front["A"] and (len(front["A"]) <= len(front["T"]) or not front["T"]) else "T"
-        fr, label = front[sd], {k: best[sd][k] for k in front[sd]}
-        pairs = pairs_from(fr, rel, lambda u, v: label[u] + weight[v] > max_new)
+        fr, label, lb, hm = front[sd], {k: best[sd][k] for k in front[sd]}, far[sd], hmin[sd]
+        pairs = pairs_from(fr, rel, lambda u, v: (label[u] + weight[v] + lb[v].new > max_new
+                                                  or hm[u] + 1 + lb[v].relays > max_relays))
         log(f"  espansione lato {'aggancio' if sd == 'A' else 'destinazione'} a {depth[sd] + 1} relay: "
             f"{len(fr)} nodi, {len(pairs)} link")
         L.update(links(pairs))
@@ -1344,7 +1448,7 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
                            observed=obs, observed_floor=min_margin)
 
     # 0) is the arrival already reached by the existing network?
-    L.update(compute_links(target_pairs(backbone), workers))
+    L.update(compute_links(target_pairs(backbone), workers, reject_below=min_margin))
     direct = [[b, target] for b in backbone if ok(b, target)]
     best_direct = min((score(ch)[0] for ch in direct), default=None)
     covered = best_direct is not None
@@ -1378,28 +1482,12 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     print(f"siti nuovi accessibili {len(new)}, repeater riutilizzabili {len(reusable) if search else 0}  "
           f"({time.time()-t0:.0f}s)")
 
-    # 1) target links (sector-filtered) and 2) network links to relays
-    tl_pairs = target_pairs(relay) + [(x, n) for x in bnet for n in relay
-                                      if (x.key, n.key) not in L and _km(x, n) <= maxkm]
-    bl_pairs = [(b, n) for b in backbone for n in relay
-                if (b.key, n.key) not in L and _km(b, n) <= maxkm and source_pair_ok(b, n)]
-    print(f"link da calcolare: target {len(tl_pairs)}, backbone {len(bl_pairs)}")
-    print(f"margine minimo richiesto per i link previsti: {min_margin:.1f} dB")
-    L.update(compute_links(tl_pairs + bl_pairs, workers))
-    print(f"  fatto ({time.time()-t0:.0f}s)")
-
-    t_ok = [n for n in relay if ok(target, n)]
-    b_ok = {n.key: [b for b in backbone if ok(b, n)] for n in relay}
-    print(f"relay che vedono il target: {len(t_ok)}; relay agganciati al backbone: "
-          f"{sum(1 for v in b_ok.values() if v)}")
-
     max_new = int(c["max_new_nodes"])
-    max_relays = int(c.get("max_relays", max_new + 1))
-    engine = cfg.get("search", {}).get("engine", DEFAULT_ENGINE)
+    search_cfg = cfg.get("search", {})
+    engine = search_cfg.get("engine", DEFAULT_ENGINE)
     if engine not in ("labels", "enum"):
         raise ValueError(f"[search].engine sconosciuto: {engine}")
-    print(f"catene con al massimo {max_new} nodi nuovi e {max_relays} relay "
-          f"(ricerca {'a etichette' if engine == 'labels' else 'per elenco completo'})")
+    extra_new = search_cfg.get("extra_new")
     # a chain ending on the arrival's network continues along that repeater's path to the arrival
     by_b = {n.key: n for n in bnet + [target]}
 
@@ -1414,15 +1502,64 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
                if (a.key, b.key) not in L}
     L.update(compute_links(list(missing.values()), workers))
     ranker = Ranker(L, backbone_by_key, prefer_discreet, strong_db, hop_cost, obs, min_margin, tails)
-    chains = find_chains(backbone, relay, target, L, min_margin, max_new=max_new,
-                         max_relays=max_relays, maxkm=maxkm,
-                         links=lambda pairs: compute_links(pairs, workers), log=print, observed=obs,
-                         exits=bnet, ranker=ranker if engine == "labels" else None)
+    # what a chain still needs, from geometry alone, after a relay: towards the arrival (and its
+    # network) and back to the departure's network; links no chain within the limits can use are skipped
+    to_end = hop_bounds([target] + bnet, relay, relay + backbone, maxkm)
+    from_net = hop_bounds(backbone, relay, relay, maxkm)
+    weight = {n.key: int(n.role == "new") for n in relay}
+    print(f"margine minimo richiesto per i link previsti: {min_margin:.1f} dB")
+
+    def chains_within(k: int):
+        """Chains with at most k new nodes: 1) arrival links (sector-filtered) and 2) network links
+        to the relays that can still be part of one, then the chain search."""
+        mr = int(c.get("max_relays", k + 1))
+
+        def fits(n, lb):
+            return weight[n.key] + lb[n.key].new <= k and 1 + lb[n.key].relays <= mr
+
+        tl_pairs = [(x, n) for x, n in target_pairs(relay) if fits(n, from_net)] + [
+            (x, n) for x in bnet for n in relay
+            if (x.key, n.key) not in L and _km(x, n) <= maxkm and fits(n, from_net)]
+        bl_pairs = [(b, n) for b in backbone for n in relay
+                    if (b.key, n.key) not in L and _km(b, n) <= maxkm and source_pair_ok(b, n)
+                    and fits(n, to_end)]
+        print(f"link da calcolare: target {len(tl_pairs)}, backbone {len(bl_pairs)}")
+        L.update(compute_links(tl_pairs + bl_pairs, workers, reject_below=min_margin))
+        print(f"  fatto ({time.time()-t0:.0f}s)")
+        print(f"catene con al massimo {k} nodi nuovi e {mr} relay "
+              f"(ricerca {'a etichette' if engine == 'labels' else 'per elenco completo'})")
+        return find_chains(backbone, relay, target, L, min_margin, max_new=k, max_relays=mr, maxkm=maxkm,
+                           links=lambda pairs: compute_links(pairs, workers, reject_below=min_margin),
+                           log=print, observed=obs, exits=bnet,
+                           ranker=ranker if engine == "labels" else None, bounds=(from_net, to_end))
+
+    if extra_new is None:
+        chains = chains_within(max_new)
+    else:
+        # adaptive budget: the fewest new nodes that give a chain, found by raising the budget from
+        # the geometric bound, then ``extra_new`` more for the alternatives (at most max_new_nodes)
+        k = min(max_new, min((to_end[b.key].new for b in backbone), default=max_new))
+        while True:
+            chains = chains_within(k)
+            if chains or k >= max_new:
+                break
+            k += 1
+        if chains:
+            need = min(sum(n.role == "new" for n in ch) for ch in chains)
+            final = min(max_new, need + int(extra_new))
+            print(f"budget adattivo: la catena più economica ha {need} nodi nuovi, ricerca fino a {final} "
+                  f"(massimo {max_new})")
+            if final > k:
+                chains = chains_within(final)
     chains = [ch if ch[-1] is target else ch[:-1] + tails[ch[-1].key] for ch in chains]
     missing = {(a.key, b.key): (a, b) for ch in chains for a, b in zip(ch, ch[1:]) if (a.key, b.key) not in L}
     L.update(compute_links(list(missing.values()), workers))
     print(f"catene trovate: {len(chains)}, {sum(ch[-2].role == 'bnet' for ch in chains)} attraverso la rete "
           f"dell'arrivo  ({time.time()-t0:.0f}s)")
+    t_ok = [n for n in relay if ok(target, n)]
+    b_ok = {n.key: [b for b in backbone if ok(b, n)] for n in relay}
+    print(f"relay che vedono il target: {len(t_ok)}; relay agganciati al backbone: "
+          f"{sum(1 for v in b_ok.values() if v)}")
 
     scored = sorted(((score(ch), ch) for ch in chains), key=lambda x: x[0][0])
     # diversity: best chain per set of relay nodes, keep first per relay set; the anchors of the
@@ -1464,8 +1601,9 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
               f"agganci diretti al backbone: {[b.name for b in hb] or '-'}")
     for n in (n for n in relay if n.role != "new"):
         r = L.get((target.key, n.key))
-        print(f"  {n.name}: verso target "
-              f"{'fuori settore/distanza' if r is None else f'{r.margin:.1f} dB'}; "
+        to_t = ("non calcolato (fuori settore, distanza o limiti)" if r is None else
+                f"sotto {min_margin:.1f} dB (controllo rapido)" if r.coarse else f"{r.margin:.1f} dB")
+        print(f"  {n.name}: verso target {to_t}; "
               f"agganci backbone: {[b.name for b in b_ok[n.key]][:3] or '-'}")
     return best, L, (target, backbone, reusable, new, dropped, coverage), alt
 

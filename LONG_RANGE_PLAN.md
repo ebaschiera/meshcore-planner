@@ -1,7 +1,7 @@
 # Piano: collegamenti a lunga distanza
 
-Scritto il 2026-12-08 (motore 3.2). Passi A e B fatti il 2026-12-10 (motore 4.0, vedi "Stato" in
-fondo). Obiettivo dichiarato: collegare due punti qualsiasi in Europa attraverso
+Scritto il 2026-12-08 (motore 3.2). Passi A e B fatti il 2026-12-10 (motore 4.0), passo C lo stesso
+giorno (motore 4.1): vedi "Stato" in fondo. Obiettivo dichiarato: collegare due punti qualsiasi in Europa attraverso
 la rete MeshCore esistente, anche a centinaia di km, nella web app (container con `mem_limit: 2g`) e in
 tempi di minuti.
 
@@ -106,7 +106,7 @@ Ogni passo si chiude con test, scenari Santa Fosca confrontati e una misura su c
 |---|---|---|---|
 | A ✓ | Link compatti in memoria, controllo della memoria con stop pulito | no | Brunico a 4 nodi sotto 2 GB |
 | B ✓ | Ricerca a etichette accanto a `find_chains` (`[search].engine`), alternative ricalcolate | sì, motore 4.0 | uguale a `find_chains` sui criteri esatti in migliaia di grafi casuali (come per la 2.1); Santa Fosca e Brunico uguali o migliori |
-| C | Espansione pigra con A\* e controllo grossolano dei link | no, se il controllo non scarta link buoni | stessi risultati di B, link calcolati e tempi a confronto |
+| C ✓ | Espansione pigra con A\* e controllo grossolano dei link | no, se il controllo non scarta link buoni (4.1 per una correzione) | stessi risultati di B, link calcolati e tempi a confronto |
 | D | Corridoio a nastro, cache dei siti per riquadro, via il tetto di 1 grado quadrato | sì | casi da 150, 200 e 300 km; tempi con cache fredda e calda |
 | E | Limite della web app alzato per gradi (120 → 200 → 300 km) e via il "nodi nuovi al massimo" | — | ogni gradino misurato nel container |
 | F | Due livelli (passo 4 sopra) | sì | solo se D non basta |
@@ -135,6 +135,10 @@ Lubiana (circa 200 km). Oltre i 200 km vanno scelti dove la mappa ha reti a entr
   `enum` resta per i confronti finché i passi C e D cambiano il calcolo dei link.
 - Larghezza della fascia del corridoio di default: il raggio di ricerca attuale (10–45 km) o un valore
   fisso?
+- Budget adattivo nella web app (passo E): con `extra_new = 1` il campo "nodi nuovi al massimo" può
+  diventare un tetto alto (6–8) senza costi, perché la ricerca si ferma un nodo oltre la catena più
+  economica. Le alternative con 2 o più nodi oltre la migliore non compaiono più. Va bene così, o
+  serve `extra_new = 2`?
 
 ## Stato
 
@@ -155,3 +159,30 @@ Lubiana (circa 200 km). Oltre i 200 km vanno scelti dove la mappa ha reti a entr
   principale, catena a 2 nodi nuovi ritrovata. Il tempo è quasi tutto nei link: 2,1 ms per link a
   passo 30 m su un worker, di cui 1,6 ms per il profilo DEM; a passo 200 m 0,65 ms (base per il
   controllo grossolano del passo C).
+
+### 2026-12-10: passo C (motore 4.1)
+
+- **Controllo rapido dei link.** Un campione ogni ~200 m dello stesso profilo a 30 m dà un limite
+  superiore del margine di Bullington: aggiungere punti di terreno non fa mai calare la perdita.
+  Quindi scarta solo link che anche il calcolo completo scarterebbe, mai uno buono, e non serve un
+  margine di sicurezza oltre 0,05 dB per gli arrotondamenti. Costa un terzo del calcolo completo e
+  su Brunico scarta il 90% dei link.
+- **A\* come limite geometrico, non come espansione pigra.** La ricerca a strati resta. Prima di
+  calcolare una coppia si controlla se il sito d'arrivo può ancora chiudere una catena entro i limiti
+  di nodi nuovi e relay, se ogni tratta misura al massimo `max_link_km` (`hop_bounds`, Dijkstra sui
+  repeater esistenti). Il risultato resta esatto. Un'espansione pigra vera, link calcolati all'uscita
+  dalla coda e stop quando nulla può più migliorare la soluzione, non è esatta sulla frontiera di
+  Pareto. Le alternative con più nodi e margine migliore stanno oltre la catena più economica e
+  richiedono comunque di esplorare fino al budget. Al suo posto c'è il budget adattivo
+  (`[search].extra_new`): si parte dal limite geometrico, ci si ferma `extra_new` nodi oltre la
+  catena più economica e si riusano i link fra un livello e l'altro.
+- **Correzione** trovata durante il lavoro: i link fra relay già noti (repeater esistenti, calcolati per
+  le reti) non entravano nelle adiacenze della ricerca. Motore 4.1.
+- Misure in `PLAN.md` (2026-12-10). Brunico: 3 nodi nuovi 139 → 69 s, 4 nodi 183 → 87 s, risultato
+  identico. Con `extra_new = 1` 74 s anche con un massimo di 6 nodi. Santa Fosca identico (testo e
+  HTML). Memoria invariata (0,7 GB nel processo principale).
+- Su Brunico il limite geometrico non pota nulla: le reti distano 68 km e la tratta massima è 60 km.
+  Conterà nei corridoi lunghi del passo D, dove i siti lontani dalla linea fra le reti non possono
+  chiudere la catena. Il costo che resta è un controllo rapido per ogni coppia entro 60 km: 361 mila
+  con 4 nodi. Se nel passo D diventa il collo di bottiglia, il prossimo passo è un controllo ancora
+  più grossolano (passo 20, ~600 m) prima di quello a 200 m, o il passo 4 del piano.

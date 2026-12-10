@@ -43,7 +43,7 @@ def test_connected_backbone_drops_islands(monkeypatch):
                                    node("chain", 46.4, 12.0), node("island", 46.8, 11.9))
     good = {frozenset(("seed", "near"))}            # only seed-near has a predicted link
 
-    def fake_links(pairs, workers=4, full=False):
+    def fake_links(pairs, workers=4, full=False, reject_below=None):
         out = {}
         for a, b in pairs:
             m = 20.0 if frozenset((a.key, b.key)) in good else -5.0
@@ -70,7 +70,7 @@ def test_connected_backbone_rejects_predicted_link_below_required_margin(monkeyp
 
     seed, marginal = node("seed", 12.0, True), node("marginal", 12.1)
 
-    def fake_links(pairs, workers=4, full=False):
+    def fake_links(pairs, workers=4, full=False, reject_below=None):
         return {(a.key, b.key): search.Link(5.0, 0.0, 1.0)
                 for a, b in pairs} | {(b.key, a.key): search.Link(5.0, 0.0, 1.0)
                                       for a, b in pairs}
@@ -171,7 +171,7 @@ def _fake_network(monkeypatch, repeaters, margins, observed=(), sites=None):
     monkeypatch.setattr(search.cand_mod, "build", build)
     monkeypatch.setattr(dem, "elevation", lambda *a: [])
 
-    def fake_links(pairs, workers=4, full=False):
+    def fake_links(pairs, workers=4, full=False, reject_below=None):
         out = {}
         for a, b in pairs:
             margin = margins.get(frozenset((a.key, b.key)), 5)
@@ -563,8 +563,9 @@ def test_parse_network_merges_overlapping_tiles():
         ([1, 2, 3], True, True), ([3, 4], False, False), ([4, 2], False, True)]
 
 
-def _graph(n_relays, seed, p_link=0.25, roles=("new", "new", "dormant")):
-    """Random relay graph for find_chains: hidden usable links, anchors and target links precomputed."""
+def _graph(n_relays, seed, p_link=0.25, roles=("new", "new", "dormant"), spread=0.2, maxkm=None):
+    """Random relay graph for find_chains: hidden usable links, anchors and target links precomputed.
+    Nodes in a ``spread`` x ``spread`` degree square; with ``maxkm`` no link longer than that is usable."""
     import random
     from types import SimpleNamespace
     from mcplan import search
@@ -572,13 +573,14 @@ def _graph(n_relays, seed, p_link=0.25, roles=("new", "new", "dormant")):
     rnd = random.Random(seed)
 
     def node(key, role):
-        return search.Node(key, key, 46 + rnd.random() * 0.2, 12 + rnd.random() * 0.2, role, None)
+        return search.Node(key, key, 46 + rnd.random() * spread, 12 + rnd.random() * spread, role, None)
 
     anchors = [node(f"a{i}", "backbone") for i in range(3)]
     relays = [node(f"r{i}", rnd.choice(roles)) for i in range(n_relays)]
     target = node("target", "target")
     good = {frozenset((a.key, b.key)) for i, a in enumerate(anchors + relays + [target])
-            for b in (anchors + relays + [target])[i + 1:] if rnd.random() < p_link}
+            for b in (anchors + relays + [target])[i + 1:]
+            if rnd.random() < p_link and (maxkm is None or search._km(a, b) <= maxkm)}
     asked = []
 
     def links(pairs):
@@ -652,6 +654,202 @@ def test_find_chains_is_lazy_and_respects_the_new_node_budget():
     assert 0 < len(set(asked)) < 40 * 39 // 2   # far fewer than every relay pair
 
 
+def test_hop_bounds_never_exceed_the_real_need():
+    import random
+    from collections import deque
+    from mcplan import search
+
+    positive = 0
+    for seed in range(20):
+        rnd = random.Random(seed)
+        maxkm = 25.0
+        nodes = [search.Node(f"n{i}", "", 46 + rnd.random(), 12 + rnd.random(),
+                             rnd.choice(["new", "new", "dormant", "existing"]), None) for i in range(40)]
+        ends = [search.Node(f"e{i}", "", 46 + rnd.random(), 12 + rnd.random(), "target", None)
+                for i in range(2)]
+        lb = search.hop_bounds(ends, nodes, nodes, maxkm)
+        positive += sum(b.new > 0 for b in lb.values()) + sum(b.relays > 0 for b in lb.values())
+        allx = nodes + ends
+        nbr = {x.key: [y for y in allx if y is not x and search._km(x, y) <= maxkm] for x in allx}
+        end_keys = {e.key for e in ends}
+        for x in nodes:
+            # real need over the graph of hops within maxkm: new nodes after x, relays after x
+            best_new, todo = {x.key: 0}, deque([x])
+            while todo:
+                u = todo.popleft()
+                for v in nbr[u.key]:
+                    c = best_new[u.key] + (v.role == "new" and v.key not in end_keys)
+                    if v.key not in best_new or c < best_new[v.key]:
+                        best_new[v.key] = c
+                        if v.key not in end_keys:
+                            todo.append(v)
+            hops, seen, todo = {x.key: 0}, {x.key}, deque([x])
+            while todo:
+                u = todo.popleft()
+                for v in nbr[u.key]:
+                    if v.key not in seen and u.key not in end_keys:
+                        seen.add(v.key)
+                        hops[v.key] = hops[u.key] + 1
+                        todo.append(v)
+            need_new = min((best_new[e] for e in end_keys if e in best_new), default=None)
+            need_rel = min((hops[e] - 1 for e in end_keys if e in hops), default=None)
+            if need_new is not None:
+                assert lb[x.key].new <= need_new and lb[x.key].relays <= need_rel, (seed, x.key)
+    assert positive > 100                   # the bounds do prune
+    assert search.hop_bounds([], nodes, nodes[:1], 25)[nodes[0].key].new >= search.UNREACHABLE
+
+
+def test_find_chains_skips_pairs_out_of_geometric_reach():
+    from mcplan import search
+
+    asked_with, asked_without = 0, 0
+    for seed in range(25):
+        for max_new, max_relays in ((2, 3), (3, 4)):
+            anchors, relays, target, L, links, good, asked = _graph(10, seed, p_link=0.6, spread=0.8,
+                                                                    maxkm=25)
+            chains = search.find_chains(anchors, relays, target, dict(L), 10.0, max_new=max_new,
+                                        max_relays=max_relays, maxkm=25, links=links, log=lambda m: None)
+            assert ({tuple(n.key for n in ch) for ch in chains}
+                    == _brute_force(anchors, relays, target, good, max_new, max_relays)), (seed, max_new)
+            asked_with += len(asked)
+            asked.clear()
+            zero = {n.key: search.Bound(0, 0) for n in relays}
+            search.find_chains(anchors, relays, target, dict(L), 10.0, max_new=max_new,
+                               max_relays=max_relays, maxkm=25, links=links, log=lambda m: None,
+                               bounds=(zero, zero))
+            asked_without += len(asked)
+    assert asked_with < 0.8 * asked_without
+
+
+def test_quick_link_check_is_an_upper_bound_of_the_margin(monkeypatch):
+    import math
+    import random
+    from mcplan import dem, link
+
+    rnd = random.Random(4)
+    bumps = [(46 + rnd.random() * 0.5, 12 + rnd.random() * 0.5, rnd.uniform(50, 900), rnd.uniform(0.002, 0.03))
+             for _ in range(60)]
+
+    def terrain(lat, lon):
+        lat, lon = np.atleast_1d(np.asarray(lat, float)), np.atleast_1d(np.asarray(lon, float))
+        z = 400 + 30 * np.sin(lat * 900) * np.cos(lon * 700)
+        for la, lo, h, r in bumps:
+            z = z + h * np.exp(-((lat - la) ** 2 + (lon - lo) ** 2) / r ** 2)
+        return z
+
+    monkeypatch.setattr(dem, "elevation", terrain)
+    link.local_max.cache_clear()
+    try:
+        d, z, lats, _ = dem.profile(46.1, 12.1, 46.4, 12.4, 30.0)
+        dc, zc, latc, _ = dem.profile(46.1, 12.1, 46.4, 12.4, 30.0, stride=7)
+        idx = [int(round(x)) for x in dc / d[1]]
+        assert idx[0] == 0 and idx[-1] == len(d) - 1 and len(dc) < len(d) / 6
+        assert np.allclose(dc, d[idx], rtol=0, atol=1e-6) and np.allclose(zc, z[idx], rtol=0, atol=1e-9)
+        below = 0
+        for _ in range(300):
+            a = link.Station("a", 46 + rnd.random() * 0.5, 12 + rnd.random() * 0.5, rnd.choice([1.5, 3, 10]),
+                             clutter_r_m=rnd.choice([None, 0.0]))
+            b = link.Station("b", 46 + rnd.random() * 0.5, 12 + rnd.random() * 0.5, 3)
+            full = link.analyze(a, b, with_itm=False).margin_db["bull"]
+            quick = link.analyze(a, b, with_itm=False, stride=7).margin_db["bull"]
+            assert quick >= full - 1e-6
+            below += full < 10
+        assert 10 < below < 290          # both kinds of link were tried
+    finally:
+        link.local_max.cache_clear()
+
+
+def test_quick_check_decides_like_the_full_link(monkeypatch):
+    from types import SimpleNamespace
+    from mcplan import search
+
+    quick, full = {}, {}
+
+    def fake_analyze(a, b, radio=None, with_itm=False, stride=1):
+        m = (quick if stride > 1 else full)[a.name]
+        return SimpleNamespace(margin_db={"bull": m}, dist_km=12.0, min_fresnel_ratio=0.5)
+
+    monkeypatch.setattr(search, "analyze", fake_analyze)
+
+    def pair(name, lon_b=12.2):
+        a = search.Node("a", name, 46.0, 12.0, "backbone", SimpleNamespace(name=name))
+        b = search.Node("b", name, 46.0, lon_b, "new", SimpleNamespace(name=name))
+        return a, b
+
+    quick["low"], full["low"] = 6.0, 2.0
+    quick["edge"], full["edge"] = 9.97, 9.0
+    quick["high"], full["high"] = 20.0, 14.0
+    _, _, r = search._analyze_pair((*pair("low"), 10.0))
+    assert r.coarse and r.margin == 6.0                 # upper bound, below the threshold
+    _, _, r = search._analyze_pair((*pair("edge"), 10.0))
+    assert not r.coarse and r.margin == 9.0             # too close to call: full profile
+    _, _, r = search._analyze_pair((*pair("high"), 10.0))
+    assert not r.coarse and r.margin == 14.0
+    _, _, r = search._analyze_pair((*pair("low"), None))
+    assert not r.coarse and r.margin == 2.0             # no threshold: always full
+    _, _, r = search._analyze_pair((*pair("low", lon_b=12.01), 10.0))
+    assert not r.coarse and r.margin == 2.0             # under 2 km: full
+
+
+def test_adaptive_budget_stops_after_the_cheapest_chain(monkeypatch):
+    from mcplan import search
+
+    # departure (12.0) ... arrival (12.45), hops of at most 20 km: two new nodes (p) at 15 dB, or three
+    # (q) at 25 dB, a Pareto alternative with more nodes
+    margins = {frozenset(k): m for k, m in (
+        (("source", "p1"), 15), (("p1", "p2"), 15), (("p2", "target"), 15),
+        (("source", "q1"), 25), (("q1", "q2"), 25), (("q2", "q3"), 25), (("q3", "target"), 25))}
+    sites = [_site("p1", 46.0, 12.15), _site("p2", 46.0, 12.30),
+             _site("q1", 46.0, 12.1), _site("q2", 46.0, 12.2), _site("q3", 46.0, 12.33)]
+
+    def run(extra):
+        _fake_network(monkeypatch, [], margins, sites=sites)
+        cfg = _two_point_cfg()
+        cfg["target"]["lon"] = 12.45
+        cfg["gap"]["bbox"] = [45.9, 11.9, 46.1, 12.6]
+        cfg["constraints"].update(max_link_km=20, max_new_nodes=3)
+        if extra is not None:
+            cfg["search"] = {"extra_new": extra}
+        log = []
+        best, *_ = search.run(cfg, log=log.append)
+        return {tuple(n.key for n in ch) for _, _, ch, _ in best}, log
+
+    p = ("source", "p1", "p2", "target")
+    q = ("source", "q1", "q2", "q3", "target")
+    full, _ = run(None)
+    assert p in full and q in full
+    tight, log = run(0)
+    assert tight == {p}
+    assert any("catene con al massimo 1 nodi nuovi" in m for m in log)      # geometric start
+    assert any("la catena più economica ha 2 nodi nuovi, ricerca fino a 2" in m for m in log)
+    assert run(1)[0] == full
+
+
+def test_find_chains_uses_relay_links_already_known():
+    from mcplan import search
+
+    def node(key, role, lon):
+        return search.Node(key, key, 46, lon, role, None)
+
+    # two existing repeaters whose link was computed for the arrival's network (connected_backbone)
+    a, n1, e1, e2, t = (node("a", "backbone", 12.0), node("n1", "new", 12.1), node("e1", "existing", 12.2),
+                        node("e2", "existing", 12.3), node("t", "target", 12.4))
+    good = {frozenset(p) for p in (("a", "n1"), ("n1", "e1"), ("e1", "e2"), ("e2", "t"))}
+
+    def links(pairs):
+        out = {}
+        for x, y in pairs:
+            m = 20.0 if frozenset((x.key, y.key)) in good else -5.0
+            out[(x.key, y.key)] = out[(y.key, x.key)] = search.Link(m, 0.0, 1.0)
+        return out
+
+    relays = [n1, e1, e2]
+    L = links([(t, n) for n in [a] + relays] + [(a, n) for n in relays] + [(e1, e2)])
+    found = search.find_chains([a], relays, t, L, 10.0, max_new=1, max_relays=3, maxkm=60, links=links,
+                               log=lambda m: None)
+    assert [[n.key for n in ch] for ch in found] == [["a", "n1", "e1", "e2", "t"]]
+
+
 def test_find_chains_reuses_free_relays_beyond_two_hops():
     from types import SimpleNamespace
     from mcplan import search
@@ -683,7 +881,7 @@ def test_find_chains_reuses_free_relays_beyond_two_hops():
 def _fake_backbone_links(margins):
     from mcplan import search
 
-    def links(pairs, workers=4, full=False):
+    def links(pairs, workers=4, full=False, reject_below=None):
         out = {}
         for a, b in pairs:
             m = margins.get(frozenset((a.key, b.key)), -5.0)
@@ -938,7 +1136,7 @@ def test_full_hops_recomputes_shown_hops_and_alternative_anchors(monkeypatch):
     a, a2, r, t = node("a"), node("a2"), node("r"), node("t")
     asked = []
 
-    def fake_links(pairs, workers=4, full=False):
+    def fake_links(pairs, workers=4, full=False, reject_below=None):
         assert full
         asked.extend(frozenset((x.key, y.key)) for x, y in pairs)
         return {k: ("full",) + k for x, y in pairs for k in ((x.key, y.key), (y.key, x.key))}

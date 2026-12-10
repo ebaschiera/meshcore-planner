@@ -81,6 +81,18 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    espande il lato con la frontiera più piccola e scarta le coppie che supererebbero il numero di
    nodi nuovi ammesso. Con 2 nodi nuovi calcola pochi link in più della vecchia ricerca a 0/1/2
    relay; con 3 nel job web Santa Fosca servono ~40 s, con 4 ~80 s.
+   Due scorciatoie che non cambiano il risultato (motore 4.1). Un **limite geometrico** (A\*): ogni
+   tratta è lunga al massimo `max_link_km`, quindi da ogni relay servono almeno ⌈d / tratta⌉ − 1 nodi
+   nuovi per coprire d km senza repeater esistenti. Le coppie di siti che non possono stare in una
+   catena entro i limiti, qualunque sia il terreno, non si calcolano. Un **controllo rapido** dei link:
+   prima un profilo con un campione ogni ~200 m, cioè un sottoinsieme dei campioni a 30 m. La perdita
+   di Bullington non cala mai aggiungendo punti di terreno, quindi un link sotto il margine richiesto
+   con pochi campioni lo è anche con tutti. Il profilo completo si calcola solo per i link che
+   possono passare.
+   Con `[search].extra_new` il numero di nodi nuovi si alza per gradi: si parte dal limite
+   geometrico, ci si ferma alla catena più economica e si cercano al massimo `extra_new` nodi in più
+   per le alternative, senza superare `max_new_nodes`. Senza `extra_new` la ricerca arriva sempre a
+   `max_new_nodes`.
    Sui link noti le catene si cercano con una **ricerca a etichette** (`[search].engine = "labels"`,
    dal motore 4.0). Una ricerca in avanti dagli agganci e una all'indietro dalle destinazioni tengono,
    a ogni relay, le etichette che nessun'altra batte su tutte le parti della graduatoria fino al
@@ -152,6 +164,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | 3.2 | 2026-12-08 | Web app senza ipotesi regionali: la rete verificata è quella che il meshcore-bot sente con regolarità, letta attorno all'arrivo e al repeater verificato più vicino (al massimo 150 km), senza lista fissa; coordinate accettate in tutta Europa. Il pannello verticale a ovest per l'arrivo vale solo se lo scenario lo dichiara (`solar_west_wall`). Scenari Santa Fosca invariati. |
 | 3.3 | 2026-12-10 | Seconda fonte di verifica: oltre 100 km da ogni repeater verificato dal bot (`analyzer_min_bot_km`) è verificato anche un repeater che l'analyzer MeshCore Italia ha sentito in almeno 3 giorni degli ultimi 7 (`proven_from_analyzer`). La web app trova una rete verificata in Nord-Ovest, Centro e Sud (402 repeater in più il 2026-12-10), dove prima si fermava. Scenari Santa Fosca invariati. |
 | 4.0 | 2026-12-10 | Ricerca a etichette al posto dell'elenco di tutte le catene (`[search].engine`): esatta sulla graduatoria fino al margine peggiore e sulla frontiera di Pareto, senza il limite di 300 mila catene che con 4 nodi nuovi faceva perdere la catena migliore (Sospirolo → Brunico: 2 nodi nuovi a 15,5 dB invece di 3). I link restano in memoria in forma compatta e il calcolo si ferma con un messaggio vicino al limite di memoria. Scenari Santa Fosca invariati (report identico). |
+| 4.1 | 2026-12-10 | Correzione: i link fra due repeater esistenti già calcolati per le due reti ora valgono anche come salto fra relay di una catena; prima la ricerca li ignorava (con una partenza esplicita poteva perdere catene attraverso repeater fuori dalle due reti). Controllo rapido dei link e limite geometrico sulle coppie da calcolare, senza effetto sui risultati: Sospirolo → Brunico in metà tempo (69 s invece di 139 con 3 nodi nuovi, 87 invece di 183 con 4). Budget di nodi nuovi adattivo a scelta (`[search].extra_new`). Scenari Santa Fosca invariati (testo e report identici). |
 
 ## Dati esterni
 
@@ -247,7 +260,7 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 | `[backbone]` | riquadro della rete esistente (oppure `auto`: attorno all'arrivo e al repeater verificato più vicino, `pad_deg` 0,3, `max_km` 150), classi di freschezza ammesse, lista `proven` di repeater verificati, uso dei dati del bot, uso dell'analyzer MeshCore Italia lontano dal bot (`proven_from_analyzer`, sì; `analyzer_min_bot_km`, 100), giorni di silenzio dopo cui il bot non verifica più (`bot_recent_days`, 7), margine sotto cui un salto solo previsto verso la rete verificata conta come nodo nuovo (`predicted_hop_strong_db`, 30 dB) e quanto conta (`predicted_hop_cost`, 1; 0 lo ignora) |
 | `[gap]` | riquadro in cui cercare siti nuovi e repeater dormienti riutilizzabili |
 | `[constraints]` | tempo massimo a piedi, fuori sentiero, difficoltà `sac_scale`, distanza massima di tratta, nodi nuovi (`max_new_nodes`), nodi intermedi in tutto (`max_relays`, default nodi nuovi + 1), margine minimo, frazione di bosco |
-| `[search]` | `engine`: `labels` (default, ricerca a etichette) o `enum` (elenco completo di tutte le catene, per confronto) |
+| `[search]` | `engine`: `labels` (default, ricerca a etichette) o `enum` (elenco completo di tutte le catene, per confronto); `extra_new`: nodi nuovi oltre la catena più economica entro cui cercare le alternative (assente: fino a `max_new_nodes`) |
 | `[rf]` | rischio di sordità vicino ai trasmettitori: raggi per classe (alta potenza 300 m, sconosciuto 150 m, con filtro 50 m), `exclude` per scartare invece di penalizzare, voci `known` aggiuntive |
 | `[discreet]` | siti discreti: cime e dossi lontani da strutture e fuori dalle aree protette. `prefer` (attivo di default) li mette per primi in graduatoria, `enabled` scarta tutti gli altri |
 | `[hardware.*]` | profili radio: potenza, antenna (preset con provenienza), perdite, altezza, raggio di micro-siting, `rx_filter` (passa-banda a 869 MHz) |

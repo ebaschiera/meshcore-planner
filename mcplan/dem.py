@@ -81,14 +81,16 @@ def haversine_m(lat1, lon1, lat2, lon2) -> float:
     return 2 * R_EARTH * math.asin(math.sqrt(a))
 
 
-def great_circle_points(lat1, lon1, lat2, lon2, n: int):
-    """n points (inclusive ends) along the great circle."""
+def great_circle_points(lat1, lon1, lat2, lon2, n: int, idx=None):
+    """n points (inclusive ends) along the great circle; with ``idx`` only those of the n points."""
     p1, l1, p2, l2 = map(math.radians, (lat1, lon1, lat2, lon2))
     d = 2 * math.asin(math.sqrt(math.sin((p2 - p1) / 2) ** 2
                                 + math.cos(p1) * math.cos(p2) * math.sin((l2 - l1) / 2) ** 2))
     f = np.linspace(0, 1, n)
+    if idx is not None:
+        f = f[idx]
     if d == 0:
-        return np.full(n, lat1), np.full(n, lon1)
+        return np.full(len(f), lat1), np.full(len(f), lon1)
     a = np.sin((1 - f) * d) / math.sin(d)
     b = np.sin(f * d) / math.sin(d)
     x = a * math.cos(p1) * math.cos(l1) + b * math.cos(p2) * math.cos(l2)
@@ -97,10 +99,15 @@ def great_circle_points(lat1, lon1, lat2, lon2, n: int):
     return np.degrees(np.arctan2(z, np.hypot(x, y))), np.degrees(np.arctan2(y, x))
 
 
-def profile(lat1, lon1, lat2, lon2, step_m: float = 30.0):
-    """Terrain profile: (distances_m, elevations_m, lats, lons)."""
+def profile(lat1, lon1, lat2, lon2, step_m: float = 30.0, stride: int = 1):
+    """Terrain profile: (distances_m, elevations_m, lats, lons).
+
+    ``stride`` > 1 keeps every stride-th point of the same profile plus the far end: a subset of the
+    full profile's samples (same positions, same values), so obstacles can only be missed, never added."""
     dist = haversine_m(lat1, lon1, lat2, lon2)
     n = max(int(dist / step_m) + 1, 3)
-    lats, lons = great_circle_points(lat1, lon1, lat2, lon2, n)
+    idx = None if stride <= 1 else np.unique(np.r_[np.arange(0, n, stride), n - 1])
+    lats, lons = great_circle_points(lat1, lon1, lat2, lon2, n, idx)
     z = elevation(lats, lons)
-    return np.linspace(0, dist, n), z, lats, lons
+    d = np.linspace(0, dist, n)
+    return (d if idx is None else d[idx]), z, lats, lons

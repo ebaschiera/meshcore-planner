@@ -71,7 +71,9 @@ Il caso Santa Fosca (rete vista dal bot → Thule) resta un caso particolare: A 
   - [x] Passo A: link compatti in memoria, stop pulito vicino al limite di memoria (2026-12-10).
   - [x] Passo B: ricerca a etichette (motore 4.0, 2026-12-10). Brunico a 4 nodi nuovi ritrova la
     catena a 2 nodi, 0,71 GB invece di 1,92 GB nel processo principale.
-  - [ ] Passo C: link calcolati solo quando servono (A\*), controllo grossolano dei link.
+  - [x] Passo C: controllo rapido dei link e limite geometrico (A\*) sulle coppie da calcolare
+    (motore 4.1, 2026-12-10): Brunico in metà tempo con risultati identici; budget di nodi nuovi
+    adattivo a scelta (`[search].extra_new`).
   - [ ] Passo D: corridoio a nastro, siti in cache per riquadro.
   - [ ] Passo E: limite della web app alzato per gradi.
 
