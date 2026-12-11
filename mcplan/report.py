@@ -101,6 +101,15 @@ def hop_profile(a, b, npts=360, k=4 / 3, clutter=60.0):
 
 
 # ---------- assembly ----------
+def place_label(site: dict) -> str:
+    """Name of a report site for plain-text listings: an unnamed one gets rounded coordinates, so that
+    two "(senza nome)" in one route can be told apart and found on a map."""
+    name = site["name"]
+    if name.startswith("(senza nome)"):
+        return name.replace("(senza nome)", f"(senza nome, {site['lat']:.3f}, {site['lon']:.3f})", 1)
+    return name
+
+
 def _node_json(n):
     o = {"key": n.key, "name": n.name, "lat": round(n.lat, 5), "lon": round(n.lon, 5), "role": n.role}
     st = n.station

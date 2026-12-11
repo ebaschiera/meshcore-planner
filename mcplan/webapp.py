@@ -251,7 +251,7 @@ def _worker():
             summary = {"new": c1["new"], "worst": c1["worst"], "verdict": c1["worstVerdict"],
                        "covered": data["coverage"]["covered"], "solid": data["coverage"]["solid"],
                        "proven": c1["proven"], "robust": c1.get("robust", False),
-                       "route": " → ".join(data["sites"][k]["name"] for k in c1["nodes"])}
+                       "route": " → ".join(report_mod.place_label(data["sites"][k]) for k in c1["nodes"])}
             _save(jid, status="done", seconds=round(time.time() - t0), summary=summary)
         except report_mod.NoChain as e:
             _log(jid, str(e))

@@ -87,6 +87,9 @@ header { display: grid; gap: 12px }
 .chain .route { font-weight: 600; font-size: .92rem }
 .chain .meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: .78rem }
 .alt-box { font-size: .85rem; display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); margin-bottom: 4px }
+a.osm { color: var(--accent); text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 2px }
+a.osm.mono { font-size: .92em }
+.coords { font-size: .85rem; margin: 0; color: var(--muted) }
 .alt-box p { margin: 0 } .alt-box button { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline }
 .criteria { font-size: .85rem; margin-bottom: 4px } .criteria ol { margin: 6px 0 0; padding-left: 1.3em; display: grid; gap: 2px }
 .alts { font-size: .85rem } .alts td, .alts th { padding: 3px 8px 3px 0 }
@@ -182,6 +185,22 @@ const KIND = {aerialway: "stazione impianto", comm_tower: "traliccio telecom", m
   dem_point: "dosso senza nome"};
 const name = k => D.sites[k]?.name ?? k;
 const short = s => s.replace(/\s*\[[^\]]*\]$/, "").replace(/^\(senza nome\)$/, "senza nome");
+// display name of a site: unnamed ones get their kind and, unless coords is false, rounded coordinates
+// so that two "senza nome" in the same chain can be told apart and found on a map
+function label(s, coords = true) {
+  if (!/^\(senza nome\)/.test(s.name ?? "")) return short(s.name ?? "");
+  const what = `${KIND[s.kind] || "sito"} senza nome`;
+  return coords ? `${what} (${(+s.lat).toFixed(3)}, ${(+s.lon).toFixed(3)})` : what;
+}
+const nm = k => D.sites[k] ? label(D.sites[k]) : short(name(k));
+// links to OpenStreetMap: a marker on the coordinates, and the OSM object a candidate site comes from
+const OSM = "https://www.openstreetmap.org";
+const where = s => `<a class="osm mono" href="${OSM}/?mlat=${s.lat}&amp;mlon=${s.lon}#map=16/${s.lat}/${s.lon}" target="_blank" rel="noopener" title="Apri il punto su OpenStreetMap">${s.lat}, ${s.lon}</a>`;
+function osmObject(s) {
+  const m = s.role === "new" && /^([nwr])(\d+)$/.exec(s.key ?? "");
+  return m ? `<a class="osm" href="${OSM}/${{n: "node", w: "way", r: "relation"}[m[1]]}/${m[2]}" target="_blank" rel="noopener">scheda OSM</a>` : "";
+}
+const whereAll = s => [where(s), osmObject(s)].filter(Boolean).join(" · ");
 
 $("#gen").textContent = (D.discreet ? "solo siti senza strutture · " : "") + "calcolato il " + D.generated
   + (D.engine ? " · motore " + D.engine : "");
@@ -205,8 +224,8 @@ function coverageLine() {
   return `${short(D.target.name)} è raggiungibile dalla rete esistente solo con salti deboli mai osservati: le catene con repeater nuovi sono un'alternativa più sicura. `;
 }
 function lede(c) {
-  const news = c.nodes.filter(k => D.sites[k].role === "new").map(k => short(name(k)));
-  const hook = short(name(c.nodes[0]));
+  const news = c.nodes.filter(k => D.sites[k].role === "new").map(k => nm(k));
+  const hook = nm(c.nodes[0]);
   const need = news.length === 0 ? "Non servono repeater nuovi"
     : `Serv${news.length === 1 ? "e 1 repeater nuovo" : `ono ${news.length} repeater nuovi`}, su ${listIt(news)}`;
   const via = c.nodes[0] === "source" ? `, dalla partenza`
@@ -216,8 +235,8 @@ function lede(c) {
     ? "Tutti i salti hanno margine sufficiente secondo il modello"
     : `Il salto più debole è ${VERD[c.worstVerdict][1]} (${c.worst.toFixed(1)} dB)`;
   const covered = D.coverage?.solid && !news.length;     // coverageLine already says it
-  const exit = c.exit ? `; da ${short(name(c.exit))} la rete esistente arriva fino a ${short(D.target.name)}` : "";
-  return `${coverageLine()}${covered ? "" : need + (news.length ? via : "") + exit + ". "}`.trimEnd() + ` ${quality}; la tratta più lunga (${short(name(longest.from))} → ${short(name(longest.to))}, ${longest.km} km) va provata sul posto.`;
+  const exit = c.exit ? `; da ${nm(c.exit)} la rete esistente arriva fino a ${short(D.target.name)}` : "";
+  return `${coverageLine()}${covered ? "" : need + (news.length ? via : "") + exit + ". "}`.trimEnd() + ` ${quality}; la tratta più lunga (${nm(longest.from)} → ${nm(longest.to)}, ${longest.km} km) va provata sul posto.`;
 }
 $("#lede").textContent = lede(c1);
 if (D.source) {
@@ -277,7 +296,7 @@ function reachSummary(n) {
               : `collegato ${NET_TO} da link osservati${D.source && D.endpoints?.source !== "repeater" ? " e dal link della partenza" : ""} (${r.depth} ${r.depth === 1 ? "salto" : "salti"})`;
 }
 function reachListHTML(n) {        // from the proven node down to n
-  return `<ol>${reachPath(n).reverse().map(x => `<li><b>${esc(short(x.name))}</b> — ${reachStep(x)}</li>`).join("")}</ol>`;
+  return `<ol>${reachPath(n).reverse().map(x => `<li><b>${esc(label(x))}</b> — ${reachStep(x)}</li>`).join("")}</ol>`;
 }
 function reachPathB(n) {           // [n, via, ..., arrival]
   const out = [n], seen = new Set([n.key]);
@@ -296,7 +315,7 @@ function reachBHTML(n) {
   const path = reachPathB(n);
   const pred = path.filter(x => x.reachB?.how === "predicted" && !x.reachB.endpoint).length;
   return `raggiunge l’arrivo con ${path.length - 1} ${path.length === 2 ? "salto" : "salti"}${pred ? `, ${pred} solo ${pred === 1 ? "previsto" : "previsti"} fra repeater` : ""}, senza passare dalla ${D.source ? "partenza" : "rete verificata"}:
-    <ol>${path.slice(0, -1).map(x => `<li><b>${esc(short(x.name))}</b> — ${reachStepB(x)}</li>`).join("")}</ol>`;
+    <ol>${path.slice(0, -1).map(x => `<li><b>${esc(label(x))}</b> — ${reachStepB(x)}</li>`).join("")}</ol>`;
 }
 const reachLayer = L.layerGroup().addTo(map);
 function drawReach(n, group, opts = {}) {
@@ -311,7 +330,7 @@ for (const n of D.existing) {
   const body = n.role === "bnet" ? reachBHTML(n) : `${reachSummary(n)}${n.reach && n.reach.depth > 0 ? reachListHTML(n) : ""}`;
   const m = L.circleMarker([n.lat, n.lon], existStyle(n)).addTo(map)
     .bindTooltip(esc(n.name), {direction: "top", offset: [0, -4]}).bindPopup(
-    `<b>${esc(n.name)}</b><br>${body}${heardLine(n)}`, {maxWidth: 340});
+    `<b>${esc(n.name)}</b><br>${body}${heardLine(n)}<br>${where(n)}`, {maxWidth: 340});
   m.on("popupopen", () => { reachLayer.clearLayers(); drawReach(n, reachLayer); });
   m.on("popupclose", () => reachLayer.clearLayers());
 }
@@ -357,8 +376,8 @@ function drawChain(c) {
     const s = D.sites[k];
     if (s.role === "new") {
       L.marker([s.lat, s.lon], {icon: icon("pin-new"), zIndexOffset: 900}).addTo(layer)
-        .bindTooltip(esc(short(s.name)), side(c, i))
-        .bindPopup(`<b>${esc(s.name)}</b><br>${s.ele} m · a piedi ${s.walk} min, D+ ${s.climb} m<br><span class="mono">${s.lat}, ${s.lon}</span>`);
+        .bindTooltip(esc(label(s, false)), side(c, i))
+        .bindPopup(`<b>${esc(label(s))}</b><br>${s.ele} m · a piedi ${s.walk} min, D+ ${s.climb} m<br>${whereAll(s)}`);
     } else if (["backbone", "existing", "dormant", "bnet"].includes(s.role)) {
       L.circleMarker([s.lat, s.lon], {...existStyle(s), radius: 7, opacity: 1, fillOpacity: .95}).addTo(layer)
         .bindTooltip(esc(s.name), side(c, i));
@@ -442,7 +461,7 @@ function renderList(sel) {
     <details class="criteria"><summary class="muted">Dalla migliore: meno repeater nuovi, salti più solidi, siti più tranquilli e più vicini alla strada.</summary>
       <ol>${RANK_CRITERIA.map(x => `<li>${x}</li>`).join("")}</ol></details>` + alternativesHTML() +
     D.chains.map((c, i) => {
-      const route = c.nodes.map(k => short(name(k))).join(" → ");
+      const route = c.nodes.map(k => nm(k)).join(" → ");
       return `<button class="chain" data-i="${i}" aria-pressed="${c === sel}">
         <span class="eyebrow">Catena ${c.rank}</span>
         <span class="route">${esc(route)}</span>
@@ -466,14 +485,14 @@ function sourceHTML(src, type) {
 }
 function evidenceLI(k) {
   const e = D.sites[k].inputEvidence;
-  return `<li>${esc(short(name(k)))}: posizione da ${esc(e.position)} (±${e.positionUncertaintyM} m)
+  return `<li>${esc(nm(k))}: posizione da ${esc(e.position)} (±${e.positionUncertaintyM} m) · ${whereAll(D.sites[k])}
     · altezza: ${esc(e.height)} · antenna: ${sourceHTML(e.antenna, e.antennaType)}
     ${e.micrositingRadiusM ? ` · micro-siting entro ${e.micrositingRadiusM} m` : ""}</li>`;
 }
 function heardLine(n) {
-  const where = n.heardBy === "bot" ? "dal bot" : "sulla mappa";
+  const by = n.heardBy === "bot" ? "dal bot" : "sulla mappa";
   const silent = n.botSilentSince ? `<br><b>Il bot non lo sente dal ${esc(n.botSilentSince)}</b>: forse spento, non conta come verificato.` : "";
-  return `<span class="muted">ultima ricezione ${where} ${esc(n.last)}</span>${silent}`;
+  return `<span class="muted">ultima ricezione ${by} ${esc(n.last)}</span>${silent}`;
 }
 function renderDetail(c) {
   const hook = D.sites[c.nodes[0]];
@@ -485,7 +504,7 @@ function renderDetail(c) {
     ? `verificato (${(r.src?.includes("analyzer") ? an : bot) || (r.src?.includes("lista") ? "nella catena controllata a mano" : "nodo di partenza")})`
     : r ? reachSummary(hook) + (bot ? `; ${bot}` : "") : reachStep(hook);
   const reachBox = c.nodes[0] === "source" ? "" : `<div class="reach">
-    <p>${D.source ? "Aggancio" : "Aggancio alla rete"}: <b>${esc(short(hook.name))}</b>, ${status}.</p>
+    <p>${D.source ? "Aggancio" : "Aggancio alla rete"}: <b>${esc(label(hook))}</b>, ${status}.</p>
     ${r && r.depth > 0 ? reachListHTML(hook) : ""}
     ${c.altHooks?.length ? `<p class="muted" style="font-size:.85rem;margin:4px 0 0">${c.new ? "Altri agganci possibili con gli stessi siti nuovi:" : "Altri repeater della rete che raggiungono l’arrivo:"}</p>
       <div class="tbl"><table class="alts">
@@ -495,12 +514,12 @@ function renderDetail(c) {
   </div>`;
   $("#detail").innerHTML = reachBox + `<h2>Tratte della catena ${c.rank}</h2>` + c.hops.map(h => `
     <div class="hop">
-      <div class="hop-head"><h3>${esc(short(name(h.from)))} → ${esc(short(name(h.to)))}</h3>
+      <div class="hop-head"><h3>${esc(nm(h.from))} → ${esc(nm(h.to))}</h3>
         <span>${h.observed ? '<span class="pill ok" title="Due repeater visti adiacenti nei percorsi reali dei pacchetti: il link ha funzionato, qualunque sia la previsione">osservato dal bot</span>' : pill(h.verdict)} <span class="mono">${h.km} km · margine ${h.observed ? "previsto " : ""}${h.margin} dB · Fresnel min ${h.f1}</span></span></div>
-      ${profileSVG(h.profile, name(h.from), name(h.to))}
+      ${profileSVG(h.profile, nm(h.from), nm(h.to))}
       <details><summary class="muted">Dettagli radio e provenienza degli input</summary>
         <ul style="font-size:.82rem">
-        <li>Verso il collegamento, ${esc(short(name(h.from)))} / ${esc(short(name(h.to)))}: guadagno effettivo ${h.radio.gainFrom} / ${h.radio.gainTo} dBi, angolo verticale ${h.radio.angleFrom}° / ${h.radio.angleTo}°, ERP ${h.radio.erpFrom} / ${h.radio.erpTo} dBm.</li>
+        <li>Verso il collegamento, ${esc(nm(h.from))} / ${esc(nm(h.to))}: guadagno effettivo ${h.radio.gainFrom} / ${h.radio.gainTo} dBi, angolo verticale ${h.radio.angleFrom}° / ${h.radio.angleTo}°, ERP ${h.radio.erpFrom} / ${h.radio.erpTo} dBm.</li>
         <li>Terreno: ${esc(h.evidence.terrain)}. Propagazione: ${esc(h.evidence.propagation)}.</li>
         ${evidenceLI(h.from)}${evidenceLI(h.to)}</ul>
       </details>
@@ -599,15 +618,15 @@ function renderSites(c) {
     const s = D.sites[k], sol = D.solar[k];
     const isT = k === "target";
     const lift = Number.isFinite(s.lift) ? `; impianto di risalita più vicino a ${s.lift} km` : "";
-    const head = isT ? `<h3>${esc(s.name)}</h3><p class="muted" style="font-size:.85rem">Punto d’arrivo</p>`
-      : `<div><span class="eyebrow"><span class="blaze"></span> ${esc(KIND[s.kind] || s.kind)}</span><h3 style="margin-top:6px">${esc(short(s.name))}</h3></div>
+    const head = isT ? `<h3>${esc(s.name)}</h3><p class="muted" style="font-size:.85rem">Punto d’arrivo · ${where(s)}</p>`
+      : `<div><span class="eyebrow"><span class="blaze"></span> ${esc(KIND[s.kind] || s.kind)}</span><h3 style="margin-top:6px">${esc(label(s, false))}</h3></div>
          <p style="font-size:.9rem">Accesso: <b>${s.walk} min</b> a piedi dalla strada, ${s.climb} m di dislivello, ${s.off} m fuori sentiero${lift}.</p>
          <div class="kv">
            <div><b class="num">${s.ele} m</b><span>quota</span></div>
            <div><b>${esc(s.cover)}</b><span>suolo entro 30 m</span></div>
            <div><b class="num">${s.infra == null ? "–" : s.infra + " m"}</b><span>da rifugi, impianti, tralicci</span></div>
-           <div><b class="mono" style="font-size:.85rem">${s.lat}, ${s.lon}</b><span>coordinate</span></div>
-         </div>${s.cross ? `<p class="pill warn" style="justify-self:start">Croce di vetta: cima frequentata, meglio qualche decina di metri sotto, fuori vista</p>` : ""}${s.protected?.length ? `<p class="pill warn" style="justify-self:start">Area protetta: ${esc(s.protected.join(", "))}</p>` : ""}${s.rf ? `<p class="pill warn" style="justify-self:start">Rischio di sordità: a ${s.rf.m} m da ${esc(s.rf.label)} (soglia ${s.rf.radius_m} m${s.rf.filtered ? ", con filtro a 869 MHz" : ""}). Prevedere un filtro passa-banda a 869 MHz e verificare la ricezione sul posto.</p>` : ""}${s.notDiscreet?.length ? `<p class="muted" style="font-size:.82rem">Non discreto: ${esc(s.notDiscreet.join(", "))}. Serve l'accordo con chi gestisce la struttura.</p>` : ""}`;
+         </div>
+         <p class="coords">Coordinate: ${whereAll(s)}</p>${s.cross ? `<p class="pill warn" style="justify-self:start">Croce di vetta: cima frequentata, meglio qualche decina di metri sotto, fuori vista</p>` : ""}${s.protected?.length ? `<p class="pill warn" style="justify-self:start">Area protetta: ${esc(s.protected.join(", "))}</p>` : ""}${s.rf ? `<p class="pill warn" style="justify-self:start">Rischio di sordità: a ${s.rf.m} m da ${esc(s.rf.label)} (soglia ${s.rf.radius_m} m${s.rf.filtered ? ", con filtro a 869 MHz" : ""}). Prevedere un filtro passa-banda a 869 MHz e verificare la ricezione sul posto.</p>` : ""}${s.notDiscreet?.length ? `<p class="muted" style="font-size:.82rem">Non discreto: ${esc(s.notDiscreet.join(", "))}. Serve l'accordo con chi gestisce la struttura.</p>` : ""}`;
     if (!sol) return `<article class="site">${head}<p class="muted">Verifica solare non calcolata.</p></article>`;
     return `<article class="site">${head}${solarHTML(sol)}</article>`;
   }).join("");

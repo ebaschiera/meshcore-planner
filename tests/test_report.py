@@ -59,3 +59,10 @@ def test_landscape_widens_tall_bbox_only():
     assert abs((w + e) / 2 - 12.05) < 1e-9
     wide = (46.0, 10.0, 46.2, 13.0)
     assert report._landscape(wide) == wide
+
+
+def test_place_label_adds_coordinates_only_to_unnamed_sites():
+    unnamed = {"name": "(senza nome) [mast]", "lat": 46.123456, "lon": 11.987654}
+    named = {"name": "Pala di Cagnon [peak]", "lat": 46.1, "lon": 11.9}
+    assert report.place_label(unnamed) == "(senza nome, 46.123, 11.988) [mast]"
+    assert report.place_label(named) == "Pala di Cagnon [peak]"
