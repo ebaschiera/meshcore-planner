@@ -976,6 +976,20 @@ Solo testi e presentazione, catene identiche (motore invariato, 4.3).
   la pillola "nel caso peggiore non chiude" quando vale per tutte le catene (una sola avvertenza sopra).
 - Aggiunti: definizione di "dormiente", numero di catene trovate quando non sono tutte mostrate,
   descrizione delle quattro alimentazioni (in ordine fisso), sezione "Prossimi passi".
-- Problema emerso, da correggere a parte: nei job verso un repeater d'arrivo con posizione incerta
-  (Urbino) lo scenario "favorevole" esce peggiore del nominale (−9,2 contro 16,1 dB), perché gli scenari
-  ricalcolano la tratta senza il raggio di ingombro attorno al nodo.
+- Problema emerso: nei job verso un repeater d'arrivo con posizione incerta (Urbino) lo scenario
+  "favorevole" esce peggiore del nominale (−9,2 contro 16,1 dB). Corretto subito dopo (motore 4.4).
+
+### 2026-12-11: scenari di incertezza con lo stesso modello della ricerca (motore 4.4)
+
+`report._scenario_hop` ricalcolava ogni tratta con `clutter_r_m = 0`: un repeater della mappa (raggio
+60 m nella ricerca) finiva sul terreno grezzo del punto dichiarato. Verso il repeater di Urbino il punto
+dichiarato è 14 m sotto il massimo nel raggio (617 contro 631 m) e la tratta quota 726 → Urbino perdeva
+35 dB (da 20,1 a −14,7), così anche il caso favorevole risultava "non chiude". Ora gli scenari usano il
+raggio di ogni stazione, come la ricerca. La graduatoria non usa gli scenari: catene invariate.
+- Urbino, catena 1: favorevole 19,1 / 23,1 dB (prima 19,1 / −9,2). Il caso peggiore resta sotto zero
+  (−5,4 dB) per un motivo reale: il repeater è sul bordo di un rilievo visto da quota 726; spostato di
+  60 m a sud la tratta scende a 4,1 dB, di 60 m a est a 0,0 dB. Curvatura e antenne più basse non
+  cambiano nulla (20,1 dB). La posizione dichiarata va verificata prima di contarci.
+- Santa Fosca (entrambi gli scenari): stesse catene e stessi margini nominali; caso peggiore della prima
+  tratta da 3,3 a 21,1 dB (Sommaval → Col Mat) e da 9,2 a 12,5 dB (Eagle → Monte Mondeval). Il caso
+  peggiore di catena è ora la tratta Col Mat → Monte Pore (13,6 dB), non più l'aggancio.

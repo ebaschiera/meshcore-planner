@@ -183,9 +183,13 @@ def _station_positions(st, radius_m: float):
 
 
 def _scenario_hop(a, b, spec: dict):
-    """Evaluate one hop under an uncertainty scenario, including endpoint position sampling."""
-    sa = replace(a.station, h_agl=max(0.5, a.station.h_agl + spec["height_delta_m"]), clutter_r_m=0.0)
-    sb = replace(b.station, h_agl=max(0.5, b.station.h_agl + spec["height_delta_m"]), clutter_r_m=0.0)
+    """Evaluate one hop under an uncertainty scenario, including endpoint position sampling.
+
+    Each station keeps the clutter radius the search used (its own, or analyze's default): the
+    nominal margin comes from that model, and dropping the radius only here put a mapped repeater on
+    the raw DSM of its declared point, so a "favorable" case could come out 35 dB below the nominal."""
+    sa = replace(a.station, h_agl=max(0.5, a.station.h_agl + spec["height_delta_m"]))
+    sb = replace(b.station, h_agl=max(0.5, b.station.h_agl + spec["height_delta_m"]))
     if spec["position_mode"] == "worst":
         pa = _station_positions(sa, sa.position_uncertainty_m)
         pb = _station_positions(sb, sb.position_uncertainty_m)
@@ -195,7 +199,7 @@ def _scenario_hop(a, b, spec: dict):
     else:
         pa, pb = [sa], [sb]
     radio = replace(Radio(), system_loss_db=Radio().system_loss_db + spec["system_loss_delta_db"])
-    results = [analyze(x, y, radio, k=spec["k"], with_itm=False, clutter_r_m=0.0)
+    results = [analyze(x, y, radio, k=spec["k"], with_itm=False)
                for x in pa for y in pb]
     pick = min if spec["position_mode"] == "worst" else max
     return pick(results, key=lambda r: r.margin_db["bull"])

@@ -66,3 +66,27 @@ def test_place_label_adds_coordinates_only_to_unnamed_sites():
     named = {"name": "Pala di Cagnon [peak]", "lat": 46.1, "lon": 11.9}
     assert report.place_label(unnamed) == "(senza nome, 46.123, 11.988) [mast]"
     assert report.place_label(named) == "Pala di Cagnon [peak]"
+
+
+def test_scenario_hop_keeps_the_clutter_radius_of_the_search(monkeypatch):
+    """Scenarios must use the endpoint model of the search: a station's own clutter radius, or
+    analyze's default when it has none, never the raw DSM of the declared point."""
+    from types import SimpleNamespace
+    from mcplan.link import Station
+
+    calls = []
+
+    def fake_analyze(a, b, radio, **kw):
+        calls.append((a.clutter_r_m, b.clutter_r_m, kw))
+        return SimpleNamespace(margin_db={"bull": 10.0})
+
+    monkeypatch.setattr(report, "analyze", fake_analyze)
+    existing = SimpleNamespace(station=Station("map repeater", 46, 12, clutter_r_m=60.0,
+                                               position_uncertainty_m=60.0))
+    new = SimpleNamespace(station=Station("new site", 46.1, 12.1, clutter_r_m=None,
+                                          micrositing_radius_m=30.0))
+    for spec in report.UNCERTAINTY_SCENARIOS.values():
+        calls.clear()
+        report._scenario_hop(new, existing, spec)
+        assert calls
+        assert all(ca is None and cb == 60.0 and "clutter_r_m" not in kw for ca, cb, kw in calls)
