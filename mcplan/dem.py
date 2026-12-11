@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import os
+import urllib.error
 import urllib.request
 from functools import lru_cache
 from pathlib import Path
@@ -20,21 +21,35 @@ def _tile_name(lat_i: int, lon_i: int) -> str:
     return f"Copernicus_DSM_COG_10_{ns}{abs(lat_i):02d}_00_{ew}{abs(lon_i):03d}_00_DEM"
 
 
-def _tile_path(lat_i: int, lon_i: int) -> Path:
+def _tile_path(lat_i: int, lon_i: int) -> Path | None:
+    """Local GeoTIFF of the tile, downloaded on first use. None for a tile GLO-30 does not publish:
+    1x1 degree cells that are all open sea (e.g. N43 E014 in the Adriatic) answer 404."""
     name = _tile_name(lat_i, lon_i)
     p = CACHE / f"{name}.tif"
+    missing = p.with_suffix(".missing")
+    if missing.exists():
+        return None
     if not p.exists():
         CACHE.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(".part")
-        urllib.request.urlretrieve(URL.format(n=name), tmp)
+        try:
+            urllib.request.urlretrieve(URL.format(n=name), tmp)
+        except urllib.error.HTTPError as e:
+            tmp.unlink(missing_ok=True)
+            if e.code != 404:
+                raise
+            missing.touch()
+            return None
         tmp.rename(p)
     return p
 
 
 @lru_cache(maxsize=12)
 def _tile(lat_i: int, lon_i: int):
-    """Return (array, west, north, dx, dy) with pixel-centre georeferencing."""
+    """Return (array, west, north, dx, dy) with pixel-centre georeferencing, or None for open sea."""
     tif = _tile_path(lat_i, lon_i)
+    if tif is None:
+        return None
     npy = tif.with_suffix(".npy")
     with rasterio.open(tif) as ds:
         t = ds.transform
@@ -50,14 +65,18 @@ def _tile(lat_i: int, lon_i: int):
 
 
 def elevation(lat, lon) -> np.ndarray:
-    """Bilinear DSM elevation (m) for arrays of lat/lon (degrees)."""
+    """Bilinear DSM elevation (m) for arrays of lat/lon (degrees); 0 m inside unpublished sea tiles."""
     lat = np.atleast_1d(np.asarray(lat, dtype=np.float64))
     lon = np.atleast_1d(np.asarray(lon, dtype=np.float64))
     out = np.full(lat.shape, np.nan, dtype=np.float64)
     keys = np.stack([np.floor(lat).astype(int), np.floor(lon).astype(int)], axis=1)
     for li, lo in {tuple(k) for k in keys}:
         m = (keys[:, 0] == li) & (keys[:, 1] == lo)
-        arr, west, north, dx, dy = _tile(li, lo)
+        tile = _tile(li, lo)
+        if tile is None:
+            out[m] = 0.0
+            continue
+        arr, west, north, dx, dy = tile
         h, w = arr.shape
         col = (lon[m] - west) / dx
         row = (north - lat[m]) / dy
