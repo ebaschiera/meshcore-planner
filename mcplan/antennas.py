@@ -16,7 +16,7 @@ PRESETS = {
     "custom": {
         "label": "Personalizzata",
         "source_type": "user",
-        "source": "valori inseriti dall'utente",
+        "source": "valori inseriti dall’utente",
     },
     "p1pro_stock": {
         "label": "SenseCAP P1/P1-Pro originale",
@@ -41,7 +41,7 @@ def resolve(preset: str, gain_dbi: float, loss_db: float, beamwidth_deg: float =
         return {"ant_dbi": float(gain_dbi), "loss_db": float(loss_db),
                 "ant_beamwidth_deg": float(beamwidth_deg) or None, "ant_tilt_deg": float(tilt_deg),
                 "ant_preset": preset, "ant_source_type": "user",
-                "ant_source": "valori inseriti dall'utente"}
+                "ant_source": "valori inseriti dall’utente"}
     return {"ant_dbi": p["gain_dbi"], "loss_db": p["loss_db"],
             "ant_beamwidth_deg": p["beamwidth_deg"], "ant_tilt_deg": p["tilt_deg"],
             "ant_preset": preset, "ant_source_type": p["source_type"],

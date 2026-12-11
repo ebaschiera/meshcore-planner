@@ -80,4 +80,4 @@ clutter_r_m = 60.0
 position_uncertainty_m = 60.0
 ant_preset = "unknown"
 ant_source_type = "assumed"
-ant_source = "hardware remoto ignoto"
+ant_source = "sconosciuta, stimata"

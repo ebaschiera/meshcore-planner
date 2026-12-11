@@ -957,3 +957,25 @@ Passo E di `LONG_RANGE_PLAN.md`, misurato nel container (limite 2 GB, 4 worker).
   (due livelli) non serve ancora.
 - Scenari Santa Fosca: invariati (la riga di comando non usa il budget adattivo, l'endpoint Overpass
   era già quello europeo).
+
+### 2026-12-11: revisione dei testi del report
+
+Riletti tutti i testi del report HTML su cinque casi (due scenari Santa Fosca, tre job della web app).
+Solo testi e presentazione, catene identiche (motore invariato, 4.3).
+- Terminologia unica: "tratta" per il collegamento fra due nodi (niente più "salto"/"link"), "repeater
+  nuovo" per il conteggio, "sito" per le proprietà del luogo. Verdetti "promettente / marginale / non
+  chiude" senza "(modello)" ripetuto in ogni pillola.
+- Corretti: "senza passare da la partenza", "a Alleghe" ("ad"), il consiglio del filtro passa-banda
+  anche quando l'hardware il filtro ce l'ha già, le soglie scritte a mano (ora da `minMargin`, perdita
+  di sistema e soglia SNR nei dati).
+- Più chiari: apertura ("il repeater raggiungibile più vicino all'arrivo" invece di "le due reti" quando
+  dal lato dell'arrivo non c'è rete), Fresnel in percentuale con spiegazione, provenienza degli input con
+  altezza e guadagno reali, criteri d'ordine riscritti (quello dei siti discreti solo quando conta),
+  riquadro delle alternative senza ripetizioni, caso peggiore con "antenne 1 m più basse".
+- Tolti: la riga terreno/propagazione ripetuta in ogni tratta, il doppione del paragrafo sul margine,
+  la pillola "nel caso peggiore non chiude" quando vale per tutte le catene (una sola avvertenza sopra).
+- Aggiunti: definizione di "dormiente", numero di catene trovate quando non sono tutte mostrate,
+  descrizione delle quattro alimentazioni (in ordine fisso), sezione "Prossimi passi".
+- Problema emerso, da correggere a parte: nei job verso un repeater d'arrivo con posizione incerta
+  (Urbino) lo scenario "favorevole" esce peggiore del nominale (−9,2 contro 16,1 dB), perché gli scenari
+  ricalcolano la tratta senza il raggio di ingombro attorno al nodo.

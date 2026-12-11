@@ -161,7 +161,7 @@ def make_cfg(p: JobParams) -> dict:
                                   "clutter_r_m": 60.0,
                                   "ant_beamwidth_deg": None, "ant_tilt_deg": 0.0,
                                   "position_uncertainty_m": 60.0, "ant_preset": "unknown",
-                                  "ant_source_type": "assumed", "ant_source": "hardware remoto ignoto"}},
+                                  "ant_source_type": "assumed", "ant_source": "sconosciuta, stimata"}},
     }
     cfg["search"] = {"extra_new": EXTRA_NEW}
     cfg["rf"] = {"exclude": p.rf_exclude}

@@ -204,7 +204,7 @@ def check_memory(stage: str) -> None:
 
 
 MAP_EXTRA = {"position_source": "mappa pubblica MeshCore", "position_source_type": "declared",
-             "height_source": "standard del modello", "height_source_type": "assumed"}
+             "height_source": "valore standard", "height_source_type": "assumed"}
 
 
 def _endpoint(cfg, role, window=None):
@@ -224,9 +224,9 @@ def _endpoint(cfg, role, window=None):
         clutter_r_m=spec.get("clutter_r_m", hw.get("clutter_r_m") if role == "source" or companion
                              else None),
         position_uncertainty_m=spec.get("position_uncertainty_m", hw.get("position_uncertainty_m", 0)),
-        extra={"position_source": "coordinate inserite dall'utente",
+        extra={"position_source": "coordinate inserite dall’utente",
                "position_source_type": "declared",
-               "height_source": "inserita dall'utente",
+               "height_source": "inserita dall’utente",
                "height_source_type": "declared"},
     )
     return Node(role, name, lat, lon, role, station,
@@ -454,12 +454,12 @@ def new_sites(cfg, endpoints=frozenset(), log=None, area=None) -> list[Node]:
         s.not_discreet = discreet_issues(s, disc)
         if disc.get("enabled") and s.not_discreet:
             continue
-        pos_source = "massimo locale Copernicus GLO-30" if s.kind == "dem_point" else "feature OpenStreetMap"
+        pos_source = "cima nel modello del terreno Copernicus GLO-30" if s.kind == "dem_point" else "oggetto OpenStreetMap"
         new.append(Node(s.id, s.label(), s.lat, s.lon, "new",
                         _station(s.label(), s.lat, s.lon, hw["p1pro"],
                                  extra={"position_source": pos_source,
                                         "position_source_type": "dataset",
-                                        "height_source": "da configurazione hardware",
+                                        "height_source": "configurazione hardware",
                                         "height_source_type": "assumed"}), site=s))
     if rf_excluded and log:
         log(f"siti esclusi perché troppo vicini a trasmettitori: {rf_excluded}")

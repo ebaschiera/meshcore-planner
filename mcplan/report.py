@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from . import ENGINE_VERSION, dem, landcover
+from . import nodes as nodes_mod
 from . import search as search_mod
 from . import solar as solar_mod
 from .antennas import EU_869_MAX_ERP_DBM, EU_869_MAX_ERP_MW, EU_869_SOURCE, compliant_tx_dbm, erp_dbm
@@ -123,6 +124,7 @@ def _node_json(n):
         "antennaNote": st.extra.get("antenna_note", ""),
         "positionUncertaintyM": st.position_uncertainty_m,
         "micrositingRadiusM": st.micrositing_radius_m,
+        "heightM": round(st.h_agl, 1), "antDbi": round(st.ant_dbi, 1),
     }
     if n.info:
         o["proven"] = bool(n.info.get("proven"))
@@ -401,6 +403,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
         "target": hw_json(target_hw, target.station.h_agl),
         "new": hw_json(new_hw), "existing": hw_json(existing_hw),
         "system_loss_db": Radio().system_loss_db,
+        "snr_floor_db": Radio().snr_floor_db(),
         "regulatory": {"band": "869.4–869.65 MHz", "max_erp_mw": EU_869_MAX_ERP_MW,
                        "max_erp_dbm": round(EU_869_MAX_ERP_DBM, 2), "source": EU_869_SOURCE,
                        "duty_cycle_pct": 10},
@@ -408,9 +411,13 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     if source:
         radio["source"] = hw_json(search_mod.endpoint_hw(cfg, "source"), src_node.station.h_agl)
     origin = source or home
+    fresh = nodes_mod.FreshnessWindow.from_mapping(cfg.get("freshness", {}))
     title = cfg.get("title") or f"{origin['name'] if origin else 'Rete MeshCore'} → {target.name}"
     return {"generated": date.today().isoformat(), "engine": ENGINE_VERSION, "target": sites["target"], "source": source, "home": home,
             "discreet": bool(cfg.get("discreet", {}).get("enabled")),
+            "preferDiscreet": bool(cfg.get("discreet", {}).get("prefer", True)),
+            "freshness": {"active": fresh.active_days, "dormant": fresh.dormant_days},
+            "found": len(best),
             "title": title, "minMargin": min_margin_db,
             "predictedStrong": float(cfg.get("backbone", {}).get("predicted_hop_strong_db",
                                                                   search_mod.PREDICTED_HOP_STRONG_DB)),

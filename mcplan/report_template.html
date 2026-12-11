@@ -133,20 +133,21 @@ table.solar { font-size: .8rem } table.solar td:first-child { white-space: nowra
     <h1></h1>
     <p id="lede"></p>
     <div class="facts" id="facts"></div>
-    <p id="mhelp" class="muted" hidden>Margine: quanti dB il segnale previsto supera la soglia di decodifica (SF8), dopo 15 dB di perdite empiriche. Almeno 10 dB: promettente; tra 0 e 10: marginale; sotto 0 il salto non chiude. Dettagli in fondo, in “Ipotesi e limiti”.</p>
+    <p id="mhelp" class="muted" hidden></p>
   </header>
 
   <section>
     <div id="map" role="region" aria-label="Mappa del rilievo con catene di repeater"></div>
     <div class="legend">
-      <span><i class="blaze"></i>sito nuovo</span>
+      <span><i class="blaze"></i>repeater nuovo</span>
       <span>repeater esistente:<span class="sub">
-        <span><i class="dot" style="background:var(--exist)"></i><span id="lg-active">collegato alla rete</span></span>
+        <span><i class="dot" style="background:var(--exist)"></i><span id="lg-active">collegato alla rete verificata</span></span>
         <span id="lg-predicted"><i class="dot" style="border:2px solid var(--exist)"></i>collegamento solo previsto</span>
         <span id="lg-bnet" hidden><i class="dot" style="background:var(--bnet)"></i>raggiunge l’arrivo</span>
-        <span><i class="dot" style="background:var(--dorm)"></i>dormiente</span>
+        <span id="lg-dorm"><i class="dot" style="background:var(--dorm)"></i>dormiente</span>
         <span id="lg-iso" hidden><i class="dot" style="border:1.5px dashed var(--dorm)"></i>escluso</span></span></span>
       <span><i class="dot" style="background:var(--fg)"></i>partenza / arrivo</span>
+      <span>Clic su un repeater per vedere come è collegato.</span>
     </div>
   </section>
 
@@ -157,18 +158,29 @@ table.solar { font-size: .8rem } table.solar td:first-child { white-space: nowra
 
   <section id="sites-sec" style="display:grid;gap:14px">
     <h2>Siti della catena selezionata</h2>
-    <p class="muted">Per ogni sito, quante ore all'anno il nodo resta spento con ciascuna soluzione di batteria: media su 8 inverni (2016–2023), pannello 5 W, consumo 1 Wh al giorno salvo dove indicato; batteria P1-Pro 49.6 Wh, LTO 40 Wh.</p>
+    <p class="muted">Per ogni repeater nuovo (e per il punto d’arrivo, se ha un nodo proprio): accesso, quota, suolo e quante ore all’anno il nodo resta spento con ciascuna alimentazione. Media su 8 inverni (2016–2023), pannello da 5 W, consumo 1 Wh al giorno salvo dove indicato.</p>
+    <ul class="solar-sum muted" id="solar-opts">
+      <li><b>P1-Pro nudo</b>: il nodo solare così com’è, batteria di 18650 da 49.6 Wh, che sotto 0 °C non si carica.</li>
+      <li><b>P1-Pro in box isolato</b>: lo stesso nodo in una scatola isolata al sole, che lo tiene sopra lo zero più a lungo.</li>
+      <li><b>P1-Pro in box isolato, consumo 0.6 Wh/g</b>: come sopra, con un consumo medio di 0.6 Wh al giorno invece di 1.</li>
+      <li><b>Autocostruito LTO</b>: nodo con celle al titanato di litio da 40 Wh, che si caricano fino a −20 °C.</li>
+    </ul>
     <div class="sites" id="sites"></div>
+  </section>
+
+  <section class="notes" id="next-sec">
+    <h2>Prossimi passi</h2>
+    <ol id="next"></ol>
   </section>
 
   <section class="notes">
     <h2>Ipotesi e limiti</h2>
     <ul>
-      <li><b>Margine</b>: SNR previsto nel verso peggiore meno la soglia di demodulazione SF8 (−10 dB), dopo una perdita di sistema di 15 dB tarata sui link reali ricevuti da un meshcore-bot in pianura veneta. Sopra 10 dB il salto è <b>promettente secondo il modello</b>, tra 0 e 10 <b>marginale</b>, sotto 0 non chiude.</li>
-      <li><b>Taratura</b>: il modello è tarato su link fra pianura e Prealpi venete; in alta montagna e in altre regioni non ci sono ancora misure. Prima di comprare tutto, provare sul posto la tratta più lunga.</li>
-      <li><b>Accesso</b>: tempi a piedi sui sentieri OpenStreetMap con la funzione di Tobler. Le strade senza divieti segnati contano come carrozzabili: rivedere a mano l'accesso dei siti scelti.</li>
-      <li id="note-reach"><b>Rete esistente</b>: contano solo i repeater collegati alla rete verificata, cioè controllati a mano, visti dal bot nei percorsi reali (oltre 100 km dalla rete del bot: sentiti in almeno 3 giorni su 7 dall'analyzer MeshCore Italia) o previsti raggiungibili da questi. I collegamenti solo previsti restano ipotesi (antenne e altezze stimate: 3 dBi, 3 m). Clic su un repeater della mappa per vederne il percorso.</li>
-      <li><b>Batterie</b>: le 18650 del P1-Pro non si caricano sotto 0 °C, le celle LTO fino a −20 °C. Il riscaldamento del box isolato al sole è stimato, non misurato: le opzioni con il box (*) vanno verificate con un registratore di temperatura.</li>
+      <li id="note-margin"></li>
+      <li><b>Taratura</b>: il modello è tarato su collegamenti fra pianura e Prealpi venete; in alta montagna e in altre regioni non ci sono ancora misure.</li>
+      <li><b>Accesso</b>: tempi a piedi sui sentieri OpenStreetMap con la funzione di Tobler. Le strade senza divieti segnati contano come carrozzabili: rivedere a mano l’accesso dei siti scelti.</li>
+      <li id="note-reach"><b>Rete esistente</b>: la rete verificata è fatta dei repeater controllati a mano e di quelli visti dal bot nei percorsi reali dei pacchetti; oltre 100 km dal bot, di quelli sentiti dall’analyzer MeshCore Italia in almeno 3 giorni su 7. Contano anche i repeater che il modello prevede raggiungibili da questi, ma quelle tratte restano ipotesi (antenne e altezze stimate: 3 dBi, 3 m).</li>
+      <li><b>Batterie</b>: le 18650 del P1-Pro non si caricano sotto 0 °C, le celle LTO fino a −20 °C. Il riscaldamento del box isolato al sole è stimato, non misurato.</li>
     </ul>
   </section>
 </div>
@@ -179,7 +191,7 @@ const D = __DATA_JSON__;
 const $ = s => document.querySelector(s);
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const VERD = {reliable: ["ok", "promettente (modello)"], marginal: ["warn", "marginale"], no: ["bad", "non idoneo"]};
+const VERD = {reliable: ["ok", "promettente"], marginal: ["warn", "marginale"], no: ["bad", "non chiude"]};
 const KIND = {aerialway: "stazione impianto", comm_tower: "traliccio telecom", mast: "palo/antenna", alpine_hut: "rifugio",
   wilderness_hut: "bivacco", shelter: "riparo", hut: "baita", peak: "cima", observation_tower: "torre panoramica",
   dem_point: "dosso senza nome"};
@@ -210,18 +222,24 @@ const listIt = a => a.length < 2 ? (a[0] ?? "") : a.slice(0, -1).join(", ") + " 
 // what the chains start from: the verified network, or the departure and what it reaches
 const NET = D.source ? "la partenza" : "la rete verificata";
 const NET_TO = D.source ? "alla partenza" : "alla rete verificata";
+const NET_FROM = D.source ? "dalla partenza" : "dalla rete verificata";
+// "a" before a word, "ad" before a word starting with a
+const ad = s => (/^[aàAÀ]/.test(s) ? "ad " : "a ") + s;
+// numbers with a typographic minus
+const num = v => String(v).replace(/^-/, "−");
 function coverageLine() {
   const C = D.coverage;
   if (!C) return "";
   const from = D.source ? short(D.source.name) : "La rete esistente";
   if (!C.covered) {
     const g = C.gap, nb = C.networkB || 0;
-    const bside = nb ? `${short(D.target.name)} è raggiunto da ${nb} repeater esistent${nb === 1 ? "e" : "i"}; ` : "";
-    const close = g ? `${bside}le due reti sono più vicine fra ${short(g.a)} e ${short(g.b)}, a ${g.km} km. ` : "";
-    return `${from}${D.source ? ", con i repeater che raggiunge," : ""} non arriva ancora a ${short(D.target.name)}: ${close}`;
+    const close = !g ? ""
+      : nb ? `l’arrivo è raggiunto da ${nb} repeater esistent${nb === 1 ? "e" : "i"} e le due reti sono più vicine fra ${short(g.a)} e ${short(g.b)}, a ${g.km} km. `
+      : `il repeater raggiungibile più vicino all’arrivo è ${short(g.a)}, a ${g.km} km. `;
+    return `${from}${D.source ? ", con i repeater che raggiunge," : ""} non arriva ancora ${ad(short(D.target.name))}${close ? ": " + close : ". "}`;
   }
-  if (C.solid) return `${D.source ? `${from} e ${short(D.target.name)} sono` : `${short(D.target.name)} è`} già collegat${D.source ? "i" : "o"} dalla rete esistente, senza salti deboli solo previsti${C.searched ? "" : ": i siti per repeater nuovi non sono stati cercati"}. `;
-  return `${short(D.target.name)} è raggiungibile dalla rete esistente solo con salti deboli mai osservati: le catene con repeater nuovi sono un'alternativa più sicura. `;
+  if (C.solid) return `${D.source ? `${from} e ${short(D.target.name)} sono` : `${short(D.target.name)} è`} già collegat${D.source ? "i" : "o"} dalla rete esistente, senza tratte deboli solo previste${C.searched ? "" : ": i siti per repeater nuovi non sono stati cercati"}. `;
+  return `${short(D.target.name)} è raggiungibile dalla rete esistente solo con tratte deboli mai osservate: le catene con repeater nuovi sono un’alternativa più sicura. `;
 }
 function lede(c) {
   const news = c.nodes.filter(k => D.sites[k].role === "new").map(k => nm(k));
@@ -232,23 +250,30 @@ function lede(c) {
     : `, collegat${news.length === 1 ? "o" : "i"} ${NET_TO} tramite ${hook}${c.proven ? "" : ` (collegamento ${NET_TO} solo previsto)`}`;
   const longest = c.hops.reduce((a, h) => h.km > a.km ? h : a);
   const quality = c.worstVerdict === "reliable"
-    ? "Tutti i salti hanno margine sufficiente secondo il modello"
-    : `Il salto più debole è ${VERD[c.worstVerdict][1]} (${c.worst.toFixed(1)} dB)`;
+    ? "Tutte le tratte hanno margine sufficiente secondo il modello"
+    : `La tratta più debole è ${VERD[c.worstVerdict][1]} (${num(c.worst.toFixed(1))} dB)`;
   const covered = D.coverage?.solid && !news.length;     // coverageLine already says it
-  const exit = c.exit ? `; da ${nm(c.exit)} la rete esistente arriva fino a ${short(D.target.name)}` : "";
+  const exit = c.exit ? `; da ${nm(c.exit)} la rete esistente arriva fino ${ad(short(D.target.name))}` : "";
   return `${coverageLine()}${covered ? "" : need + (news.length ? via : "") + exit + ". "}`.trimEnd() + ` ${quality}; la tratta più lunga (${nm(longest.from)} → ${nm(longest.to)}, ${longest.km} km) va provata sul posto.`;
 }
 $("#lede").textContent = lede(c1);
 if (D.source) {
   $("#lg-active").textContent = "raggiunto dalla partenza";
-  $("#note-reach").innerHTML = "<b>Rete esistente</b>: contano i repeater attivi che la partenza raggiunge, con link visti dal bot nei percorsi reali o previsti dal modello, senza limite di salti. Gli altri repeater attivi possono fare da relay in una catena con repeater nuovi. I collegamenti solo previsti restano ipotesi (antenne e altezze stimate: 3 dBi, 3 m). Clic su un repeater della mappa per vederne il percorso.";
+  $("#note-reach").innerHTML = "<b>Rete esistente</b>: contano i repeater attivi che la partenza raggiunge, con tratte viste dal bot nei percorsi reali o previste dal modello, senza limite al numero di tratte. Gli altri repeater attivi possono fare da relay in una catena con repeater nuovi. Le tratte solo previste restano ipotesi (antenne e altezze stimate: 3 dBi, 3 m).";
+}
+const FLOOR = D.radio.snr_floor_db ?? -10, LOSS = D.radio.system_loss_db;
+$("#mhelp").textContent = `Margine: di quanti dB il segnale previsto supera la soglia di decodifica. Almeno ${D.minMargin} dB: promettente; fra 0 e ${D.minMargin}: marginale; sotto 0 la tratta non chiude. Come è calcolato: in fondo, in “Ipotesi e limiti”.`;
+$("#note-margin").innerHTML = `<b>Margine</b>: SNR previsto nel verso peggiore meno la soglia di demodulazione SF8 (${num(FLOOR)} dB), dopo una perdita di sistema di ${LOSS} dB tarata sui collegamenti reali ricevuti da un meshcore-bot in pianura veneta. Da ${D.minMargin} dB in su la tratta è <b>promettente secondo il modello</b>, fra 0 e ${D.minMargin} <b>marginale</b>, sotto 0 non chiude.`;
+if (D.freshness) {
+  $("#lg-dorm").title = `Sentito l’ultima volta fra ${D.freshness.active} e ${D.freshness.dormant} giorni fa: forse spento`;
+  $("#note-reach").insertAdjacentHTML("beforeend", ` I repeater <b>dormienti</b> sono stati sentiti l’ultima volta fra ${D.freshness.active} e ${D.freshness.dormant} giorni fa: possono fare da relay, ma forse sono spenti.`);
 }
 const walks = c1.nodes.filter(k => D.sites[k].role === "new").map(k => D.sites[k].walk);
 $("#facts").innerHTML = [
   ...(D.coverage ? [[D.coverage.covered ? (D.coverage.solid ? "già collegati" : "collegati, deboli") : "non collegati", "con la sola rete esistente"]] : []),
   [c1.new, c1.new === 1 ? "repeater nuovo" : "repeater nuovi"],
-  [c1.worst.toFixed(1) + " dB", `margine del salto più debole (soglia ${D.minMargin} dB)<button class="q" aria-controls="mhelp" aria-expanded="false" title="Che cos'è il margine?">?</button>`],
-  ...(walks.length ? [[Math.max(...walks) + " min", "a piedi fino al sito più lontano dalla strada"]] : []),
+  [num(c1.worst.toFixed(1)) + " dB", `margine della tratta più debole (soglia ${D.minMargin} dB)<button class="q" aria-controls="mhelp" aria-expanded="false" title="Che cos’è il margine?">?</button>`],
+  ...(walks.length ? [[Math.max(...walks) + " min", "a piedi per il sito più scomodo"]] : []),
 ].map(([b, s]) => `<div class="fact"><b class="num">${b}</b><span>${s}</span></div>`).join("");
 $("#facts .q")?.addEventListener("click", e => {
   const open = $("#mhelp").hidden; $("#mhelp").hidden = !open; e.currentTarget.setAttribute("aria-expanded", open);
@@ -269,7 +294,7 @@ function existStyle(n) {
 const BYKEY = {};
 for (const n of [...D.existing, ...Object.values(D.sites)]) BYKEY[n.key] ??= n;
 const SRC = {lista: "nella catena verificata a mano", bot: "visto nei percorsi reali dei pacchetti (meshcore-bot)",
-             analyzer: "sentito con regolarità dall'analyzer MeshCore Italia, lontano dalla rete del bot",
+             analyzer: "sentito con regolarità dall’analyzer MeshCore Italia, lontano dalla rete del bot",
              partenza: "punto di partenza", utente: "repeater di partenza, raggiunto dal tuo nodo"};
 function reachPath(n) {            // [n, via, via-of-via, ..., proven node]
   const out = [n], seen = new Set([n.key]);
@@ -283,17 +308,16 @@ function reachStep(n) {            // one line: how n is tied to the previous no
   if (n.role === "existing") return D.source ? "repeater attivo non raggiunto dalla partenza: utilizzabile come relay" : "repeater attivo: collegamento da verificare";
   if (!r) return n.role === "dormant" ? "dormiente: usato solo come relay, collegamento da verificare" : "collegamento non registrato";
   if (r.how === "proven") return "verificato: " + (r.src?.length ? r.src.map(x => SRC[x] || x).join(" e ") : "nodo di partenza");
-  if (r.how === "observed") return `link con ${esc(r.via_name)} visto dal bot · <span class="num">${r.km} km</span>`;
-  if (r.endpoint) return `previsto da ${esc(r.via_name)} · <span class="num">${r.km} km, margine ${r.margin} dB</span> (${VERD[r.verdict]?.[1] ?? r.verdict})`;
-  return `solo previsto da ${esc(r.via_name)} · <span class="num">${r.km} km, margine ${r.margin} dB</span> (${VERD[r.verdict]?.[1] ?? r.verdict})`;
+  if (r.how === "observed") return `tratta con ${esc(r.via_name)} vista dal bot · <span class="num">${r.km} km</span>`;
+  return `tratta ${r.endpoint ? "" : "solo "}prevista con ${esc(r.via_name)} · <span class="num">${r.km} km, margine ${num(r.margin)} dB</span> (${VERD[r.verdict]?.[1] ?? r.verdict})`;
 }
 function reachSummary(n) {
   const r = n.reach;
   if (!r) return reachStep(n);
   if (r.how === "proven") return reachStep(n);
   const pred = reachPath(n).filter(x => x.reach?.how === "predicted" && !x.reach.endpoint).length;
-  return pred ? `collegato ${NET_TO} con ${r.depth} ${r.depth === 1 ? "salto" : "salti"}, ${pred} solo ${pred === 1 ? "previsto" : "previsti"} fra repeater`
-              : `collegato ${NET_TO} da link osservati${D.source && D.endpoints?.source !== "repeater" ? " e dal link della partenza" : ""} (${r.depth} ${r.depth === 1 ? "salto" : "salti"})`;
+  return pred ? `collegato ${NET_TO} con ${r.depth} ${r.depth === 1 ? "tratta" : "tratte"}, ${pred} solo ${pred === 1 ? "prevista" : "previste"} fra repeater`
+              : `collegato ${NET_TO} da tratte osservate${D.source && D.endpoints?.source !== "repeater" ? " e dalla tratta della partenza" : ""} (${r.depth} ${r.depth === 1 ? "tratta" : "tratte"})`;
 }
 function reachListHTML(n) {        // from the proven node down to n
   return `<ol>${reachPath(n).reverse().map(x => `<li><b>${esc(label(x))}</b> — ${reachStep(x)}</li>`).join("")}</ol>`;
@@ -308,13 +332,13 @@ function reachPathB(n) {           // [n, via, ..., arrival]
 function reachStepB(n) {
   const r = n.reachB;
   if (!r) return "arrivo";
-  if (r.how === "observed") return `link con ${esc(r.via_name)} visto dal bot · <span class="num">${r.km} km</span>`;
-  return `${r.endpoint ? "previsto verso" : "solo previsto verso"} ${esc(r.via_name)} · <span class="num">${r.km} km, margine ${r.margin} dB</span> (${VERD[r.verdict]?.[1] ?? r.verdict})`;
+  if (r.how === "observed") return `tratta con ${esc(r.via_name)} vista dal bot · <span class="num">${r.km} km</span>`;
+  return `tratta ${r.endpoint ? "" : "solo "}prevista verso ${esc(r.via_name)} · <span class="num">${r.km} km, margine ${num(r.margin)} dB</span> (${VERD[r.verdict]?.[1] ?? r.verdict})`;
 }
 function reachBHTML(n) {
   const path = reachPathB(n);
   const pred = path.filter(x => x.reachB?.how === "predicted" && !x.reachB.endpoint).length;
-  return `raggiunge l’arrivo con ${path.length - 1} ${path.length === 2 ? "salto" : "salti"}${pred ? `, ${pred} solo ${pred === 1 ? "previsto" : "previsti"} fra repeater` : ""}, senza passare dalla ${D.source ? "partenza" : "rete verificata"}:
+  return `raggiunge l’arrivo con ${path.length - 1} ${path.length === 2 ? "tratta" : "tratte"}${pred ? `, ${pred} solo ${pred === 1 ? "prevista" : "previste"} fra repeater` : ""}, senza passare ${NET_FROM}:
     <ol>${path.slice(0, -1).map(x => `<li><b>${esc(label(x))}</b> — ${reachStepB(x)}</li>`).join("")}</ol>`;
 }
 const reachLayer = L.layerGroup().addTo(map);
@@ -324,7 +348,7 @@ function drawReach(n, group, opts = {}) {
 }
 if (D.existing.some(n => n.role === "bnet")) {
   $("#lg-bnet").hidden = false;
-  $("#note-reach").insertAdjacentHTML("beforeend", ` I repeater in verde acqua raggiungono l’arrivo senza passare da ${NET}: una catena può finire su uno di loro e proseguire sui loro link fino all’arrivo.`);
+  $("#note-reach").insertAdjacentHTML("beforeend", ` I repeater in verde acqua raggiungono l’arrivo senza passare ${NET_FROM}: una catena può finire su uno di loro e proseguire sulle loro tratte fino all’arrivo.`);
 }
 for (const n of D.existing) {
   const body = n.role === "bnet" ? reachBHTML(n) : `${reachSummary(n)}${n.reach && n.reach.depth > 0 ? reachListHTML(n) : ""}`;
@@ -338,7 +362,7 @@ if (D.isolated?.length) {
   $("#lg-iso").hidden = false;
   for (const n of D.isolated)
     L.circleMarker([n.lat, n.lon], {radius: 4, color: css("--dorm"), weight: 1.5, dashArray: "2 2", fillOpacity: 0}).addTo(map)
-      .bindPopup(`<b>${esc(n.name)}</b><br>Non collegato alla rete verificata: nessun link osservato né previsto verso i repeater della rete di partenza. Escluso dalla ricerca.<br><span class="muted">ultima ricezione sulla mappa ${esc(n.last)}</span>`);
+      .bindPopup(`<b>${esc(n.name)}</b><br>Non collegato ${NET_TO}: nessuna tratta osservata né prevista verso i repeater collegati. Escluso dalla ricerca.<br><span class="muted">ultima ricezione sulla mappa ${esc(n.last)}</span>`);
 }
 const icon = cls => L.divIcon({className: "", html: `<div class="${cls}"></div>`, iconSize: [18, 18], iconAnchor: [9, 9]});
 const tgt = L.marker([D.target.lat, D.target.lon], {icon: icon("pin-target"), zIndexOffset: 1000}).addTo(map);
@@ -419,56 +443,60 @@ function hookLabel(c) {
   if (!h.reach || h.reach.how === "proven") return "aggancio presunto";
   const pred = reachPath(h).filter(x => x.reach?.how === "predicted" && !x.reach.endpoint).length;
   const weak = c.weakPredictedHops || 0;
-  return pred ? `aggancio presunto · ${pred} ${pred === 1 ? "salto previsto" : "salti previsti"}`
-                + (weak ? ` · ${weak === 1 ? "uno conta" : `${weak} contano`} come nodo nuovo` : "")
+  return pred ? `aggancio presunto · ${pred} ${pred === 1 ? "tratta prevista" : "tratte previste"}`
+                + (weak ? ` · ${weak === 1 ? (pred === 1 ? "conta" : "una conta") + " come repeater nuovo" : `${weak} contano come repeater nuovi`}` : "")
               : "aggancio osservato";
 }
 // the order of search.ChainScore, in words
 const RANK_CRITERIA = [
-  `meno repeater nuovi, contando come un repeater nuovo ogni salto solo previsto sotto ${D.predictedStrong ?? 30} dB fra l'aggancio e ${NET}`,
-  "salto più debole promettente prima di marginale",
+  `meno repeater nuovi; una tratta mai osservata e debole (sotto ${D.predictedStrong ?? 30} dB) fra l’aggancio e ${NET} conta come un repeater nuovo, perché se non funziona serve un repeater per sostituirla`,
+  "tratta più debole promettente prima che marginale",
   "meno repeater dormienti",
-  `meno salti deboli solo previsti verso ${NET}: a parità, un repeater nuovo in più batte un aggancio presunto`,
-  `meno salti solo previsti verso ${NET}, anche forti`,
-  "meno siti nuovi vicini a trasmettitori potenti",
-  "meno siti nuovi con strutture, rifugi o aree protette (se si preferiscono i siti discreti)",
-  "cammino più breve fino al sito più lontano dalla strada, a scaglioni di 15 minuti",
-  "margine più alto sul salto più debole",
-  "repeater d'aggancio visto più spesso dal bot (lontano dal bot: verificato dall'analyzer)",
-  "margini più alti sugli altri salti",
+  `meno tratte deboli mai osservate verso ${NET}: a parità di conteggio, meglio un repeater nuovo vero che un aggancio incerto`,
+  `meno tratte mai osservate verso ${NET}, anche se forti`,
+  "meno siti vicini a trasmettitori potenti",
+  ...(D.preferDiscreet && !D.discreet ? ["meno siti con strutture, rifugi o aree protette"] : []),
+  "cammino più breve per il sito più scomodo, a scaglioni di 15 minuti",
+  "margine più alto sulla tratta più debole",
+  "aggancio sentito più spesso (dal bot o, lontano dal bot, dall’analyzer)",
+  "margini più alti sulle altre tratte",
 ];
 const chainLink = r => `<button type="button" data-rank="${r}">catena ${r}</button>`;
 function alternativesHTML() {
   const A = D.alternatives;
   if (!A) return "";
-  const profiles = [[A.margin, "il salto più debole più solido"], [A.access, "il cammino più breve fino al sito più lontano"]]
-    .filter(([r]) => r && r !== 1).map(([r, t]) => `${t}: ${chainLink(r)}`);
-  const pareto = A.pareto.filter(r => r !== 1);
+  const named = [[A.margin, "la tratta più debole più solida"], [A.access, "il cammino più breve per il sito più scomodo"]]
+    .filter(([r]) => r && r !== 1);
+  const profiles = named.map(([r, t]) => `${chainLink(r)} (${t})`);
+  const pareto = A.pareto.filter(r => r !== 1 && !named.some(([n]) => n === r));
   const R = A.redundant;
   const red = R
-    ? `<p><b>Soluzione ridondata</b>: ${chainLink(R.ranks[0])} e ${chainLink(R.ranks[1])} insieme, senza repeater in comune, così un solo nodo guasto non isola l'arrivo. Servono ${R.new} repeater nuovi in tutto; salto più debole ${R.worst.toFixed(1)} dB${R.sharedHook ? "; usano lo <b>stesso aggancio</b> alla rete, che resta un punto di guasto comune" : ", con agganci diversi alla rete"}.</p>`
+    ? `<p><b>Soluzione ridondata</b>: ${chainLink(R.ranks[0])} e ${chainLink(R.ranks[1])} insieme, senza repeater in comune, così un solo nodo guasto non isola l’arrivo. Servono ${R.new} repeater nuovi in tutto; tratta più debole ${num(R.worst.toFixed(1))} dB${R.sharedHook ? "; usano lo <b>stesso aggancio</b> alla rete, che resta un punto di guasto comune" : ", con agganci diversi alla rete"}.</p>`
     : `<p><b>Soluzione ridondata</b>: nessuna coppia di catene trovate senza repeater in comune.</p>`;
   return `<div class="alt-box">
-    <p><b>Alternative</b> scelte fra tutte le catene trovate${profiles.length ? ": " + profiles.join("; ") : ": la catena 1 è già la più solida e la più comoda da raggiungere"}.</p>
-    ${pareto.length ? `<p class="muted">Compromessi fra repeater nuovi, siti con trasmettitori o strutture vicine, salto più debole e cammino: per ognuna, nessun'altra catena è migliore su tutti e quattro i criteri: ${pareto.map(chainLink).join(", ")}.</p>` : ""}
+    <p>${profiles.length ? `<b>Da considerare anche</b>: ${profiles.join("; ")}.` : "<b>Alternative</b>: la catena 1 è già la più solida e la più comoda da raggiungere."}</p>
+    ${pareto.length ? `<p class="muted">Altri compromessi validi: ${pareto.map(chainLink).join(", ")}. Nessun’altra catena le batte insieme su repeater nuovi, siti problematici, tratta più debole e cammino.</p>` : ""}
     ${red}</div>`;
 }
 function tagPills(c) {
   return (c.tags || []).filter(t => t !== "Pareto").map(t => `<span class="pill neutral">${esc(t)}</span>`).join("");
 }
 function renderList(sel) {
+  const allWeak = D.chains.every(c => !c.robust);
+  const hidden = (D.found ?? D.chains.length) - D.chains.length;
   $("#chains").innerHTML = `<h2>Catene</h2>
-    <details class="criteria"><summary class="muted">Dalla migliore: meno repeater nuovi, salti più solidi, siti più tranquilli e più vicini alla strada.</summary>
+    <details class="criteria"><summary class="muted">${hidden > 0 ? `${D.found} catene trovate: qui le migliori e le alternative. ` : ""}In ordine: meno repeater nuovi, tratte più solide, siti più tranquilli e più vicini alla strada.</summary>
       <ol>${RANK_CRITERIA.map(x => `<li>${x}</li>`).join("")}</ol></details>` + alternativesHTML() +
+    (allWeak ? `<p class="pill bad" style="justify-self:start">Nel caso peggiore nessuna catena chiude: vedi “Quanto è solida”</p>` : "") +
     D.chains.map((c, i) => {
       const route = c.nodes.map(k => nm(k)).join(" → ");
       return `<button class="chain" data-i="${i}" aria-pressed="${c === sel}">
         <span class="eyebrow">Catena ${c.rank}</span>
         <span class="route">${esc(route)}</span>
-        <span class="meta"><span class="pill ${VERD[c.worstVerdict][0]} num" title="salto più debole: ${VERD[c.worstVerdict][1]}">salto più debole ${c.worst.toFixed(1)} dB</span>
+        <span class="meta"><span class="pill ${VERD[c.worstVerdict][0]} num" title="tratta più debole: ${VERD[c.worstVerdict][1]}">tratta più debole ${num(c.worst.toFixed(1))} dB</span>
           ${c.proven ? "" : `<span class="pill warn">${hookLabel(c)}</span>`}
-          ${c.exitPredicted ? `<span class="pill warn">uscita presunta · ${c.exitPredicted} ${c.exitPredicted === 1 ? "salto previsto" : "salti previsti"} verso l’arrivo</span>` : ""}
-          ${c.robust ? "" : `<span class="pill bad">nel caso peggiore non chiude</span>`}
+          ${c.exitPredicted ? `<span class="pill warn">uscita presunta · ${c.exitPredicted} ${c.exitPredicted === 1 ? "tratta prevista" : "tratte previste"} verso l’arrivo</span>` : ""}
+          ${c.robust || allWeak ? "" : `<span class="pill bad">nel caso peggiore non chiude</span>`}
           ${c.rfRisk ? `<span class="pill warn">${c.rfRisk === 1 ? "1 sito vicino a trasmettitori" : `${c.rfRisk} siti vicini a trasmettitori`}</span>` : ""}
           ${c.nonDiscreet ? `<span class="pill neutral">${c.nonDiscreet === 1 ? "1 sito non discreto" : `${c.nonDiscreet} siti non discreti`}</span>` : ""}
           ${tagPills(c)}</span>
@@ -485,9 +513,12 @@ function sourceHTML(src, type) {
 }
 function evidenceLI(k) {
   const e = D.sites[k].inputEvidence;
-  return `<li>${esc(nm(k))}: posizione da ${esc(e.position)} (±${e.positionUncertaintyM} m) · ${whereAll(D.sites[k])}
-    · altezza: ${esc(e.height)} · antenna: ${sourceHTML(e.antenna, e.antennaType)}
-    ${e.micrositingRadiusM ? ` · micro-siting entro ${e.micrositingRadiusM} m` : ""}</li>`;
+  const unc = e.positionUncertaintyM ? ` (±${e.positionUncertaintyM} m)` : "";
+  const h = e.heightM != null ? `${e.heightM} m (${esc(e.height)})` : esc(e.height);
+  const ant = e.antDbi != null ? `${e.antDbi} dBi (${sourceHTML(e.antenna, e.antennaType)})` : sourceHTML(e.antenna, e.antennaType);
+  return `<li>${esc(nm(k))}: posizione da ${esc(e.position)}${unc} · ${whereAll(D.sites[k])}
+    · altezza ${h} · antenna ${ant}
+    ${e.micrositingRadiusM ? ` · si può spostare entro ${e.micrositingRadiusM} m per trovare il punto migliore` : ""}</li>`;
 }
 function heardLine(n) {
   const by = n.heardBy === "bot" ? "dal bot" : "sulla mappa";
@@ -498,7 +529,7 @@ function renderDetail(c) {
   const hook = D.sites[c.nodes[0]];
   const predicted = hook.reach && reachPath(hook).some(x => x.reach?.how === "predicted" && !x.reach.endpoint);
   const bot = hook.botPaths ? `visto dal bot in <span class="num">${hook.botPaths}</span> percorsi su ${hook.botDays} ${hook.botDays === 1 ? "giorno" : "giorni"}` + (hook.botSilentSince ? `, ma <b>il bot non lo sente dal ${esc(hook.botSilentSince)}</b>` : "") : "";
-  const an = hook.anDays ? `sentito dall'analyzer MeshCore Italia in <span class="num">${hook.anDays}</span> giorni degli ultimi 7` : "";
+  const an = hook.anDays ? `sentito dall’analyzer MeshCore Italia in <span class="num">${hook.anDays}</span> giorni degli ultimi 7` : "";
   const r = hook.reach;
   const status = r?.how === "proven"
     ? `verificato (${(r.src?.includes("analyzer") ? an : bot) || (r.src?.includes("lista") ? "nella catena controllata a mano" : "nodo di partenza")})`
@@ -510,46 +541,46 @@ function renderDetail(c) {
       <div class="tbl"><table class="alts">
       <thead><tr><th>Repeater</th><th>Distanza</th><th>Margine</th><th>Percorsi bot</th></tr></thead>
       <tbody>${c.altHooks.map(a => `<tr><td>${esc(short(a.name))}</td><td class="num">${a.km} km</td><td class="num">${a.margin} dB</td><td class="num">${a.botPaths}</td></tr>`).join("")}</tbody></table></div>` : ""}
-    ${predicted ? `<p class="muted" style="font-size:.82rem">I salti “solo previsti” fra repeater esistenti non sono mai stati osservati. Prima di contarci, verificarli: vicini del repeater d'aggancio, oppure un trace da ${NET}.</p>` : ""}
+    ${predicted ? `<p class="muted" style="font-size:.82rem">Le tratte “solo previste” fra repeater esistenti non sono mai state osservate. Prima di contarci, verificarle: vicini del repeater d’aggancio, oppure un trace ${NET_FROM}.</p>` : ""}
   </div>`;
   $("#detail").innerHTML = reachBox + `<h2>Tratte della catena ${c.rank}</h2>` + c.hops.map(h => `
     <div class="hop">
       <div class="hop-head"><h3>${esc(nm(h.from))} → ${esc(nm(h.to))}</h3>
-        <span>${h.observed ? '<span class="pill ok" title="Due repeater visti adiacenti nei percorsi reali dei pacchetti: il link ha funzionato, qualunque sia la previsione">osservato dal bot</span>' : pill(h.verdict)} <span class="mono">${h.km} km · margine ${h.observed ? "previsto " : ""}${h.margin} dB · Fresnel min ${h.f1}</span></span></div>
+        <span>${h.observed ? '<span class="pill ok" title="Due repeater visti adiacenti nei percorsi reali dei pacchetti: la tratta ha funzionato, qualunque sia la previsione">osservata dal bot</span>' : pill(h.verdict)} <span class="mono">${h.km} km · margine ${h.observed ? "previsto " : ""}${num(h.margin)} dB · <span title="Spazio libero sopra il terreno nel punto più critico, rispetto al raggio della prima zona di Fresnel">Fresnel ${num(Math.round(h.f1 * 100))}%</span></span></span></div>
       ${profileSVG(h.profile, nm(h.from), nm(h.to))}
       <details><summary class="muted">Dettagli radio e provenienza degli input</summary>
         <ul style="font-size:.82rem">
-        <li>Verso il collegamento, ${esc(nm(h.from))} / ${esc(nm(h.to))}: guadagno effettivo ${h.radio.gainFrom} / ${h.radio.gainTo} dBi, angolo verticale ${h.radio.angleFrom}° / ${h.radio.angleTo}°, ERP ${h.radio.erpFrom} / ${h.radio.erpTo} dBm.</li>
-        <li>Terreno: ${esc(h.evidence.terrain)}. Propagazione: ${esc(h.evidence.propagation)}.</li>
+        <li>Nella direzione della tratta (${esc(nm(h.from))} / ${esc(nm(h.to))}): guadagno effettivo ${h.radio.gainFrom} / ${h.radio.gainTo} dBi, angolo verticale ${num(h.radio.angleFrom)}° / ${num(h.radio.angleTo)}°, ERP ${h.radio.erpFrom} / ${h.radio.erpTo} dBm.</li>
         ${evidenceLI(h.from)}${evidenceLI(h.to)}</ul>
       </details>
     </div>`).join("") +
-    `<p class="muted" style="font-size:.82rem">Terreno con curvatura terrestre (k = 4/3), linea di vista in rosso, prima zona di Fresnel in trasparenza.</p>` +
+    `<p class="muted" style="font-size:.82rem">Terreno Copernicus GLO-30 con curvatura terrestre (k = 4/3), propagazione Bullington (ITU-R P.526). Linea di vista in rosso, prima zona di Fresnel in trasparenza. Fresnel: spazio libero nel punto più critico rispetto al raggio della prima zona; da 60% in su la tratta è libera, sotto 0 il terreno taglia la linea di vista.</p>` +
     robustnessHTML(c);
 }
-const signed = v => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}`;
+const higher = v => `${Math.abs(v)} m più ${v < 0 ? "basse" : "alte"}`;
+const extra = v => `${Math.abs(v)} dB ${v < 0 ? "in meno" : "in più"}`;
 function robustnessHTML(c) {
   const sc = Object.fromEntries(c.uncertaintyScenarios.map(s => [s.key, s]));
   const verdictOf = m => m >= D.minMargin ? "reliable" : m >= 0 ? "marginal" : "no";
   const row = (label, worst, badge, strong) => `<tr${strong ? ' style="font-weight:600"' : ""}><td>${label}</td>
-    <td class="num">${worst.toFixed(1)} dB</td><td>${badge}</td></tr>`;
+    <td class="num">${num(worst.toFixed(1))} dB</td><td>${badge}</td></tr>`;
   const rows = [];
   const pes = sc.pessimistic, nom = sc.nominal, fav = sc.favorable;
   if (pes) rows.push(row("caso peggiore", pes.worst,
-    pes.pass ? '<span class="pill ok">il link chiude</span>' : '<span class="pill bad">il link non chiude</span>'));
+    pes.pass ? '<span class="pill ok">chiude</span>' : '<span class="pill bad">non chiude</span>'));
   if (nom) rows.push(row("nominale", nom.worst, pill(verdictOf(nom.worst)), true));
   if (fav) rows.push(row("favorevole", fav.worst, pill(verdictOf(fav.worst))));
   for (const a of c.antennaScenarios.filter(a => !a.base && c.new))
     rows.push(row(`nominale, repeater nuovi con antenna ${a.gain.toFixed(0)} dBi`, a.worst, pill(a.verdict)));
   const base = c.antennaScenarios.find(a => a.base);
   const assume = [
-    pes && `<b>Caso peggiore</b>: curvatura k = ${pes.k}, antenne ${signed(pes.heightDelta)} m, perdite ${signed(pes.systemLossDelta)} dB e la posizione peggiore entro l'incertezza di ciascun sito, tutto insieme; basta che il link chiuda (≥ ${pes.threshold} dB).`,
-    fav && `<b>Favorevole</b>: k = ${fav.k}, antenne ${signed(fav.heightDelta)} m, perdite ${signed(fav.systemLossDelta)} dB, il punto migliore entro il raggio di micro-siting.`,
+    pes && `<b>Caso peggiore</b>: curvatura k = ${pes.k}, antenne ${higher(pes.heightDelta)}, perdite di ${extra(pes.systemLossDelta)} e la posizione peggiore entro l’incertezza di ciascun sito, tutto insieme; qui basta che la tratta chiuda (≥ ${pes.threshold} dB).`,
+    fav && `<b>Favorevole</b>: k = ${fav.k}, antenne ${higher(fav.heightDelta)}, perdite di ${extra(fav.systemLossDelta)}, il punto migliore entro il raggio in cui si può spostare il repeater.`,
     base && c.new && `Le righe con antenne diverse cambiano solo il guadagno dei repeater nuovi (configurati a ${base.gain.toFixed(0)} dBi).`,
   ].filter(Boolean).join(" ");
   return `<div class="reach"><h2>Quanto è solida la catena ${c.rank}</h2>
     <div class="tbl"><table>
-      <thead><tr><th>Ipotesi</th><th>Salto più debole</th><th>Esito</th></tr></thead>
+      <thead><tr><th>Ipotesi</th><th>Tratta più debole</th><th>Esito</th></tr></thead>
       <tbody>${rows.join("")}</tbody></table></div>
     <p class="muted" style="font-size:.82rem">${assume}</p>
     ${radioParamsHTML()}
@@ -557,7 +588,7 @@ function robustnessHTML(c) {
 }
 function radioParamsHTML() {
   const R = D.radio;
-  const items = [["punto d'arrivo", R.target], ...(R.source ? [["punto di partenza", R.source]] : []),
+  const items = [["punto d’arrivo", R.target], ...(R.source ? [["punto di partenza", R.source]] : []),
                  ["repeater nuovi", R.new], ["repeater esistenti (stimati)", R.existing]];
   const beam = items.some(([, x]) => x.beamwidth_deg);
   const tr = ([label, x]) => `<tr><td>${label}</td>
@@ -568,16 +599,17 @@ function radioParamsHTML() {
     <div class="tbl"><table>
       <thead><tr><th></th><th>TX dBm</th><th>Antenna dBi</th><th>Cavo dB</th><th>ERP dBm</th><th>Altezza m</th>${beam ? "<th>Apertura / tilt</th>" : ""}</tr></thead>
       <tbody>${items.map(tr).join("")}</tbody></table></div>
-    <p class="muted" style="font-size:.82rem">Perdita di sistema empirica −${R.system_loss_db} dB, tarata sui link reali ricevuti da un meshcore-bot in pianura veneta.
-      Limite di banda ${R.regulatory.band}: ${R.regulatory.max_erp_mw} mW ERP, duty cycle ≤ ${R.regulatory.duty_cycle_pct}%; la potenza TX viene ridotta se lo supererebbe.
-      ${beam ? "Il diagramma verticale è un'approssimazione simmetrica; il diagramma reale" : "Il diagramma reale"} e il disadattamento dell'antenna non sono modellati.</p>
+    <p class="muted" style="font-size:.82rem">Perdita di sistema empirica −${R.system_loss_db} dB, tarata sui collegamenti reali ricevuti da un meshcore-bot in pianura veneta.
+      Limite di banda ${R.regulatory.band}: ${R.regulatory.max_erp_mw} mW ERP, duty cycle ≤ ${R.regulatory.duty_cycle_pct}%; la potenza TX viene ridotta quando supererebbe il limite.
+      ${beam ? "Il diagramma verticale è un’approssimazione simmetrica; il diagramma reale" : "Il diagramma reale"} e il disadattamento dell’antenna non sono modellati.</p>
   </details>`;
 }
 const MESI = ["G","F","M","A","M","G","L","A","S","O","N","D"];
 const MESE = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
 const WINTER = [6, 7, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5];       // July→June, so a winter is contiguous
-const SOLAR_NAME = {A: "P1-Pro nudo", B: "P1-Pro in box isolato al sole*", C: "autocostruito LTO",
-                    D: "box isolato*, consumo ridotto a 0.6 Wh/g"};
+const SOLAR_NAME = {A: "P1-Pro nudo", B: "P1-Pro in box isolato*", D: "P1-Pro in box isolato*, consumo 0.6 Wh/g",
+                    C: "Autocostruito LTO"};
+const SOLAR_ORDER = ["A", "B", "D", "C"];
 function cellCls(v) { return v === 0 ? "z" : v < 50 ? "h1" : "h2"; }
 function offSpan(off) {           // "da dicembre a marzo" over the months with any outage
   const on = WINTER.filter(m => off[m] >= .5);
@@ -586,7 +618,8 @@ function offSpan(off) {           // "da dicembre a marzo" over the months with 
   return main.length === 1 ? `quasi tutte a ${MESE[main[0]]}` : `da ${MESE[main[0]]} a ${MESE[main.at(-1)]}`;
 }
 function solarHTML(sol) {
-  const V = sol.variants, keys = Object.keys(V).sort((x, y) => V[x].off_total - V[y].off_total);
+  const V = sol.variants;
+  const keys = [...SOLAR_ORDER.filter(x => x in V), ...Object.keys(V).filter(x => !SOLAR_ORDER.includes(x))];
   const summary = keys.map(x => {
     const v = V[x], nm = SOLAR_NAME[x] || v.label;
     return `<li><b>${esc(nm)}</b>: ${v.off_total < 1 ? '<span class="ok-t">mai spento</span>'
@@ -608,12 +641,13 @@ function solarHTML(sol) {
     <p class="muted" style="font-size:.8rem">Sotto 0 °C le 18650 del P1-Pro non si caricano: la produzione di quelle ore va persa.</p>
   </details>`;
   const star = keys.some(x => (SOLAR_NAME[x] || "").includes("*"))
-    ? `<p class="muted" style="font-size:.8rem;margin:0">* riscaldamento del box al sole stimato, non misurato.</p>` : "";
+    ? `<p class="muted" style="font-size:.8rem;margin:0">* riscaldamento del box al sole stimato, non misurato: da verificare con un registratore di temperatura.</p>` : "";
   return `<ul class="solar-sum">${summary}</ul>${offTable}${star}${why}`;
 }
 function renderSites(c) {
   const keys = c.nodes.filter(k => D.sites[k].role === "new").concat(D.solar.target ? ["target"] : []);
   $("#sites-sec").hidden = !keys.length;
+  $("#solar-opts").hidden = !keys.some(k => D.solar[k]);
   $("#sites").innerHTML = keys.map(k => {
     const s = D.sites[k], sol = D.solar[k];
     const isT = k === "target";
@@ -626,13 +660,28 @@ function renderSites(c) {
            <div><b>${esc(s.cover)}</b><span>suolo entro 30 m</span></div>
            <div><b class="num">${s.infra == null ? "–" : s.infra + " m"}</b><span>da rifugi, impianti, tralicci</span></div>
          </div>
-         <p class="coords">Coordinate: ${whereAll(s)}</p>${s.cross ? `<p class="pill warn" style="justify-self:start">Croce di vetta: cima frequentata, meglio qualche decina di metri sotto, fuori vista</p>` : ""}${s.protected?.length ? `<p class="pill warn" style="justify-self:start">Area protetta: ${esc(s.protected.join(", "))}</p>` : ""}${s.rf ? `<p class="pill warn" style="justify-self:start">Rischio di sordità: a ${s.rf.m} m da ${esc(s.rf.label)} (soglia ${s.rf.radius_m} m${s.rf.filtered ? ", con filtro a 869 MHz" : ""}). Prevedere un filtro passa-banda a 869 MHz e verificare la ricezione sul posto.</p>` : ""}${s.notDiscreet?.length ? `<p class="muted" style="font-size:.82rem">Non discreto: ${esc(s.notDiscreet.join(", "))}. Serve l'accordo con chi gestisce la struttura.</p>` : ""}`;
+         <p class="coords">Coordinate: ${whereAll(s)}</p>${s.cross ? `<p class="pill warn" style="justify-self:start">Croce di vetta: cima frequentata, meglio qualche decina di metri sotto, fuori vista</p>` : ""}${s.protected?.length ? `<p class="pill warn" style="justify-self:start">Area protetta: ${esc(s.protected.join(", "))}</p>` : ""}${s.rf ? `<p class="pill warn" style="justify-self:start">Rischio di sordità: a ${s.rf.m} m da ${esc(s.rf.label)} (soglia ${s.rf.radius_m} m${s.rf.filtered ? ", già con filtro a 869 MHz" : ""}). ${s.rf.filtered ? "Verificare la ricezione sul posto." : "Prevedere un filtro passa-banda a 869 MHz e verificare la ricezione sul posto."}</p>` : ""}${s.notDiscreet?.length ? `<p class="muted" style="font-size:.82rem">Non discreto: ${esc(s.notDiscreet.join(", "))}. Serve l’accordo con chi gestisce la struttura.</p>` : ""}`;
     if (!sol) return `<article class="site">${head}<p class="muted">Verifica solare non calcolata.</p></article>`;
     return `<article class="site">${head}${solarHTML(sol)}</article>`;
   }).join("");
 }
+function renderNext(c) {
+  const longest = c.hops.reduce((a, h) => h.km > a.km ? h : a);
+  const news = c.nodes.filter(k => D.sites[k].role === "new");
+  const hook = D.sites[c.nodes[0]];
+  const presumed = c.nodes[0] !== "source" && hook.reach
+    && reachPath(hook).some(x => x.reach?.how === "predicted" && !x.reach.endpoint);
+  const steps = [
+    `Provare la tratta più lunga (${esc(nm(longest.from))} → ${esc(nm(longest.to))}, ${longest.km} km) con due nodi portatili prima di comprare tutto.`,
+    presumed && `Verificare le tratte solo previste verso ${NET}: vicini del repeater d’aggancio o un trace.`,
+    c.exitPredicted && "Verificare le tratte solo previste fra l’uscita della catena e l’arrivo.",
+    news.length && "Controllare a mano accesso e permessi dei siti: strade davvero percorribili, aree protette, accordo con chi gestisce eventuali strutture.",
+    news.length && "Scegliere l’alimentazione guardando le ore di spegnimento di ogni sito.",
+  ].filter(Boolean);
+  $("#next").innerHTML = steps.map(s => `<li>${s}</li>`).join("");
+}
 function select(c) {
-  renderList(c); renderDetail(c); renderSites(c); drawChain(c); drawOthers(c);
+  renderList(c); renderDetail(c); renderSites(c); renderNext(c); drawChain(c); drawOthers(c);
 }
 select(D.chains[0]);
 </script>
