@@ -173,3 +173,11 @@ def test_new_nodes_are_an_adaptive_budget():
     assert cfg["constraints"]["max_new_nodes"] == 6 and cfg["search"] == {"extra_new": 1}
     # an explicit ceiling from an older client is still honoured
     assert make_cfg(JobParams(name="X", lat=46.0, lon=12.0, max_new_nodes=2))["constraints"]["max_new_nodes"] == 2
+
+
+def test_new_repeater_height_is_a_parameter():
+    cfg = make_cfg(JobParams(lat=46.0, lon=12.0, h_agl=3))
+    assert cfg["hardware"]["p1pro"]["h_agl"] == 1.5 and cfg["hardware"]["target"]["h_agl"] == 3
+    cfg = make_cfg(JobParams(lat=46.0, lon=12.0, repeater_h_agl=2.5))
+    assert cfg["hardware"]["p1pro"]["h_agl"] == 2.5
+    assert cfg["hardware"]["existing"]["h_agl"] == 3.0      # the repeaters of the map do not move

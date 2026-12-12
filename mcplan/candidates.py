@@ -160,6 +160,17 @@ def _inside(tile, lat, lon) -> bool:
     return s <= lat < n and w <= lon < e
 
 
+def _landcover_box(tile) -> tuple:
+    return _pad(tile, 0.002, 0.003)      # ~220 m of margin: room for the radii asked around a site
+
+
+def tree_share(lat: float, lon: float, r_m: float) -> float:
+    """Tree-cover fraction within ``r_m`` (up to ~200 m) of a point, from the window of its tile."""
+    la, lo = (math.floor(v / osm.TILE) * osm.TILE for v in (lat, lon))
+    tile = (round(la, 2), round(lo, 2), round(la + osm.TILE, 2), round(lo + osm.TILE, 2))
+    return landcover.around(_landcover_box(tile), lat, lon, r_m)[1]
+
+
 def tile_sites(tile, max_sac="mountain_hiking", log=None) -> dict:
     """Candidate sites of one tile, every kind included (DEM points too) and without the rules of a
     scenario: {"sites": [Site fields], "tx": [OSM transmitters within FEAT_PAD]}. Cached on disk."""
@@ -205,7 +216,7 @@ def _build_tile(tile, max_sac, log) -> dict:
     log(f"quota, accesso e copertura del suolo di {len(kept)} siti (riquadro {tile[0]:.2f} {tile[1]:.2f})...")
     am = access.build_box(_pad(tile, *ACCESS_PAD), max_sac, log=log)
     prot = _protected_polys(tile, log=log)
-    lc_box = _pad(tile, 0.002, 0.003)
+    lc_box = _landcover_box(tile)
     fine = True
     ele = dem.elevation([x.lat for x in kept], [x.lon for x in kept])
     for x, z in zip(kept, ele):

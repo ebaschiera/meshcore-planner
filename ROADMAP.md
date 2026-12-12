@@ -200,6 +200,10 @@ strutturale fisso a due relay.
   sordo il ricevitore LoRa; classificazione dai tag OSM e voci verificate in `config/transmitters.toml`.
 - [x] Segnalare i siti con accesso impegnativo e penalizzare quelli alpinistici; ferrate fuori dalla rete
   a piedi (2026-12-12, motore 5.0: difficoltà OSM e pendenza sul terreno fine Mapterhorn).
+- [x] Altezza dei repeater nuovi impostabile (1,5 m di default) e avviso "bosco vicino" entro 100 m
+  (2026-12-12, motore 5.1).
+- [ ] Ombra degli alberi nel calcolo solare e chiome nelle tratte vicino ai siti: oggi PVGIS e GLO-30 non
+  le distinguono; prova riuscita su quota 1694 con la mappa delle chiome a 1 m (Meta/WRI).
 - [ ] Misurare sul campo la perdita di sensibilità vicino a un traliccio, con e senza filtro a 869 MHz,
   e tarare i raggi di rischio (oggi 300/150/50 m sono ipotesi).
 

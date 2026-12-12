@@ -90,3 +90,35 @@ def test_scenario_hop_keeps_the_clutter_radius_of_the_search(monkeypatch):
         report._scenario_hop(new, existing, spec)
         assert calls
         assert all(ca is None and cb == 60.0 and "clutter_r_m" not in kw for ca, cb, kw in calls)
+
+
+def test_woods_notice_for_clearings_but_not_for_masts(monkeypatch):
+    from types import SimpleNamespace
+
+    share = 0.4
+    monkeypatch.setattr(report.candidates, "tree_share", lambda lat, lon, r_m: share)
+    peak = SimpleNamespace(kind="dem_point", lat=46.1, lon=12.48)
+    assert report._woods(peak) == {"pct": 40, "m": 100}
+    assert report._woods(SimpleNamespace(kind="mast", lat=46.1, lon=12.48)) is None
+    share = 0.17
+    assert report._woods(peak) is None
+
+
+def test_woods_notice_is_skipped_when_worldcover_is_unreachable(monkeypatch):
+    from types import SimpleNamespace
+
+    def offline(*a):
+        raise OSError("no network")
+
+    monkeypatch.setattr(report.candidates, "tree_share", offline)
+    assert report._woods(SimpleNamespace(kind="peak", lat=46.1, lon=12.48)) is None
+
+
+def test_tree_share_reads_the_window_of_the_site_tile(monkeypatch):
+    from mcplan import candidates
+
+    seen = []
+    monkeypatch.setattr(candidates.landcover, "around",
+                        lambda box, lat, lon, r: seen.append((box, r)) or (30, 0.4))
+    assert candidates.tree_share(46.10125, 12.48016, 100) == 0.4
+    assert seen == [(candidates._landcover_box((46.0, 12.25, 46.25, 12.5)), 100)]

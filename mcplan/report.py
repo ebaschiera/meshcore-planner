@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import ENGINE_VERSION, dem, landcover
+from . import ENGINE_VERSION, candidates, dem, landcover
 from . import nodes as nodes_mod
 from . import search as search_mod
 from . import solar as solar_mod
@@ -111,6 +111,23 @@ def place_label(site: dict) -> str:
     return name
 
 
+# The search drops sites under the canopy (max_tree_frac within 30 m); a clearing passes, yet woods
+# close by can still shade the panel and cut low links: the report says so.
+WOODS_RADIUS_M = 100
+WOODS_MIN_SHARE = 0.3
+
+
+def _woods(site) -> dict | None:
+    """Woods around a new site, when they cover enough of its surroundings to be checked on the spot."""
+    if site.kind in ("comm_tower", "mast"):
+        return None                       # the antenna goes above the canopy
+    try:
+        share = candidates.tree_share(site.lat, site.lon, WOODS_RADIUS_M)
+    except OSError:                       # WorldCover not cached and not reachable: no notice
+        return None
+    return {"pct": round(share * 100), "m": WOODS_RADIUS_M} if share >= WOODS_MIN_SHARE else None
+
+
 def _node_json(n):
     o = {"key": n.key, "name": n.name, "lat": round(n.lat, 5), "lon": round(n.lon, 5), "role": n.role}
     st = n.station
@@ -150,7 +167,7 @@ def _node_json(n):
                  osm=s.id, cover=landcover.NAMES.get(s.landcover, "n.d."),
                  infra=None if not math.isfinite(s.infra_m) else round(s.infra_m),
                  cross=bool(s.summit_cross), rf=s.rf_risk, notDiscreet=s.not_discreet,
-                 hard=s.hard, trail=s.approach.get("difficulty"),
+                 woods=_woods(s), hard=s.hard, trail=s.approach.get("difficulty"),
                  trailUnknownM=s.approach.get("unknown_m", 0))
     return o
 

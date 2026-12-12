@@ -82,6 +82,8 @@ class JobParams(BaseModel):
     target_beamwidth_deg: float = Field(0.0, ge=0, le=180)
     target_tilt_deg: float = Field(0.0, ge=-45, le=45)
     repeater_ant_preset: str = Field("p1pro_stock", pattern="^(custom|p1pro_stock)$")
+    # a new repeater on a short pole or cairn: 3 m above ground is rarely feasible on a summit
+    repeater_h_agl: float = Field(1.5, ge=0.5, le=30)
     repeater_ant_dbi: float = Field(2.0, ge=-5, le=15)
     repeater_loss_db: float = Field(0.5, ge=0, le=10)
     repeater_beamwidth_deg: float = Field(0.0, ge=0, le=180)
@@ -154,7 +156,7 @@ def make_cfg(p: JobParams) -> dict:
         "hardware": {"target": {"tx_dbm": 22.0, "h_agl": p.h_agl,
                                   "clutter_r_m": target_clutter,
                                   "position_uncertainty_m": p.target_position_uncertainty_m, **target_ant},
-                     "p1pro": {"tx_dbm": 22.0, "h_agl": 3.0,
+                     "p1pro": {"tx_dbm": 22.0, "h_agl": p.repeater_h_agl,
                                 "micrositing_radius_m": p.repeater_micrositing_radius_m,
                                 "clutter_r_m": 0.0, **repeater_ant},
                      "existing": {"tx_dbm": 22.0, "ant_dbi": 3.0, "loss_db": 1.0, "h_agl": 3.0,

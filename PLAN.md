@@ -1034,3 +1034,34 @@ scala 0 (sentiero con qualche punto assicurato) resta, trattata come T3.
   cache: ~5 s per riquadro più il terreno fine.
 - Link OSM del report sul livello topografico (`layers=P`, Tracestrack Topo): isoipse quotate e
   difficoltà dei sentieri.
+
+### 2026-12-12: altezza dei repeater nuovi e bosco vicino (motore 5.1)
+
+Segnalazione: nel job Spiz Zuel la catena 3 passa da quota 1694 (46,10125, 12,48016), che dal satellite
+sembra bosco. Seconda osservazione: 3 m dal suolo sono difficili da realizzare in cima.
+
+**Quota 1694** è una radura stretta sul crinale. Alberi secondo WorldCover: 5% entro 30 m (il raggio del
+filtro `max_tree_frac`), 40% entro 100 m, 58% entro 200 m. Confermato da foto aerea (Esri) e mappa delle
+chiome a 1 m (Meta/WRI). Con chiome e terreno fine (Mapterhorn), da 1 a 3 m di antenna:
+- verso Monte Pore le chiome restano almeno 12° sotto la linea di vista;
+- verso Sommaval solo 0,6-0,9° sotto (alberi di 17 m a circa 300 m): passa, con poco agio;
+- gli alberelli a sud arrivano a circa 20° sull'orizzonte, come il sole di mezzogiorno a dicembre: il
+  calcolo solare (PVGIS, solo terreno) non li vede;
+- la cresta vera è circa 20 m più a est e 7 m più alta del punto scelto sul DSM a 30 m.
+
+**Altezza.** I 3 m dei repeater nuovi erano fissi in `webapp.make_cfg`; il modulo regolava solo l'arrivo.
+Ora `repeater_h_agl`, default 1,5 m. Job Spiz Zuel con arrivo e repeater nuovi alla stessa altezza,
+margine peggiore in dB:
+
+| Catena | 3 m | 2 m | 1,5 m | 1 m |
+|---|---|---|---|---|
+| Monte Mondeval | 15,5 | 15,5 | 15,5 | 15,5 |
+| Col Mat → Monte Pore | 16,6 | 16,6 | 16,6 | 16,6 |
+| quota 1694 → Monte Pore | 11,9 | 11,4 | 11,2 | 11,0 |
+
+Sulle cime aperte l'altezza quasi non conta. Il modello non vede cespugli e neve: a 1 m il rischio è
+reale. Scenari Santa Fosca: stesse catene e margini a 3 m e a 1,5 m; i file restano a 3 m.
+
+**Avviso "bosco vicino"** (`report._woods`): alberi su almeno il 30% del suolo entro 100 m, esclusi
+tralicci e pali. Calcolato dalla finestra WorldCover già in cache, senza rifare i riquadri dei siti. Non
+entra in graduatoria. Nel job Spiz Zuel segnala solo quota 1694, negli scenari Santa Fosca nessun sito.

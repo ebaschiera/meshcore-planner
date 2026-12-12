@@ -122,9 +122,11 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         <label>Longitudine dell’arrivo<input id="lon" name="lon" type="number" step="0.00001" required></label>
       </div>
       <div class="row">
-        <label>Antenna sopra il suolo (m)<input id="h_agl" name="h_agl" type="number" step="0.5" min="0.5" max="30" value="1.5"></label>
-        <label>Raggio di ricerca (km)<input id="radius_km" name="radius_km" type="number" min="10" max="45" value="30"></label>
+        <label>Altezza antenna arrivo (m)<input id="h_agl" name="h_agl" type="number" step="0.5" min="0.5" max="30" value="1.5"></label>
+        <label>Altezza antenna nuovi repeater (m)<input id="repeater_h_agl" name="repeater_h_agl" type="number" step="0.5" min="0.5" max="30" value="1.5"></label>
       </div>
+      <span class="hint">Altezze dal suolo. Per i nuovi repeater conta quella che si riesce a montare davvero: in quota la neve può coprire un’antenna a 1 m.</span>
+      <label>Raggio di ricerca (km)<input id="radius_km" name="radius_km" type="number" min="10" max="45" value="30"></label>
       <span class="hint">I siti per repeater nuovi si cercano nel tratto fra i repeater più vicini della rete di partenza e di quella che raggiunge l’arrivo, allargato di questo raggio. Il cerchio sulla mappa mostra il raggio attorno all’arrivo.</span>
       <div class="row">
         <label>Preset antenna arrivo<select id="target_ant_preset" name="target_ant_preset">
@@ -468,6 +470,8 @@ $("#jobs").addEventListener("click", async ev => {
   if (b.dataset.load) {
     const p = await api(`/api/jobs/${b.dataset.load}/params`);
     for (const [k, v] of Object.entries(p)) { const el = $("#" + k); if (!el) continue; if (el.type === "checkbox") el.checked = v; else el.value = v; }
+    // jobs saved before this field existed had 3 m fixed in the code: propose the default instead
+    if (p.repeater_h_agl == null) $("#repeater_h_agl").value = $("#repeater_h_agl").defaultValue;
     $("#origin").value = p.source?.repeater ? "repeater" : p.source ? "point" : "network";
     srcRep = p.source?.repeater ? {key: p.source.repeater, name: p.source.name, lat: p.source.lat, lon: p.source.lon} : null;
     for (const k of sourceFields) {

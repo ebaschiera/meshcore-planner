@@ -445,6 +445,10 @@ function hardHTML(s) {            // demanding approach: see access.hard_access
     ? `<p class="pill bad" style="justify-self:start">Accesso probabilmente alpinistico: ${esc(why)}. Può servire attrezzatura (imbragatura, casco): informarsi prima di andare.</p>`
     : `<p class="pill warn" style="justify-self:start">Accesso impegnativo, per escursionisti esperti: ${esc(why)}. Il percorso reale può essere più difficile: informarsi prima di andare.</p>`;
 }
+function woodsHTML(s) {           // a clearing: see report._woods
+  if (!s.woods) return "";
+  return `<p class="pill warn" style="justify-self:start">Bosco vicino: alberi sul ${s.woods.pct}% del suolo entro ${s.woods.m} m. Scegliere un punto aperto verso i corrispondenti e verso sud: il calcolo solare non conta l’ombra degli alberi.</p>`;
+}
 function trailText(s) {
   const known = s.trail == null ? "" : s.trail > 5 ? "via ferrata" : `T${s.trail + 1}`;
   const gap = s.trailUnknownM >= 100 ? `non indicata per ${s.trailUnknownM} m di sentiero` : "";
@@ -669,7 +673,7 @@ function renderSites(c) {
     const lift = Number.isFinite(s.lift) ? `; impianto di risalita più vicino a ${s.lift} km` : "";
     const head = isT ? `<h3>${esc(s.name)}</h3><p class="muted" style="font-size:.85rem">Punto d’arrivo · ${where(s)}</p>`
       : `<div><span class="eyebrow"><span class="blaze"></span> ${esc(KIND[s.kind] || s.kind)}</span><h3 style="margin-top:6px">${esc(label(s, false))}</h3></div>
-         <p style="font-size:.9rem">Accesso: <b>${s.walk} min</b> a piedi dalla strada, ${s.climb} m di dislivello, ${s.off} m fuori sentiero${lift}.${trailText(s)}</p>${hardHTML(s)}
+         <p style="font-size:.9rem">Accesso: <b>${s.walk} min</b> a piedi dalla strada, ${s.climb} m di dislivello, ${s.off} m fuori sentiero${lift}.${trailText(s)}</p>${hardHTML(s)}${woodsHTML(s)}
          <div class="kv">
            <div><b class="num">${s.ele} m</b><span>quota</span></div>
            <div><b>${esc(s.cover)}</b><span>suolo entro 30 m</span></div>
@@ -692,6 +696,7 @@ function renderNext(c) {
     c.exitPredicted && "Verificare le tratte solo previste fra l’uscita della catena e l’arrivo.",
     news.length && "Controllare a mano accesso e permessi dei siti: strade davvero percorribili, aree protette, accordo con chi gestisce eventuali strutture.",
     news.some(k => D.sites[k].hard) && "Leggere relazioni recenti (CAI, guide, siti di escursionismo) sui siti con accesso impegnativo, o preferire una catena senza: mappe e modello del terreno non vedono passaggi esposti e singoli salti di roccia.",
+    news.some(k => D.sites[k].woods) && "Nei siti con bosco vicino controllare sul posto, o almeno su una foto aerea, che gli alberi non coprano né le tratte né il sole d’inverno.",
     news.length && "Scegliere l’alimentazione guardando le ore di spegnimento di ogni sito.",
   ].filter(Boolean);
   $("#next").innerHTML = steps.map(s => `<li>${s}</li>`).join("");
