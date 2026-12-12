@@ -198,6 +198,8 @@ strutturale fisso a due relay.
   (avviato: preferenza per siti discreti; note sull'iter in PLAN.md, 2026-12-06).
 - [x] Penalizzare (o escludere a scelta) i siti vicini a trasmettitori potenti che possono rendere
   sordo il ricevitore LoRa; classificazione dai tag OSM e voci verificate in `config/transmitters.toml`.
+- [x] Segnalare i siti con accesso impegnativo e penalizzare quelli alpinistici; ferrate fuori dalla rete
+  a piedi (2026-12-12, motore 5.0: difficoltà OSM e pendenza sul terreno fine Mapterhorn).
 - [ ] Misurare sul campo la perdita di sensibilità vicino a un traliccio, con e senza filtro a 869 MHz,
   e tarare i raggi di rischio (oggi 300/150/50 m sono ipotesi).
 

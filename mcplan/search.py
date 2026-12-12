@@ -21,7 +21,7 @@ from typing import NamedTuple
 from pathlib import Path
 from types import SimpleNamespace
 
-from . import ENGINE_VERSION
+from . import ENGINE_VERSION, access
 from . import candidates as cand_mod
 from . import nodes as nodes_mod
 from . import rf as rf_mod
@@ -451,6 +451,7 @@ def new_sites(cfg, endpoints=frozenset(), log=None, area=None) -> list[Node]:
         if s.rf_risk and rf_cfg.get("exclude", False):
             rf_excluded += 1
             continue
+        s.hard = access.hard_access(s.approach)
         s.not_discreet = discreet_issues(s, disc)
         if disc.get("enabled") and s.not_discreet:
             continue
@@ -713,6 +714,7 @@ class ChainScore(NamedTuple):
     """
     cost: float              # new nodes + weak predicted hops x predicted_hop_cost
     cls: int                 # verdict class of the worst hop (CLASS_RANK)
+    climb: int               # new sites whose approach likely needs mountaineering (needs_climb)
     dormant: int             # dormant repeaters relied upon
     weak_predicted: int      # model-only hops to the verified network or from the exit to the
                              # arrival, below predicted_hop_strong_db
@@ -724,6 +726,11 @@ class ChainScore(NamedTuple):
     neg_worst: float         # -(worst hop margin)
     anchor: int              # bot evidence on the anchor (anchor_evidence)
     rest: tuple              # -(other hop margins), weakest first
+
+
+def needs_climb(site) -> bool:
+    """The way to the site likely needs mountaineering gear and skills (access.hard_access)."""
+    return bool((getattr(site, "hard", None) or {}).get("climb"))
 
 
 def hop_margin(h, a, b, observed=frozenset(), floor: float = 10.0) -> float:
@@ -742,6 +749,8 @@ def chain_score(ch, L, backbone_by_key, prefer_discreet: bool = True,
     remaining margins from the weakest up, so two anchors sharing the same bottleneck are never
     ordered by map order. A new site near a powerful transmitter is a penalty, not an exclusion
     (unless the scenario sets ``[rf].exclude``): it can be mitigated with a filter or by moving.
+    A site that needs climbing is a heavier one: with as many new nodes and a working worst hop, the
+    chain one can walk to wins, whatever its margin.
     A hop between repeaters seen adjacent by the bot (``observed``) worked in reality: it counts with
     at least ``observed_floor`` (the required margin) whatever the model predicts.
     """
@@ -760,7 +769,8 @@ def chain_score(ch, L, backbone_by_key, prefer_discreet: bool = True,
         weak += weak_predicted_hops(ex, backbone_by_key, predicted_strong_db, "reach_b")
     rf_risk = sum(1 for n in news if getattr(n.site, "rf_risk", None))
     non_discreet = sum(1 for n in news if getattr(n.site, "not_discreet", None)) if prefer_discreet else 0
-    return ChainScore(len(news) + predicted_cost * weak, CLASS_RANK[verdict(worst)], len(dorm), weak,
+    return ChainScore(len(news) + predicted_cost * weak, CLASS_RANK[verdict(worst)],
+                      sum(needs_climb(n.site) for n in news), len(dorm), weak,
                       len(news), predicted, rf_risk, non_discreet,
                       round(maxwalk / 15), -worst, anchor_evidence(ch[0]),
                       tuple(-m for m in margins[1:])), hops
@@ -1051,30 +1061,31 @@ class Ranker:
                 predicted_hops_to_proven(t, self.by_key, "reach_b"),
                 max((-self.margin(a, b) for a, b in zip(tail, tail[1:])), default=-math.inf))
 
-    def node(self, n) -> tuple[int, int, int, int, int]:
-        """(dormant, new, near a transmitter, not discreet, walk in 15-minute steps) of a relay."""
+    def node(self, n) -> tuple[int, int, int, int, int, int]:
+        """(dormant, new, near a transmitter, not discreet, walk in 15-minute steps, climb) of a relay."""
         if n.role != "new":
-            return int(n.role == "dormant"), 0, 0, 0, 0
+            return int(n.role == "dormant"), 0, 0, 0, 0, 0
         return (0, 1, int(bool(getattr(n.site, "rf_risk", None))),
                 int(self.prefer_discreet and bool(getattr(n.site, "not_discreet", None))),
-                round(n.site.walk_min / 15))
+                round(n.site.walk_min / 15), int(needs_climb(n.site)))
 
     def score(self, ch):
         return chain_score(ch, self.L, self.by_key, self.prefer_discreet, self.strong_db, self.hop_cost,
                            observed=self.observed, observed_floor=self.floor)
 
 
-# Label vector: (dormant, weak, new, predicted, rf_risk, non_discreet, walk_q, -worst margin, relays).
+# Label vector: (dormant, weak, new, predicted, rf_risk, non_discreet, walk_q, -worst margin, relays,
+# climb).
 # Every part only grows along a chain (sums and maxima), so a label that is no worse in every part
 # than another one at the same node can be dropped (Pareto dominance): no extension makes it better.
 def _dominates(a, b) -> bool:
     return (a[0] <= b[0] and a[1] <= b[1] and a[2] <= b[2] and a[3] <= b[3] and a[4] <= b[4]
-            and a[5] <= b[5] and a[6] <= b[6] and a[7] <= b[7] and a[8] <= b[8])
+            and a[5] <= b[5] and a[6] <= b[6] and a[7] <= b[7] and a[8] <= b[8] and a[9] <= b[9])
 
 
 def _label_key(v, hop_cost) -> tuple:
     """Order of a label vector: the leading fields of ChainScore (cost, worst class, ...)."""
-    return (v[2] + hop_cost * v[1], CLASS_RANK[verdict(-v[7])]) + v[:8] + (v[8],)
+    return (v[2] + hop_cost * v[1], CLASS_RANK[verdict(-v[7])], v[9]) + v[:9]
 
 
 def _pareto_labels(starts, nbrs, wt, hop_cost, ok_label):
@@ -1082,7 +1093,7 @@ def _pareto_labels(starts, nbrs, wt, hop_cost, ok_label):
 
     ``starts``: [(key, vector)] at the start nodes (anchors or terminals, never relays);
     ``nbrs(key)``: [(relay key, effective margin)] over usable links; ``wt[key]``: the relay's
-    (dormant, new, rf, non discreet, walk) part; ``ok_label(key, vector)``: False prunes a label that
+    (dormant, new, rf, non discreet, walk, climb) part; ``ok_label(key, vector)``: False prunes a label that
     cannot end within the limits. Labels are popped in ChainScore order, so a popped label is never
     dominated later. Returns (per relay: [label ids], vectors, parent ids, nodes)."""
     vecs, parent, node = [], [], []
@@ -1104,7 +1115,7 @@ def _pareto_labels(starts, nbrs, wt, hop_cost, ok_label):
         for k, m in nbrs(node[i]):
             w = wt[k]
             nv = (v[0] + w[0], v[1], v[2] + w[1], v[3], v[4] + w[2], v[5] + w[3], max(v[6], w[4]),
-                  max(v[7], -m), v[8] + 1)
+                  max(v[7], -m), v[8] + 1, v[9] + w[5])
             if not ok_label(k, nv):
                 continue
             here = labels.setdefault(k, [])
@@ -1141,8 +1152,8 @@ def label_chains(anchors, rel, terms, adj, ok, ranker: Ranker, *, max_new: int, 
     A forward search from the anchors and a backward one from the terminals keep, at every relay,
     the Pareto-optimal labels (see _pareto_labels). Joining the two at each relay gives, for every
     relay, the best chain through it and every chain no other beats on all the label parts. So the
-    pool holds the best chain of the full ranking up to the worst margin (cost, worst class, dormant,
-    weak, new, model-only hops, transmitters, discreet, walk, worst margin) and the whole Pareto
+    pool holds the best chain of the full ranking up to the worst margin (cost, worst class, climbing,
+    dormant, weak, new, model-only hops, transmitters, discreet, walk, worst margin) and the whole Pareto
     front of the alternatives; the other chains (variety, redundant pair, alternative anchors) are
     good candidates, not a complete list. Direct anchor-terminal chains are all included."""
     by_key = {**rel, **{t.key: t for t in terms}, **{a.key: a for a in anchors}}
@@ -1168,8 +1179,8 @@ def label_chains(anchors, rel, terms, adj, ok, ranker: Ranker, *, max_new: int, 
     inf = -math.inf
     src = {a.key: ranker.source(a) for a in anchors}
     snk = {t.key: ranker.sink(t) for t in terms}
-    starts_f = [(k, (0, w, 0, p, 0, 0, 0, inf, 0)) for k, (w, p) in src.items()]
-    starts_b = [(k, (0, w, 0, p, 0, 0, 0, tail, 0)) for k, (w, p, tail) in snk.items()]
+    starts_f = [(k, (0, w, 0, p, 0, 0, 0, inf, 0, 0)) for k, (w, p) in src.items()]
+    starts_b = [(k, (0, w, 0, p, 0, 0, 0, tail, 0, 0)) for k, (w, p, tail) in snk.items()]
     F = _pareto_labels(starts_f, lambda k: a_adj.get(k) or r_adj.get(k, ()), wt, hc, fwd_ok)
     B = _pareto_labels(starts_b, lambda k: t_adj.get(k) or r_adj.get(k, ()), wt, hc, bwd_ok)
     log(f"ricerca a etichette: {len(F[1])} etichette in avanti, {len(B[1])} all'indietro")
@@ -1203,13 +1214,13 @@ def label_chains(anchors, rel, terms, adj, ok, ranker: Ranker, *, max_new: int, 
             for j in bl:
                 b = B[1][j]
                 v = (f[0] + b[0] - w[0], f[1] + b[1], f[2] + b[2] - w[1], f[3] + b[3], f[4] + b[4] - w[2],
-                     f[5] + b[5] - w[3], max(f[6], b[6]), max(f[7], b[7]), 0)
+                     f[5] + b[5] - w[3], max(f[6], b[6]), max(f[7], b[7]), 0, f[9] + b[9] - w[5])
                 if v[2] > max_new or f[8] + b[8] - 1 > max_relays:
                     continue
                 key = _label_key(v, hc)
                 if best is None or key < best[0]:
                     best = (key, v, i, j)
-                c = (key[0], v[4] + v[5], -round(-v[7]), v[6])
+                c = (key[0], v[4] + v[5] + v[9], -round(-v[7]), v[6])
                 old = front.get(c)
                 if old is not None:
                     if key < old[0]:
@@ -1228,7 +1239,7 @@ def label_chains(anchors, rel, terms, adj, ok, ranker: Ranker, *, max_new: int, 
         for t in terms:
             if ok(a.key, t.key):
                 tw, tp, tail = snk[t.key]
-                add([a.key, t.key], (0, sw + tw, 0, sp + tp, 0, 0, 0, max(-ranker.margin(a, t), tail), 0))
+                add([a.key, t.key], (0, sw + tw, 0, sp + tp, 0, 0, 0, max(-ranker.margin(a, t), tail), 0, 0))
     # other anchors of the best chains' first relay (same relays, another existing repeater)
     ranked = sorted(pool.values(), key=lambda x: x[0])[:POOL_ANCHOR_VARIANTS]
     chains = [ch for _, ch in pool.values()]
@@ -1254,11 +1265,11 @@ class Alternatives(NamedTuple):
 
 
 def _criteria(s: ChainScore) -> tuple:
-    """Pareto criteria, all minimised: node cost, problem sites (near a transmitter, not discreet
-    when discreet sites are preferred), worst margin in whole dB, walk in 15-minute steps.
+    """Pareto criteria, all minimised: node cost, problem sites (needing a climb, near a
+    transmitter, not discreet when discreet sites are preferred), worst margin in whole dB, walk in 15-minute steps.
 
     Rounding keeps differences below the model's resolution from multiplying the alternatives."""
-    return s.cost, s.rf_risk + s.non_discreet, -round(-s.neg_worst), s.walk_q
+    return s.cost, s.climb + s.rf_risk + s.non_discreet, -round(-s.neg_worst), s.walk_q
 
 
 def pareto_front(scores: list[ChainScore], relays: list[frozenset]) -> list[int]:
@@ -1746,10 +1757,13 @@ def describe(best, top=15, alt: Alternatives | None = None):
         for n in ch:
             if n.role == "new":
                 st = n.site
+                hard = st.hard
                 lines.append(f"      sito {st.label()}: {st.lat:.5f},{st.lon:.5f}  {st.ele:.0f} m  "
                              f"a piedi {st.walk_min:.0f} min D+{st.climb_m:.0f} m  fuori sentiero "
                              f"{st.offtrail_m:.0f} m  impianto a {st.winter_lift_km:.1f} km  "
                              f"suolo {st.landcover}  strutture a {st.infra_m:.0f} m"
+                             + (f"  ACCESSO {'ALPINISTICO' if hard['climb'] else 'IMPEGNATIVO'}: "
+                                f"{'; '.join(hard['why'])}" if hard else "")
                              + ("  CROCE DI VETTA" if st.summit_cross else "")
                              + (f"  RISCHIO RF: {st.rf_risk['m']:.0f} m da {st.rf_risk['label']}"
                                 if st.rf_risk else "")
@@ -1778,7 +1792,8 @@ def to_geojson(best, top=15, alt: Alternatives | None = None) -> dict:
             if n.site:
                 p.update(walk_min=round(n.site.walk_min), climb_m=round(n.site.climb_m),
                      landcover=n.site.landcover, infra_m=round(n.site.infra_m),
-                         ele=round(n.site.ele), protected=n.site.protected)
+                         ele=round(n.site.ele), protected=n.site.protected,
+                         hard_access=n.site.hard)
             feats.append({"type": "Feature", "geometry": {"type": "Point",
                           "coordinates": [n.lon, n.lat]}, "properties": p})
     return {"type": "FeatureCollection", "features": feats}

@@ -36,6 +36,7 @@ class Site:
     walk_min: float = math.inf
     climb_m: float = math.inf
     offtrail_m: float = math.inf
+    approach: dict = field(default_factory=dict)  # difficulty of the way there (access.AccessModel.approach)
     winter_lift_km: float = math.inf  # distance to nearest aerialway station
     protected: list = field(default_factory=list)
     existing: dict | None = None     # set for existing MeshCore repeaters
@@ -46,6 +47,7 @@ class Site:
     summit_cross: bool = False
     rf_near: dict = field(default_factory=dict)  # class -> (m, label) of nearest risky transmitter
     rf_risk: dict | None = None      # set by the search from the scenario's [rf] rule
+    hard: dict | None = None         # set by the search: demanding approach (access.hard_access)
     not_discreet: list = field(default_factory=list)  # why the site is not discreet (empty = it is)
 
     def label(self) -> str:
@@ -123,7 +125,7 @@ def dem_points(bbox, step_m=100.0, window_m=900.0, min_relief_m=40.0) -> list[Si
 
 # Sites are built and cached per fixed OSM tile (osm.TILE), so that a corridor of any length needs
 # memory for one tile at a time and a second calculation in the same area reuses every tile ready.
-SITES_VERSION = 1           # bump when what a cached tile holds, or how it is computed, changes
+SITES_VERSION = 2           # bump when what a cached tile holds, or how it is computed, changes
 SITES_MAX_AGE_DAYS = 30     # as the OSM cache
 FEAT_PAD = 0.1              # deg of latitude around a tile: neighbours for de-duplication, distances
                             # to huts and lifts, transmitters (longitude: scaled by FEAT_LON)
@@ -204,12 +206,19 @@ def _build_tile(tile, max_sac, log) -> dict:
     am = access.build_box(_pad(tile, *ACCESS_PAD), max_sac, log=log)
     prot = _protected_polys(tile, log=log)
     lc_box = _pad(tile, 0.002, 0.003)
+    fine = True
     ele = dem.elevation([x.lat for x in kept], [x.lon for x in kept])
     for x, z in zip(kept, ele):
         px, py = access._xy(np.array([x.lat]), np.array([x.lon]))
         p = np.array([px[0], py[0]])
         x.ele = float(z)
         x.walk_min, x.climb_m, x.offtrail_m, _ = am.query(x.lat, x.lon)
+        try:
+            x.approach = am.approach(x.lat, x.lon, fine)
+        except OSError as err:        # one refusal is enough: no waiting on it for every site
+            log(f"modello fine del terreno non disponibile ({err}): pendenze dal DSM a 30 m")
+            fine = False
+            x.approach = am.approach(x.lat, x.lon, fine)
         if len(lift_xy):
             x.winter_lift_km = float(np.min(np.hypot(*(lift_xy - p).T)) / 1000)
         pt = Point(x.lon, x.lat)
@@ -218,7 +227,7 @@ def _build_tile(tile, max_sac, log) -> dict:
             x.infra_m = float(np.min(np.hypot(*(infra_xy - p).T)))
         x.landcover, x.tree_frac = landcover.around(lc_box, x.lat, x.lon, 30.0)
         d = asdict(x)
-        for k in ("rf_near", "rf_risk", "not_discreet", "existing"):
+        for k in ("rf_near", "rf_risk", "hard", "not_discreet", "existing"):
             d.pop(k)
         out["sites"].append(d)
     return out

@@ -1,4 +1,7 @@
-"""Copernicus GLO-30 DSM: download tile on demand, cache locally, bilinear sampling."""
+"""Copernicus GLO-30 DSM: download tile on demand, cache locally, bilinear sampling.
+
+fine_elevation: the best open terrain model of each area (Mapterhorn), for the slope of short stretches
+of ground only. Links and walking times stay on GLO-30, which is what the radio model is tuned on."""
 from __future__ import annotations
 
 import math
@@ -10,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+from scipy.ndimage import map_coordinates
 
 CACHE = Path(os.environ.get("MCPLAN_CACHE", Path(__file__).resolve().parent.parent / "cache")) / "dem"
 URL = "https://copernicus-dem-30m.s3.amazonaws.com/{n}/{n}.tif"
@@ -88,6 +92,52 @@ def elevation(lat, lon) -> np.ndarray:
              + arr[r0 + 1, c0] * (1 - fc) * fr + arr[r0 + 1, c0 + 1] * fc * fr)
         out[m] = z
     return out
+
+
+FINE_URL = "https://tiles.mapterhorn.com/{z}/{x}/{y}.webp"
+FINE_CACHE = CACHE.parent / "dem_fine"
+FINE_ZOOM = 13       # 512 px tiles: ~6.6 m per pixel in the Alps. Sources there: 1-10 m (TINITALY 10 m)
+FINE_MIN_ZOOM = 10   # where nothing finer is published the coarser tile is enlarged
+
+
+@lru_cache(maxsize=32)
+def _fine_tile(z: int, x: int, y: int) -> np.ndarray:
+    from PIL import Image
+
+    p = FINE_CACHE / f"{z}_{x}_{y}.webp"
+    missing = p.with_suffix(".missing")
+    if not p.exists() and not missing.exists():
+        FINE_CACHE.mkdir(parents=True, exist_ok=True)
+        try:
+            req = urllib.request.Request(FINE_URL.format(z=z, x=x, y=y), headers={"User-Agent": "python-urllib"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                tmp = p.with_suffix(".part")
+                tmp.write_bytes(r.read())
+                tmp.rename(p)
+        except urllib.error.HTTPError as e:
+            if e.code != 404 or z <= FINE_MIN_ZOOM:
+                raise
+            missing.touch()
+    if missing.exists():
+        up = _fine_tile(z - 1, x // 2, y // 2)[(y % 2) * 256:(y % 2) * 256 + 256, (x % 2) * 256:(x % 2) * 256 + 256]
+        return np.asarray(Image.fromarray(up).resize((512, 512), Image.BILINEAR), np.float32)
+    rgb = np.asarray(Image.open(p).convert("RGB"), np.float32)          # Terrarium encoding
+    return rgb[..., 0] * 256 + rgb[..., 1] + rgb[..., 2] / 256 - 32768
+
+
+def fine_elevation(lat, lon) -> np.ndarray:
+    """Bilinear bare-ground elevation (m) from the Mapterhorn tiles, for points close to each other.
+    OSError when the tiles cannot be downloaded."""
+    lat = np.atleast_1d(np.asarray(lat, dtype=np.float64))
+    lon = np.atleast_1d(np.asarray(lon, dtype=np.float64))
+    n = 2 ** FINE_ZOOM * 512
+    px = (lon + 180) / 360 * n - 0.5
+    py = (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * n - 0.5
+    x0, x1 = int(px.min() // 512), int((px.max() + 1) // 512)
+    y0, y1 = int(py.min() // 512), int((py.max() + 1) // 512)
+    z = np.vstack([np.hstack([_fine_tile(FINE_ZOOM, x, y) for x in range(x0, x1 + 1)])
+                   for y in range(y0, y1 + 1)])
+    return map_coordinates(z, [py - y0 * 512, px - x0 * 512], order=1, mode="nearest")
 
 
 R_EARTH = 6371008.8

@@ -993,3 +993,44 @@ raggio di ogni stazione, come la ricerca. La graduatoria non usa gli scenari: ca
 - Santa Fosca (entrambi gli scenari): stesse catene e stessi margini nominali; caso peggiore della prima
   tratta da 3,3 a 21,1 dB (Sommaval → Col Mat) e da 9,2 a 12,5 dB (Eagle → Monte Mondeval). Il caso
   peggiore di catena è ora la tratta Col Mat → Monte Pore (13,6 dB), non più l'aggancio.
+
+### 2026-12-12: accessi impegnativi segnalati, alpinistici penalizzati (motore 5.0)
+
+Due cime proposte negli ultimi report, Figlio della Jolanda e Cima di Coldai, sono alpinistiche
+(imbragatura e casco, segnalazione dal campo), ma il report le dava a 76 e 97 minuti a piedi senza
+avvisi. Motivo: oltre la fine dei sentieri ammessi il modello percorre in linea retta gli ultimi metri.
+- **Figlio della Jolanda**: il sentiero T2 finisce 84 m prima; la via meno ripida fino in cima tocca 54°.
+- **Cima di Coldai**: l'ultimo tratto in OSM c'è ed è T3, scartato dal limite T2; il modello lo
+  sostituiva con 73 m fuori sentiero. Il DSM a 30 m dà solo 32°, il terreno a 10 m ne dà 50.
+
+**Fonti provate.** Camptocamp (API aperte): quasi vuoto in zona, Coldai è una bozza senza itinerari e
+Figlio della Jolanda non c'è. Mapterhorn (terreno nudo da fonti aperte, TINITALY a 10 m in Veneto,
+5 m in Trentino, 2,5 m in Alto Adige): adottato per la sola pendenza; tratte radio e tempi a piedi
+restano su GLO-30, su cui è fatta la taratura.
+
+**Validazione** sui sentieri OSM di tre riquadri dolomitici (90° percentile della pendenza del versante
+lungo il sentiero), quota oltre 45° con terreno fine / DSM a 30 m:
+
+| | T1 | T2 | T3 | T4 | T5 | T6 | ferrata |
+|---|---|---|---|---|---|---|---|
+| sentieri | 472 | 1909 | 519 | 112 | 43 | 20 | 115 |
+| ≥ 45° | 3/1% | 9/5% | 35/19% | 48/32% | 28/26% | 70/65% | 81/50% |
+
+Il T5 non si separa dal T3 (43 sentieri): la pendenza da sola non basta, serve anche il grado OSM.
+
+**Regole** (`access.hard_access`): "impegnativo" da T3 o 40°, "probabilmente alpinistico" da T4, ferrata
+o 45°. Lo stesso giudizio vale con limite T2 e T3: su un tratto finale T3 si misura la pendenza lo
+stesso. Nel riquadro di Coldai, su 161 siti entro 120 minuti e 150 m fuori sentiero, 11 impegnativi e 12
+alpinistici.
+
+**Motore 5.0.** I siti alpinistici pesano in graduatoria subito dopo nodi nuovi e classe della tratta
+peggiore. Le ferrate mappate come `highway=path` (es. Costantini, 4+) escono dalla rete a piedi; la
+scala 0 (sentiero con qualche punto assicurato) resta, trattata come T3.
+- Scenari Santa Fosca: catene e margini identici a parità di dati (il vecchio motore rilanciato lo
+  stesso giorno dà lo stesso testo).
+- Job Spiz Zuel, Santa Fosca, Crot: prime tre catene invariate; le due cime escono da quelle mostrate.
+  A Spiz Zuel al loro posto entrano fra le altre Rifugio Coldai (18,9 dB) e Passo Duran.
+- Riquadri dei siti da ricalcolare (`SITES_VERSION` 2, `access.CACHE_VERSION` 3), con i dati OSM già in
+  cache: ~5 s per riquadro più il terreno fine.
+- Link OSM del report sul livello topografico (`layers=P`, Tracestrack Topo): isoipse quotate e
+  difficoltà dei sentieri.

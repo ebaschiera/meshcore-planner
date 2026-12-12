@@ -216,7 +216,7 @@ def test_explicit_source_reaches_the_target_through_the_existing_network(monkeyp
 
 def _site(sid, lat, lon):
     from types import SimpleNamespace
-    return SimpleNamespace(id=sid, lat=lat, lon=lon, kind="peak", walk_min=30, offtrail_m=0, tree_frac=0,
+    return SimpleNamespace(id=sid, lat=lat, lon=lon, kind="peak", walk_min=30, offtrail_m=0, approach={}, tree_frac=0,
                            rf_near={}, protected=[], infra_m=5000, label=lambda: sid)
 
 
@@ -383,6 +383,135 @@ def test_access_box_cuts_ways_at_the_edge(monkeypatch):
     m = access.build_box((46.05, 11.95, 46.15, 12.5), "hiking")
     assert len(m.lat) == 4                                 # way 12 too hard: node 5 unreachable
     access._TILES.clear()
+
+
+def _approach_model(monkeypatch, tags, terrain, max_sac="mountain_hiking"):
+    """A road, a path with ``tags[0]`` going east from it and a second one, ``tags[1]``, further on."""
+    from mcplan import access, dem, osm
+
+    nodes = [(1, 46.1, 12.000), (2, 46.1, 12.002), (3, 46.1, 12.010), (4, 46.1, 12.011)]
+    elements = ([{"type": "node", "id": i, "lat": la, "lon": lo} for i, la, lo in nodes]
+                + [{"type": "way", "id": 10, "nodes": [1, 2]}, {"type": "way", "id": 11, "nodes": [2, 3]},
+                   {"type": "way", "id": 12, "nodes": [3, 4]},
+                   {"type": "way", "id": 10, "tags": {"highway": "residential"}},
+                   {"type": "way", "id": 11, "tags": {"highway": "path", **tags[0]}},
+                   {"type": "way", "id": 12, "tags": {"highway": "path", **tags[1]}}])
+    monkeypatch.setattr(osm, "_ways_tile", lambda tile, log=None: {
+        "elements": elements if tile[:2] == (46.0, 12.0) else []})
+    for source in ("elevation", "fine_elevation"):
+        monkeypatch.setattr(dem, source, lambda lat, lon: terrain(
+            np.atleast_1d(np.asarray(lat, float)), np.atleast_1d(np.asarray(lon, float))))
+    access._TILES.clear()
+    m = access.build_box((46.05, 11.95, 46.15, 12.1), max_sac)
+    access._TILES.clear()
+    return m
+
+
+def test_a_harder_trail_left_out_is_reported(monkeypatch):
+    from mcplan import access
+
+    flat = lambda lat, lon: np.zeros(lat.shape)      # noqa: E731
+    t2, t3 = {"sac_scale": "mountain_hiking"}, {"sac_scale": "demanding_mountain_hiking"}
+    # limit T2: the model would leave the trail and walk the last 77 m, where the trail is T3
+    m = _approach_model(monkeypatch, (t2, t3), flat)
+    ap = m.approach(46.1, 12.011)
+    assert (ap["difficulty"], ap["harder"], ap["unknown_m"]) == (1, 2, 0)
+    hard = access.hard_access(ap)
+    assert not hard["climb"] and "T3" in hard["why"][0]
+    assert access.hard_access(m.approach(46.1, 12.010)) is None       # end of the T2 trail
+    # limit T3: the same trail is walked, and still reported
+    ap = _approach_model(monkeypatch, (t2, t3), flat, "demanding_mountain_hiking").approach(46.1, 12.011)
+    assert (ap["difficulty"], ap["harder"]) == (2, None) and access.hard_access(ap)
+    # a ferrata mapped as a path is not walked whatever the limit; scale 0 is a T3 trail at least
+    ap = _approach_model(monkeypatch, (t2, {"via_ferrata_scale": "4+"}), flat,
+                         "demanding_mountain_hiking").approach(46.1, 12.011)
+    assert (ap["difficulty"], ap["harder"]) == (1, access.FERRATA) and access.hard_access(ap)["climb"]
+    ap = _approach_model(monkeypatch, (t2, {"via_ferrata_scale": "0"}), flat).approach(46.1, 12.011)
+    assert (ap["difficulty"], ap["harder"]) == (access.T3, None)
+    # nothing tagged: no warning, but the report can say that the difficulty is not known
+    ap = _approach_model(monkeypatch, ({}, {}), flat).approach(46.1, 12.011)
+    assert ap["difficulty"] is None and ap["unknown_m"] > 600 and access.hard_access(ap) is None
+
+
+def test_a_wall_at_the_end_of_the_trail_is_reported(monkeypatch):
+    from mcplan import access
+
+    site = (46.1, 12.0112)               # ~90 m east of the end of the trail
+    m_lon = 111_320 * np.cos(np.radians(46.1))
+
+    def terrain(shape):
+        return lambda lat, lon: 1500 + shape((np.asarray(lon) - site[1]) * m_lon,
+                                             (np.asarray(lat) - site[0]) * 110_574)
+
+    tower = terrain(lambda x, y: np.clip((60 - np.hypot(x, y)) / 30, 0, 1) * 120)    # walls all around
+    meadow = terrain(lambda x, y: x * 0.3)
+    # a rock rib between trail and site, 100 m wide: one walks around it
+    rib = terrain(lambda x, y: np.clip((15 - np.abs(x + 45)) / 10, 0, 1) * (np.abs(y) < 50) * 80)
+
+    def check(shape):
+        ap = _approach_model(monkeypatch, ({}, {"foot": "no"}), shape).approach(*site)
+        return ap["tail_deg"], access.hard_access(ap)
+
+    deg, hard = check(tower)
+    assert deg > access.CLIMB_DEG and hard["climb"] and "fuori sentiero" in hard["why"][0]
+    for shape in (meadow, rib):
+        deg, hard = check(shape)
+        assert deg < 25 and hard is None
+    # a T3 trail up the same tower: the judgement does not depend on the limit set
+    site = (46.1, 12.011)
+    t3 = {"sac_scale": "demanding_mountain_hiking"}
+    ap = _approach_model(monkeypatch, ({}, t3), tower, "demanding_mountain_hiking").approach(*site)
+    assert ap["tail_deg"] is None and ap["trail_deg"] > access.CLIMB_DEG and access.hard_access(ap)["climb"]
+    ap = _approach_model(monkeypatch, ({}, t3), meadow, "demanding_mountain_hiking").approach(*site)
+    assert ap["trail_deg"] < 25 and not access.hard_access(ap)["climb"]
+    assert access.hard_access({}) is None                    # a site without these data
+
+
+def test_fine_terrain_tiles_fall_back_to_the_coarser_zoom(monkeypatch, tmp_path):
+    import io
+    import urllib.error
+    from PIL import Image
+    from mcplan import dem
+
+    monkeypatch.setattr(dem, "FINE_CACHE", tmp_path)
+    dem._fine_tile.cache_clear()
+    asked = []
+
+    def fake(req, timeout):              # 1500 m everywhere, nothing published at the finest zoom
+        asked.append(int(req.full_url.split("/")[3]))
+        if asked[-1] == dem.FINE_ZOOM:
+            raise urllib.error.HTTPError(req.full_url, 404, "", {}, None)
+        buf = io.BytesIO()
+        Image.new("RGB", (512, 512), ((32768 + 1500) // 256, (32768 + 1500) % 256, 0)).save(buf, "WEBP", lossless=True)
+        buf.seek(0)
+        return buf
+
+    monkeypatch.setattr(dem.urllib.request, "urlopen", fake)
+    assert np.allclose(dem.fine_elevation([46.4, 46.401], [12.06, 12.061]), 1500)
+    assert dem.FINE_ZOOM - 1 in asked
+    n = len(asked)
+    dem._fine_tile.cache_clear()
+    dem.fine_elevation(46.4, 12.06)      # all on disk, the missing ones too
+    assert len(asked) == n
+    dem._fine_tile.cache_clear()
+
+
+def test_sites_that_need_climbing_lose_at_equal_new_nodes():
+    from types import SimpleNamespace
+    from mcplan import search
+
+    def score(margin, hard):
+        site = SimpleNamespace(walk_min=40, rf_risk=None, not_discreet=[], hard=hard)
+        a = search.Node("a", "a", 46, 12, "backbone", None, info={"reach": {"how": "proven"}})
+        ch = [a, search.Node("n", "n", 46, 12, "new", None, site=site),
+              search.Node("t", "t", 46, 12, "target", None)]
+        links = {(x.key, y.key): search.Link(margin, 1.0, 1.0) for x, y in zip(ch, ch[1:])}
+        return search.chain_score(ch, links, {"a": a})[0]
+
+    climb, steep = {"climb": True, "why": ["x"]}, {"climb": False, "why": ["x"]}
+    assert score(12, None) < score(30, climb)            # walkable beats stronger
+    assert score(30, steep) < score(12, None)            # a demanding trail is only reported
+    assert score(30, climb) < score(5, None)             # but the link has to work first
 
 
 def test_departure_network_has_no_hop_limit_and_trusts_bot_links(monkeypatch):
@@ -1003,7 +1132,7 @@ def test_connected_backbone_prefers_fewer_weak_predicted_hops(monkeypatch):
 
 def _score(cost, worst, walk_q=0):
     from mcplan.search import ChainScore
-    return ChainScore(cost, 0, 0, 0, int(cost), 0, 0, 0, walk_q, -worst, 0, ())
+    return ChainScore(cost, 0, 0, 0, 0, int(cost), 0, 0, 0, walk_q, -worst, 0, ())
 
 
 def test_pareto_front_keeps_tradeoffs_only():
@@ -1258,7 +1387,8 @@ def _rich_graph(seed, n_relays=9, n_anchors=3, n_exits=2, p_link=0.35):
         if role == "new":
             site = SimpleNamespace(walk_min=rnd.choice([10, 20, 40, 70, 100]),
                                    rf_risk={"m": 100, "label": "tx"} if rnd.random() < 0.2 else None,
-                                   not_discreet=["struttura"] if rnd.random() < 0.3 else [])
+                                   not_discreet=["struttura"] if rnd.random() < 0.3 else [],
+                                   hard={"climb": rnd.random() < 0.6, "why": []} if rnd.random() < 0.4 else None)
         relays.append(node(f"r{i}", role, site=site))
     target = node("target", "target")
     exits = []
@@ -1323,7 +1453,7 @@ def test_label_search_matches_full_listing_on_random_graphs():
             continue
         checked += 1
         assert {tuple(k) for _, k in pool} <= {tuple(k) for _, k in full}, seed
-        assert pool[0][0][:10] == full[0][0][:10], (seed, pool[0], full[0])
+        assert pool[0][0][:11] == full[0][0][:11], (seed, pool[0], full[0])
         fs, ps = [s for s, _ in full], [s for s, _ in pool]
         crit = lambda scores: {search._criteria(scores[i])
                                for i in search.pareto_front(scores, [frozenset()] * len(scores))}
@@ -1342,7 +1472,7 @@ def _brute_pareto(starts, nbrs, wt):
                 continue
             w = wt[j]
             nv = (v[0] + w[0], v[1], v[2] + w[1], v[3], v[4] + w[2], v[5] + w[3], max(v[6], w[4]),
-                  max(v[7], -m), v[8] + 1)
+                  max(v[7], -m), v[8] + 1, v[9] + w[5])
             best.setdefault(j, []).append(nv)
             walk(j, nv, seen | {j})
 
@@ -1361,7 +1491,7 @@ def test_pareto_labels_equal_brute_force_on_random_graphs():
         rnd = random.Random(seed)
         relays = [f"r{i}" for i in range(8)]
         wt = {k: (int(rnd.random() < 0.2), int(rnd.random() < 0.6), int(rnd.random() < 0.2),
-                  int(rnd.random() < 0.3), rnd.choice([0, 1, 3, 5])) for k in relays}
+                  int(rnd.random() < 0.3), rnd.choice([0, 1, 3, 5]), int(rnd.random() < 0.2)) for k in relays}
         adj = {k: [] for k in relays + ["a0", "a1"]}
         for i, a in enumerate(relays + ["a0", "a1"]):
             for b in relays[i + 1:] if a in relays else relays:
@@ -1370,7 +1500,8 @@ def test_pareto_labels_equal_brute_force_on_random_graphs():
                     adj[a].append((b, m))
                     if a in relays:
                         adj[b].append((a, m))
-        starts = [("a0", (0, 0, 0, 0, 0, 0, 0, -math.inf, 0)), ("a1", (0, 1, 0, 2, 0, 0, 0, -math.inf, 0))]
+        starts = [("a0", (0, 0, 0, 0, 0, 0, 0, -math.inf, 0, 0)),
+                  ("a1", (0, 1, 0, 2, 0, 0, 0, -math.inf, 0, 0))]
         labels, vecs, _, _ = search._pareto_labels(starts, lambda k: adj[k], wt, 1.0, lambda k, v: True)
         got = {k: {vecs[i] for i in ids} for k, ids in labels.items()}
         assert got == _brute_pareto(starts, lambda k: adj[k], wt), seed

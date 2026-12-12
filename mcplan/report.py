@@ -149,7 +149,9 @@ def _node_json(n):
                  off=round(s.offtrail_m), lift=round(s.winter_lift_km, 1), protected=s.protected,
                  osm=s.id, cover=landcover.NAMES.get(s.landcover, "n.d."),
                  infra=None if not math.isfinite(s.infra_m) else round(s.infra_m),
-                 cross=bool(s.summit_cross), rf=s.rf_risk, notDiscreet=s.not_discreet)
+                 cross=bool(s.summit_cross), rf=s.rf_risk, notDiscreet=s.not_discreet,
+                 hard=s.hard, trail=s.approach.get("difficulty"),
+                 trailUnknownM=s.approach.get("unknown_m", 0))
     return o
 
 
@@ -341,6 +343,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                        "predictedHops": predicted_hops, "weakPredictedHops": s.weak_predicted,
                        "robust": robust, "hook": ch[0].name,
                        "rfRisk": s.rf_risk, "nonDiscreet": s.non_discreet,
+                       "hardAccess": sum(1 for n in ch if n.role == "new" and n.site.hard),
                        "altHooks": [{"name": a.name, "km": round(h.dist_km, 1),
                                      "margin": round(h.margin_db["bull"], 1),
                                      "botPaths": (a.info or {}).get("bot_paths", 0)} for a, h in alt_hooks[:3]],

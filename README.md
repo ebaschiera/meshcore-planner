@@ -77,10 +77,20 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    soglia configurata. Il grafo di ogni riquadro di siti è la rete sentieri del riquadro allargato,
    tagliata al bordo (`access.build_box`); i riquadri OSM vicini restano in memoria in forma
    compatta mentre si scorre un corridoio.
+   **Accessi impegnativi** (`access.hard_access`). Il report segnala i siti nuovi con un avvicinamento
+   difficile. "Impegnativo": tratto T3, o almeno 40° fuori sentiero. "Probabilmente alpinistico": T4 o
+   più, via ferrata, o almeno 45° fuori sentiero o su un tratto finale T3; questi siti sono anche
+   **penalizzati** nella ricerca (a parità di nodi nuovi vince la catena che si raggiunge camminando).
+   Conta anche il sentiero che arriva al sito ma è scartato perché oltre `max_sac`. La pendenza è
+   quella del percorso meno ripido fino al sito, per tratti fra 20 e 400 m, sul modello del terreno
+   più fine disponibile (Mapterhorn; il DSM a 30 m se non risponde). L'assenza di avviso non vuol dire
+   facile: OSM spesso non indica la difficoltà (il report lo scrive) e può sottostimarla, e i singoli
+   salti di roccia non si vedono.
 4. **Motore radio** (`link.py`, `antennas.py`, `dem.py`). Vedi sotto.
 5. **Ricerca** (`search.py`). Grafo con endpoint, repeater esistenti e siti nuovi. Ordine
    lessicografico: meno nodi nuovi, contando come nodo nuovo ogni salto solo previsto sotto 30 dB fra
-   l'aggancio e la rete verificata; qualità del link peggiore; meno nodi dormienti; meno salti deboli
+   l'aggancio e la rete verificata; qualità del link peggiore; meno siti con accesso probabilmente
+   alpinistico; meno nodi dormienti; meno salti deboli
    solo previsti (a parità, un nodo nuovo in più batte un aggancio presunto); meno salti previsti;
    meno siti vicini a trasmettitori; meno siti non discreti (rifugi, impianti, tralicci, aree
    protette); tempo a piedi; margine del link peggiore; aggancio più osservato dal bot; margini
@@ -112,7 +122,7 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    un messaggio se la memoria supera l'85% del limite del container (o di `MCPLAN_MEM_LIMIT_MB`).
    **Alternative** (`alternatives`): fra tutte le catene trovate, anche quelle che la graduatoria
    nasconde per varietà, il report mostra la frontiera di Pareto su quattro criteri (nodi nuovi
-   contati come sopra, siti vicini a trasmettitori o non discreti, margine del salto peggiore a dB
+   contati come sopra, siti alpinistici, vicini a trasmettitori o non discreti, margine del salto peggiore a dB
    interi, cammino a scaglioni di 15 minuti) e, fra queste, la catena col margine massimo e quella
    con l'accesso più facile. La **soluzione ridondata** è la coppia di catene senza relay in comune
    con meno nodi in tutto; a parità preferisce agganci diversi alla rete, poi il salto peggiore più
@@ -176,6 +186,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | 4.2 | 2026-12-10 | Siti candidati costruiti e salvati per riquadro di 0,25°, con i dintorni di ogni riquadro, invece che per il rettangolo della zona: le distanze da impianti e rifugi non si fermano più al bordo della zona e spariscono i falsi massimi DEM sul bordo. Punti DEM su una griglia fissa. Nella web app la zona dei siti nuovi è una fascia lungo il tratto fra le due reti, senza il tetto di 1 grado quadrato: Sospirolo → Innsbruck (136 km) trova una catena con 4 nodi nuovi. Scenari Santa Fosca: stesse catene, un punto DEM spostato di 55 m sulla stessa cima. |
 | 4.3 | 2026-12-10 | Web app: niente più "nodi nuovi al massimo". La ricerca alza il numero di nodi nuovi finché trova la catena più economica e cerca alternative con un nodo in più, fino a 6 (`extra_new = 1`). Possono comparire catene con più di 3 nodi nuovi, prima impossibili, e alternative con più relay esistenti (Sospirolo → Innsbruck: 4 nodi nuovi a 16,6 dB invece di 15,5). Partenza e arrivo fino a 300 km. Riga di comando e scenari Santa Fosca invariati. |
 | 4.4 | 2026-12-11 | Correzione degli scenari di incertezza del report (caso peggiore e favorevole): ricalcolano le tratte con lo stesso raggio attorno a ogni stazione usato dalla ricerca, invece del terreno grezzo nel punto dichiarato. Prima un repeater della mappa poteva finire in un avvallamento accanto alla sua posizione: verso Urbino il caso favorevole usciva a −9,2 dB contro 16,1 del nominale. Graduatoria invariata. Scenari Santa Fosca: stesse catene, caso peggiore della prima tratta da 3,3 a 21,1 dB (Sommaval) e da 9,2 a 12,5 dB (Eagle). |
+| 5.0 | 2026-12-12 | Nuovo criterio di graduatoria: a parità di nodi nuovi e con la tratta peggiore promettente, vince la catena con meno siti dall'accesso probabilmente alpinistico (T4 o più, ferrata, terreno da 45° in su). Le ferrate mappate come sentieri (`via_ferrata_scale` da 1 in su) escono dalla rete a piedi. Figlio della Jolanda e Cima di Coldai escono dalle catene mostrate nei calcoli per Spiz Zuel, Santa Fosca e Crot, con le prime tre catene invariate. Scenari Santa Fosca invariati. |
 
 ## Dati esterni
 
@@ -183,6 +194,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 |---|---|---|
 | [Mappa MeshCore](https://map.meshcore.io) `api/v1/nodes` | repeater esistenti, posizioni dichiarate, ultima ricezione | `cache/nodes.json`, 24 h |
 | [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/) (AWS open data) | profili, quote, accessibilità, rilievo del report | `cache/dem/` |
+| [Mapterhorn](https://mapterhorn.com/attribution) (terreno nudo da fonti aperte: TINITALY 10 m, LiDAR regionali e nazionali 1–5 m) | pendenza dell'ultimo tratto verso i siti | `cache/dem_fine/` |
 | OpenStreetMap via Overpass (più endpoint con failover) | candidati, strade, sentieri, impianti, aree protette | `cache/osm/`, 30 giorni |
 | [ESA WorldCover 2021](https://esa-worldcover.org) (COG remoto) | copertura del suolo, esclusione dei siti nel bosco | `cache/landcover/` |
 | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/) `seriescalc` (SARAH3, orizzonte da DEM) | produzione fotovoltaica oraria | `cache/solar/` |
