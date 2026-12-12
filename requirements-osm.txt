@@ -1,0 +1,2 @@
+# Only to rebuild the local OpenStreetMap store (python -m mcplan.osm_local), not needed by the web app
+osmium==4.4.0

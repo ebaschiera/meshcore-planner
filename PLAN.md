@@ -1065,3 +1065,25 @@ reale. Scenari Santa Fosca: stesse catene e margini a 3 m e a 1,5 m; i file rest
 **Avviso "bosco vicino"** (`report._woods`): alberi su almeno il 30% del suolo entro 100 m, esclusi
 tralicci e pali. Calcolato dalla finestra WorldCover già in cache, senza rifare i riquadri dei siti. Non
 entra in graduatoria. Nel job Spiz Zuel segnala solo quota 1694, negli scenari Santa Fosca nessun sito.
+
+### 2026-12-12: OpenStreetMap in locale
+
+Overpass era la parte più lenta e meno affidabile di un calcolo in una zona nuova. Ora `osm_local.py`
+scarica gli estratti Geofabrik (nord-est, nord-ovest, Austria, Slovenia, Svizzera: 2,9 GB) e li divide una
+volta sola nei riquadri da 0,25° già usati dal planner. `osm.py` legge da lì dove la zona chiesta è
+coperta per intero, altrimenti passa a Overpass come prima.
+
+- Archivio: 451 riquadri coperti (15 sono mare), 7,3 milioni di vie, 1,2 GB. Preparazione 14 min 48 s,
+  2,7 GB di RAM. Restano a Overpass i riquadri sul bordo esterno e quelli del Liechtenstein.
+- Confronto con le risposte Overpass in cache, su 216 riquadri e 2,77 milioni di vie: 2.013 vie in più,
+  175 in meno, 2.074 con nodi diversi. Nei due riquadri con più differenze le vie nuove sono tutte
+  successive alla copia Overpass: sono aggiornamenti della mappa. Siti: 5 in meno e 15 in più su 113.032.
+- Scenari Santa Fosca con i siti rifatti da zero dall'archivio: testo identico. Motore invariato (5.1).
+- Riquadro da zero: ~5 s con WorldCover e terreno in cache, 8-17 s in zone nuove (prima 20-50 s).
+- Cache Overpass scaduta: se nessun endpoint risponde si usano i dati vecchi, con un avviso, invece di
+  interrompere il calcolo. I siti costruiti così valgono un giorno invece di 30.
+
+**Difetto trovato nel confronto, non ancora corretto**: le aree protette mappate come relazione non sono
+mai state considerate (dettagli e misura in `ROADMAP.md`, fase 4). L'archivio ne ha la geometria, ma per
+ora `osm.protected_areas` le scarta come fa Overpass, per non cambiare le catene insieme alla fonte dati.
+Nessun sito delle catene Santa Fosca attuali cade in quelle aree.

@@ -50,6 +50,9 @@ storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.
   (`access._tile_arrays`, `access.build_box`), mai tutti insieme come dict Python. I siti candidati
   si costruiscono e si salvano per riquadro (`candidates.tile_sites`, `cache/sites/`): se cambia cosa
   contiene un riquadro, incrementare `candidates.SITES_VERSION`.
+- Nella zona coperta da `cache/osm_local/` (`osm_local.covers`) i dati OSM vengono da lì, non da Overpass:
+  se cambia una selezione nelle query di `osm.py` va cambiata anche in `osm_local.py`, e l'archivio va
+  rifatto con `python -m mcplan.osm_local --no-download` (sull'host, mai nel container).
 - Overpass è lento e a volte rifiuta: `osm.py` ha failover tra endpoint, non aggiungere retry aggressivi.
 
 ## Messa in servizio

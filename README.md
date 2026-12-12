@@ -60,7 +60,8 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    una catena di link osservati batte un solo salto previsto debole.
 2. **Siti candidati** (`candidates.py`, `osm.py`, `landcover.py`). Cime, rifugi, bivacchi, tralicci
    per telecomunicazioni, stazioni degli impianti. In modalità "discreta" anche dossi senza nome
-   (massimi locali del DEM), lontani da strutture e fuori dalle aree protette.
+   (massimi locali del DEM), lontani da strutture e fuori dalle aree protette (per ora solo quelle
+   mappate in OSM come linea singola, non come relazione: vedi ROADMAP).
    I siti vicini a **trasmettitori potenti** (`rf.py`) vengono penalizzati, o esclusi se lo scenario
    lo chiede. Broadcast e telefonia, a poche decine di MHz da 869, possono saturare il ricevitore LoRa,
    che non ha filtri d'ingresso, e renderlo sordo ai link deboli. I tralicci sono classificati dai tag
@@ -196,7 +197,8 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | [Mappa MeshCore](https://map.meshcore.io) `api/v1/nodes` | repeater esistenti, posizioni dichiarate, ultima ricezione | `cache/nodes.json`, 24 h |
 | [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/) (AWS open data) | profili, quote, accessibilità, rilievo del report | `cache/dem/` |
 | [Mapterhorn](https://mapterhorn.com/attribution) (terreno nudo da fonti aperte: TINITALY 10 m, LiDAR regionali e nazionali 1–5 m) | pendenza dell'ultimo tratto verso i siti | `cache/dem_fine/` |
-| OpenStreetMap via Overpass (più endpoint con failover) | candidati, strade, sentieri, impianti, aree protette | `cache/osm/`, 30 giorni |
+| OpenStreetMap, estratti [Geofabrik](https://download.geofabrik.de/europe.html) (Nord Italia, Austria, Slovenia, Svizzera) | candidati, strade, sentieri, impianti, aree protette | `cache/osm_local/`, si aggiorna a mano (vedi sotto) |
+| OpenStreetMap via Overpass (più endpoint con failover) | gli stessi dati fuori dalla zona degli estratti | `cache/osm/`, 30 giorni; se Overpass non risponde valgono anche i dati scaduti |
 | [ESA WorldCover 2021](https://esa-worldcover.org) (COG remoto) | copertura del suolo, esclusione dei siti nel bosco (entro 30 m), avviso di bosco vicino (entro 100 m) | `cache/landcover/` |
 | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/) `seriescalc` (SARAH3, orizzonte da DEM) | produzione fotovoltaica oraria | `cache/solar/` |
 | [Open-Meteo](https://open-meteo.com) archive (ERA5) | temperatura oraria riportata alla quota del sito | `cache/solar/` |
@@ -204,9 +206,26 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | [Analyzer MeshCore Italia](https://analyzer.meshcoreitalia.it) `api/nodes` | repeater sentiti dagli osservatori italiani: verifica lontano dal bot | `cache/analyzer_nodes/history.json`, 1 scaricamento al giorno, 14 giorni di storico |
 
 Tutto viene scaricato al primo uso e messo in cache sotto `cache/` (non versionata). Una zona nuova
-può richiedere qualche minuto, soprattutto per Overpass e WorldCover: circa 25 s per riquadro di
-0,25°, 13 minuti per un corridoio di 135 km. I siti pronti restano in `cache/sites/`, un riquadro per
+può richiedere qualche minuto: 8-17 s per riquadro di 0,25° con l'archivio OpenStreetMap locale, circa
+25 s con Overpass (13 minuti per un corridoio di 135 km). I siti pronti restano in `cache/sites/`, un riquadro per
 file.
+
+### Archivio OpenStreetMap locale
+
+```bash
+.venv/bin/pip install -r requirements-osm.txt
+.venv/bin/python -m mcplan.osm_local                 # scarica gli estratti e prepara i riquadri
+.venv/bin/python -m mcplan.osm_local --no-download   # solo la preparazione, da cache/osm_pbf/
+```
+
+Dove l'archivio copre per intero la zona chiesta, il planner non interroga Overpass; altrove, e se
+l'archivio manca, sì. Per aggiornare i dati si rilancia il comando, per esempio una volta al mese:
+riscarica solo gli estratti cambiati e sostituisce l'archivio quando il nuovo è completo, senza fermare la
+web app. I siti già pronti in `cache/sites/` restano validi fino alla loro scadenza. Altre regioni con
+`--regions`, usando i percorsi di Geofabrik sotto `europe/`: vanno elencate tutte, comprese quelle di
+default, perché l'archivio viene rifatto da zero. Si lancia sull'host, non nel container, che non ha
+né `pyosmium` né abbastanza memoria: la preparazione richiede circa 15 minuti, 2,7 GB di RAM e 4 GB di disco
+(2,9 GB di estratti, 1,2 GB di archivio).
 
 ## Installazione
 
@@ -315,7 +334,8 @@ mcplan/
   dem.py           tile Copernicus GLO-30, profili
   link.py          motore radio punto-punto
   antennas.py      preset d'antenna e limite ERP
-  osm.py           client Overpass con cache e failover
+  osm.py           dati OSM: archivio locale, altrimenti Overpass con cache e failover
+  osm_local.py     archivio OSM locale dagli estratti Geofabrik
   access.py        accessibilità a piedi
   landcover.py     ESA WorldCover
   candidates.py    siti candidati

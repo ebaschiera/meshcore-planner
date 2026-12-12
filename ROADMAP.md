@@ -196,6 +196,12 @@ strutturale fisso a due relay.
 - [ ] Aggiungere scenari neve/galaverna, degrado, orientamento e indisponibilità stagionale degli accessi.
 - [ ] Trattare permessi, proprietà, aree protette e manutenzione come vincoli verificabili/manuali
   (avviato: preferenza per siti discreti; note sull'iter in PLAN.md, 2026-12-06).
+- [ ] Aree protette mappate in OSM come relazione (gran parte dei parchi): oggi non contano. La query
+  Overpass usa `out geom tags`, che alle relazioni non dà geometria. Da correggere insieme: query
+  (`out geom`) e filtro in `osm.protected_areas`; contorni divisi in più linee da ricucire in
+  `candidates._protected_polys`; riquadri tutti interni a un'area, che la ricerca per confine non
+  trova. Cambia le catene discrete: nuova versione del motore e `SITES_VERSION`. Misura del
+  2026-12-12: su 14.712 siti in cache 827 risultano protetti e altri 2.469 dovrebbero esserlo.
 - [x] Penalizzare (o escludere a scelta) i siti vicini a trasmettitori potenti che possono rendere
   sordo il ricevitore LoRa; classificazione dai tag OSM e voci verificate in `config/transmitters.toml`.
 - [x] Segnalare i siti con accesso impegnativo e penalizzare quelli alpinistici; ferrate fuori dalla rete

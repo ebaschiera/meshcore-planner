@@ -1,13 +1,18 @@
-"""Overpass API queries with on-disk cache."""
+"""OpenStreetMap data: the local store (osm_local.py) where it covers the area, otherwise Overpass API
+queries with an on-disk cache."""
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import time
 import urllib.parse
 import urllib.request
 from http.client import HTTPException
 from pathlib import Path
+
+from . import osm_local
+from .osm_local import TILE
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "cache" / "osm"
@@ -18,14 +23,30 @@ EUROPE_ENDPOINT = "https://ovp.dresel.systems/api/interpreter"
 # counts from Reykjavik and Lisbon to Helsinki and Athens; the public endpoints often answer 502 to
 # tile queries north of the Alps
 EUROPE_BBOX = (34.0, -25.0, 72.0, 45.0)
+RETRY_S = 600           # after every endpoint refused, expired answers are used without asking again
+_refused_at = -math.inf     # time.time() of the last query no endpoint answered
+_stale_at = -math.inf       # time.time() of the last expired answer used
+
+
+def used_stale(since: float) -> bool:
+    """Whether an expired answer stood in for an unreachable Overpass after ``since`` or shortly before
+    (tiles stay in memory for their neighbours)."""
+    return _stale_at > since - RETRY_S
 
 
 def query(q: str, max_age_days: float = 30, *, bbox=None, log=None) -> dict:
+    """Overpass answer, from the cache while younger than ``max_age_days``; older when no endpoint
+    answers."""
+    global _refused_at
     CACHE.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha1(q.encode()).hexdigest()[:16]
     p = CACHE / f"{key}.json"
-    if p.exists() and time.time() - p.stat().st_mtime < max_age_days * 86400:
-        return json.loads(p.read_text())
+    if p.exists():
+        age_days = (time.time() - p.stat().st_mtime) / 86400
+        if age_days < max_age_days:
+            return json.loads(p.read_text())
+        if time.time() - _refused_at < RETRY_S:
+            return _stale(p, age_days, log)
     data = urllib.parse.urlencode({"data": q}).encode()
     endpoints = ENDPOINTS
     s0, w0, n0, e0 = EUROPE_BBOX
@@ -54,7 +75,18 @@ def query(q: str, max_age_days: float = 30, *, bbox=None, log=None) -> dict:
             continue
         p.write_bytes(raw)
         return res
+    _refused_at = time.time()
+    if p.exists():
+        return _stale(p, age_days, log)
     raise RuntimeError("Dati OpenStreetMap non disponibili. " + " | ".join(failures))
+
+
+def _stale(path: Path, age_days: float, log) -> dict:
+    global _stale_at
+    _stale_at = time.time()
+    if log:
+        log(f"OpenStreetMap: Overpass non risponde, uso i dati in cache di {age_days:.0f} giorni fa")
+    return json.loads(path.read_text())
 
 
 def bbox_str(bbox) -> str:
@@ -63,6 +95,8 @@ def bbox_str(bbox) -> str:
 
 
 def candidate_features(bbox, log=None) -> list[dict]:
+    if osm_local.covers(bbox):
+        return osm_local.features(bbox)
     b = bbox_str(bbox)
     q = f"""[out:json][timeout:200];
 (
@@ -77,11 +111,7 @@ out center tags;"""
     return query(q, bbox=bbox, log=log)["elements"]
 
 
-TILE = 0.25
-
-
 def _tiles(bbox):
-    import math
     s, w, n, e = bbox
     for i in range(math.floor(s / TILE), math.ceil(n / TILE)):
         for j in range(math.floor(w / TILE), math.ceil(e / TILE)):
@@ -89,6 +119,8 @@ def _tiles(bbox):
 
 
 def _ways_tile(bbox, log=None) -> dict:
+    if osm_local.covers(bbox):
+        return osm_local.ways(bbox)
     b = bbox_str(bbox)
     q = f"""[out:json][timeout:280];
 way["highway"]["highway"!~"^(motorway|motorway_link|construction|proposed|bus_guideway|raceway)$"]({b});
@@ -100,6 +132,11 @@ out tags qt;"""
 
 
 def protected_areas(bbox, log=None) -> list[dict]:
+    """Protected areas of one fixed tile."""
+    if osm_local.covers(bbox):
+        # "out geom tags" below gives relations no geometry, so areas mapped as relations have never
+        # counted. Same here until that is fixed for both sources: it changes the chains (ROADMAP.md)
+        return [e for e in osm_local.protected(bbox) if e["type"] == "way"]
     b = bbox_str(bbox)
     q = f"""[out:json][timeout:200];
 (

@@ -11,3 +11,11 @@ def no_analyzer_network(monkeypatch, tmp_path):
 
     monkeypatch.setattr(analyzer, "HISTORY", tmp_path / "analyzer_history.json")
     monkeypatch.setattr(analyzer, "fetch_nodes", offline)
+
+
+@pytest.fixture(autouse=True)
+def no_local_osm(monkeypatch, tmp_path):
+    """Tests never read the real local OpenStreetMap store."""
+    from mcplan import osm_local
+
+    monkeypatch.setattr(osm_local, "STORE", tmp_path / "osm_local")

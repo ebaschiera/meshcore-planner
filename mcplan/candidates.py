@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -148,6 +149,7 @@ def _fresh(path: Path) -> bool:
 
 
 TILE_SECONDS = 30   # typical time to prepare a tile from scratch (Overpass, WorldCover), 2026-12-10
+LOCAL_TILE_SECONDS = 15     # the same with the local OSM store, 2026-12-12
 
 
 def _pad(box, dlat, dlon) -> tuple:
@@ -177,10 +179,14 @@ def tile_sites(tile, max_sac="mountain_hiking", log=None) -> dict:
     path = _cache_path(tile, max_sac)
     if _fresh(path):
         return json.loads(path.read_text())
+    start = time.time()
     data = _build_tile(tile, max_sac, log or (lambda m: None))
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".part")
     tmp.write_text(json.dumps(data))
+    if osm.used_stale(start):     # built on expired OSM data: ready for a day, then asked again
+        old = time.time() - (SITES_MAX_AGE_DAYS - 1) * 86400
+        os.utime(tmp, (old, old))
     tmp.replace(path)
     return data
 
@@ -271,10 +277,11 @@ def build(bbox, max_sac="mountain_hiking", with_dem_points=False, log=None, know
         s, w, n, e = bbox
         keep = keep or (lambda la, lo: s <= la <= n and w <= lo <= e)
     log(f"siti candidati da OSM e DEM (cime, rifugi, tralicci, impianti): {len(tiles)} riquadri...")
-    todo = sum(not _fresh(_cache_path(t, max_sac)) for t in tiles)
+    todo = [t for t in tiles if not _fresh(_cache_path(t, max_sac))]
     if todo:
-        log(f"primo calcolo in questa zona: {todo} riquadri da preparare, circa "
-            f"{max(1, round(todo * TILE_SECONDS / 60))} minuti (dati OpenStreetMap e WorldCover); "
+        secs = sum(LOCAL_TILE_SECONDS if osm.osm_local.covers(t) else TILE_SECONDS for t in todo)
+        log(f"primo calcolo in questa zona: {len(todo)} riquadri da preparare, circa "
+            f"{max(1, round(secs / 60))} minuti (dati OpenStreetMap e WorldCover); "
             "i calcoli successivi nella zona li riusano")
     out = []
     for k, t in enumerate(tiles, 1):
