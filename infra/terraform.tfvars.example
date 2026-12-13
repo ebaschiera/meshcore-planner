@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (not versioned) and fill in the real values
+project_id      = "my-project-id"
+billing_account = "012345-6789AB-CDEF01"
+
+# Optional, with their defaults:
+# region        = "europe-west1"
+# budget_amount = 5

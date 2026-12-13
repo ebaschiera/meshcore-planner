@@ -14,3 +14,11 @@ out/
 .DS_Store
 .idea/
 .vscode/
+
+# Terraform: state and variable values may hold secrets (.terraform.lock.hcl IS versioned)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+crash*.log

@@ -1,0 +1,189 @@
+# Infrastruttura GCP con Terraform
+
+Percorso di studio: portare il planner su Google Cloud a tappe, capendo ogni riga del codice Terraform.
+Il server di casa resta in servizio: nulla di quanto segue lo tocca.
+
+| Tappa | Contenuto | Stato |
+|---|---|---|
+| 1 | Progetto, budget, stato remoto, registro delle immagini | fatta 2026-12-13 |
+| 2 | `mcplan.report` come Cloud Run Job con il bucket montato | |
+| 3 | Web app su Cloud Run che avvia i job | |
+| 4 | Scheduler, segreti, copia del DB del bot | |
+| 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | |
+
+# Tappa 1 — le basi
+
+Alla fine: un progetto GCP con un avviso di spesa, lo stato di Terraform in un bucket e un registro che
+contiene l'immagine del planner. Niente gira ancora, quindi il costo atteso è di pochi centesimi al mese.
+
+Il codice è in questa cartella; la traccia dice **cosa** contiene e **perché**. Per gli argomenti esatti
+usare la [documentazione del provider](https://registry.terraform.io/providers/hashicorp/google/latest/docs).
+
+## 1. Preparazione (a mano, una volta sola)
+
+Terraform ha bisogno di un progetto e di credenziali che esistano già: questa parte resta fuori dal codice.
+
+1. Installare [Terraform](https://developer.hashicorp.com/terraform/install) e
+   [gcloud](https://cloud.google.com/sdk/docs/install) dai repository apt ufficiali.
+2. Creare l'account di fatturazione nella console, poi il progetto. L'ID è unico in tutta Google Cloud e
+   non si può cambiare: evitare nomi personali.
+
+   ```bash
+   gcloud auth login
+   gcloud projects create ID_PROGETTO
+   gcloud billing accounts list
+   gcloud billing projects link ID_PROGETTO --billing-account=ID_FATTURAZIONE
+   gcloud config set project ID_PROGETTO
+   ```
+
+3. Attivare le due API che servono a Terraform per attivare le altre:
+
+   ```bash
+   gcloud services enable serviceusage.googleapis.com cloudresourcemanager.googleapis.com
+   ```
+
+4. Dare le credenziali a Terraform. Sono distinte da quelle di `gcloud auth login`:
+
+   ```bash
+   gcloud auth application-default login
+   gcloud auth application-default set-quota-project ID_PROGETTO
+   ```
+
+Non creare chiavi JSON di service account: non servono, e sono la causa più comune di credenziali perse.
+
+## 2. Struttura della cartella
+
+```
+infra/
+├── versions.tf               versione di Terraform e del provider, più avanti il backend
+├── providers.tf              configurazione del provider google
+├── variables.tf              dichiarazione delle variabili
+├── services.tf               API da attivare
+├── state.tf                  bucket dello stato
+├── registry.tf               registro delle immagini
+├── budget.tf                 avviso di spesa
+├── outputs.tf                valori utili alle tappe dopo
+├── terraform.tfvars          valori veri: NON versionato
+├── terraform.tfvars.example  stessi nomi, valori finti (da versionare)
+└── .terraform.lock.hcl       creato da `init`: da versionare
+```
+
+Terraform legge insieme tutti i `.tf` della cartella: la divisione serve solo a chi legge, e l'ordine
+di creazione dipende dai riferimenti fra le risorse, non dai nomi dei file.
+
+## 3. Cosa contengono i file
+
+### Versioni, provider, variabili
+
+- `required_version` e `required_providers`, con un vincolo `~>` sulla versione maggiore del provider.
+  Domanda: cosa permettono `~> 1.2` e `~> 1.2.3`?
+- Variabili: `project_id`, `region` (default `europe-west1`), `billing_account` (con `sensitive = true`),
+  `budget_amount`. Dare a ognuna tipo e descrizione; provare un blocco `validation` sull'importo.
+- Nel provider, oltre a progetto e regione: `user_project_override = true` e `billing_project`. Senza, con
+  credenziali utente l'API dei budget risponde 403.
+- `default_labels` con un'etichetta come `app = "mcplan"`: rende leggibili i costi.
+
+### API — `google_project_service`
+
+- Una sola risorsa con `for_each` su un insieme: `storage`, `artifactregistry`, `billingbudgets`,
+  `cloudbilling` (tutte `.googleapis.com`).
+- `disable_on_destroy = false`, per non spegnere API usate da altro.
+- Domanda: perché `for_each` e non `count`? Togliere un elemento a metà lista e confrontare i due `plan`.
+
+### Bucket dello stato — `google_storage_bucket`
+
+- Nome unico in tutta Google Cloud, per esempio derivato da `project_id`.
+- `uniform_bucket_level_access`, `public_access_prevention = "enforced"`, versioning attivo.
+- Una `lifecycle_rule` che tiene solo le ultime 10 versioni non correnti.
+- `lifecycle { prevent_destroy = true }`. I due `lifecycle` sono cose diverse: la regola è del bucket,
+  il blocco è un'istruzione per Terraform.
+
+### Registro — `google_artifact_registry_repository`
+
+- Formato `DOCKER`, nella stessa regione in cui girerà Cloud Run.
+- Politiche di pulizia: una `DELETE` per le immagini vecchie e una `KEEP` per le 3 più recenti. La sola
+  `KEEP` non cancella niente: protegge soltanto dalle `DELETE`.
+
+### Budget — `google_billing_budget`
+
+- 5 al mese, nella valuta dell'account di fatturazione. Soglie al 50% e al 100% della spesa reale e al
+  100% di quella prevista.
+- Limitarlo a questo progetto. Il filtro vuole il **numero** del progetto, non l'ID: leggerlo con il data
+  source `google_project`.
+- Guardare `credit_types_treatment`: con i crediti di prova, la spesa al netto dei crediti può restare a
+  zero e l'avviso non partire mai.
+- Il budget **avvisa, non blocca**, e i dati di spesa arrivano in ritardo.
+
+### Dipendenze
+
+Bucket, registro e budget hanno bisogno delle API, ma nessun riferimento lo dice a Terraform: serve
+`depends_on`. Dopo l'attivazione un'API può impiegare qualche minuto: se il primo `apply` fallisce per
+questo, rilanciarlo.
+
+### Output
+
+L'indirizzo del registro (`REGIONE-docker.pkg.dev/PROGETTO/REPOSITORY`) e il nome del bucket.
+
+## 4. Primo `apply`, con lo stato in locale
+
+```bash
+terraform init
+terraform fmt
+terraform validate
+terraform plan -out=tappa1.tfplan
+terraform apply tappa1.tfplan
+```
+
+Controlli sul `plan`, prima di applicarlo:
+
+- [ ] `7 to add, 0 to change, 0 to destroy`: 4 API, bucket, registro, budget. Se il numero è diverso,
+      capire perché. Il data source non conta.
+- [ ] Progetto e regione giusti ovunque.
+- [ ] Bucket con accesso pubblico bloccato e versioning attivo.
+- [ ] Budget con importo, soglie e numero di progetto corretti.
+- [ ] L'ID di fatturazione appare come `(sensitive value)`. Nello stato è comunque in chiaro.
+
+Dopo: un secondo `terraform plan` deve dire `No changes`. Se non lo dice, c'è un valore che Google
+riscrive in altra forma, e va corretto nel codice.
+
+## 5. Spostare lo stato nel bucket
+
+Il bucket dello stato è creato da Terraform, che però ha bisogno di uno stato per crearlo. Si risolve in
+due tempi:
+
+1. Aggiungere in `versions.tf` un blocco `backend "gcs"` con `bucket` e `prefix`. Qui **non si possono usare
+   variabili**: il nome va scritto per esteso o passato con `-backend-config`.
+2. `terraform init -migrate-state`, e confermare la copia.
+3. Verificare: `terraform state list` mostra le risorse, `terraform plan` dice `No changes`, e il file è nel
+   bucket (`gcloud storage ls -r gs://NOME_BUCKET`).
+4. Solo allora cancellare i `terraform.tfstate*` locali.
+
+## 6. Provare il registro
+
+Dalla radice del repository, con `REGISTRO` uguale all'output:
+
+```bash
+gcloud auth configure-docker europe-west1-docker.pkg.dev
+docker build -t REGISTRO/mcplan:tappa1 .
+docker push REGISTRO/mcplan:tappa1
+gcloud artifacts docker images list REGISTRO
+```
+
+Build e push restano fuori da Terraform: nella tappa 5 li farà GitHub Actions.
+
+## 7. Esercizi
+
+1. **Deriva:** cambiare un'etichetta del bucket dalla console, poi `terraform plan`. Cosa propone, e perché?
+2. **Sostituzione:** cambiare la regione del bucket nel codice e fare solo `plan`. Cercare
+   `forces replacement` e vedere come interviene `prevent_destroy`. Poi annullare la modifica.
+3. **Rinomina:** cambiare il nome Terraform del registro. Il `plan` vuole distruggere e ricreare: evitarlo
+   con un blocco `moved`.
+4. **Stato:** `terraform state show` sul budget: quali valori non andrebbero mai pubblicati?
+
+## 8. Finito quando
+
+- [x] `terraform plan` dice `No changes` con lo stato nel bucket.
+- [x] L'immagine è nel registro.
+- [x] Il budget esiste con importo, periodo e soglie giusti (`gcloud billing budgets list`).
+- [x] `git status` non mostra stato, `.tfvars` o `.tfplan`, ma mostra `.terraform.lock.hcl`.
+- [ ] So spiegare a cosa servono stato, lock file e `depends_on`.
