@@ -66,7 +66,7 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    che non ha filtri d'ingresso, e renderlo sordo ai link deboli. I tralicci sono classificati dai tag
    OSM `communication:*`; le verifiche fatte a mano stanno in `config/transmitters.toml`.
    I siti si costruiscono e si salvano **per riquadro** di 0,25° (`candidates.tile_sites`,
-   `cache/sites/`, 30 giorni), con tutti i tipi e senza le regole dello scenario. Ogni riquadro
+   `cache/sites/`, 35 giorni), con tutti i tipi e senza le regole dello scenario. Ogni riquadro
    guarda anche i dintorni: ~10 km per distanze da rifugi e impianti e per i tralicci, ~13 km di rete
    sentieri per l'accesso. I filtri (tempo a piedi, bosco, discrezione, trasmettitori noti) si
    applicano dopo, quindi scenari diversi riusano gli stessi riquadri. I massimi locali del DEM
@@ -197,7 +197,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | [Mappa MeshCore](https://map.meshcore.io) `api/v1/nodes` | repeater esistenti, posizioni dichiarate, ultima ricezione | `cache/nodes.json`, 24 h |
 | [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/) (AWS open data) | profili, quote, accessibilità, rilievo del report | `cache/dem/` |
 | [Mapterhorn](https://mapterhorn.com/attribution) (terreno nudo da fonti aperte: TINITALY 10 m, LiDAR regionali e nazionali 1–5 m) | pendenza dell'ultimo tratto verso i siti | `cache/dem_fine/` |
-| OpenStreetMap, estratti [Geofabrik](https://download.geofabrik.de/europe.html) (Nord e Centro Italia, Austria, Slovenia, Svizzera) | candidati, strade, sentieri, impianti, aree protette | `cache/osm_local/`, si aggiorna a mano (vedi sotto) |
+| OpenStreetMap, estratti [Geofabrik](https://download.geofabrik.de/europe.html) (Italia senza le isole, Austria, Slovenia, Svizzera) | candidati, strade, sentieri, impianti, aree protette | `cache/osm_local/`, aggiornamento mensile con cron (vedi sotto) |
 | OpenStreetMap via Overpass (più endpoint con failover) | gli stessi dati fuori dalla zona degli estratti | `cache/osm/`, 30 giorni; se Overpass non risponde valgono anche i dati scaduti |
 | [ESA WorldCover 2021](https://esa-worldcover.org) (COG remoto) | copertura del suolo, esclusione dei siti nel bosco (entro 30 m), avviso di bosco vicino (entro 100 m) | `cache/landcover/` |
 | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/) `seriescalc` (SARAH3, orizzonte da DEM) | produzione fotovoltaica oraria | `cache/solar/` |
@@ -221,12 +221,35 @@ file.
 Dove l'archivio copre per intero la zona chiesta, il planner non interroga Overpass; altrove, e se
 l'archivio manca, sì. Per aggiornare i dati si rilancia il comando, per esempio una volta al mese:
 riscarica solo gli estratti cambiati e sostituisce l'archivio quando il nuovo è completo, senza fermare la
-web app. I siti già pronti in `cache/sites/` restano validi fino alla loro scadenza. Altre regioni con
+web app. I siti già pronti in `cache/sites/` restano validi
+fino alla loro scadenza, o finché non li rifà `mcplan.prepare` (vedi sotto). Altre regioni con
 `--regions`, usando i percorsi di Geofabrik sotto `europe/`: vanno elencate tutte, comprese quelle di
 default, perché l'archivio viene rifatto da zero. Si lancia sull'host, non nel container, che non ha
-né `pyosmium` né abbastanza memoria: la preparazione richiede circa 20 minuti, 2,7 GB di RAM e 5 GB di disco
-(3,3 GB di estratti, 1,4 GB di archivio), più lo scaricamento. San Marino e Liechtenstein non sono negli
+né `pyosmium` né abbastanza memoria: la preparazione richiede circa 20 minuti, 2,7 GB di RAM e 5,5 GB di disco
+(3,7 GB di estratti, 1,6 GB di archivio), più lo scaricamento. San Marino e Liechtenstein non sono negli
 estratti: i riquadri che li toccano passano da Overpass.
+
+### Preparazione in anticipo e aggiornamento mensile
+
+```bash
+.venv/bin/python -m mcplan.prepare       # siti candidati di tutti i riquadri dell'archivio
+scripts/update_local_data.sh             # estratti, archivio e siti: quello che lancia cron
+```
+
+`mcplan.prepare` costruisce i siti dei riquadri mancanti, scaduti o più vecchi dell'archivio, e scarica una
+volta sola terreno e copertura del suolo. Un calcolo che cade tutto lì dentro salta la preparazione. Se si
+interrompe, riparte da dove era. Usa tre processi da circa 1 GB (`--workers`); da zero richiede 35-40 minuti. Non interroga mai
+Overpass: lascia ai singoli calcoli i riquadri sulla costa e sui confini, che hanno bisogno di vicini non
+coperti dall'archivio. Prepara la difficoltà dei sentieri di default (T2): con un'altra scelta nel
+modulo i riquadri si calcolano al momento, sempre dall'archivio.
+
+Aggiornamento automatico, nel crontab dell'utente sull'host (non nel container):
+
+```
+30 0 1 * * /percorso/meshcore-planner/scripts/update_local_data.sh
+```
+
+Scrive in `cache/update_local_data.log`. Se uno scaricamento fallisce resta in uso l'archivio precedente.
 
 ## Installazione
 
@@ -340,6 +363,8 @@ mcplan/
   access.py        accessibilità a piedi
   landcover.py     ESA WorldCover
   candidates.py    siti candidati
+  prepare.py       siti di tutti i riquadri dell'archivio, in anticipo
+  files.py         scrittura sicura dei file in cache
   rf.py            trasmettitori vicini e rischio di desensibilizzazione
   search.py        ricerca e ordinamento delle catene
   solar.py         simulazione solare invernale
@@ -349,6 +374,7 @@ mcplan/
   negatives.py     negativi deboli dal bot, capacità discriminante
   measurements.py  validazione delle misure sul campo
   fieldbot.py      estrazione dal DB del bot di una prova sul campo in solitaria
+scripts/           aggiornamento mensile dei dati locali (cron)
 config/            scenari TOML e trasmettitori verificati (transmitters.toml)
 data/              misure e risultati di taratura versionati
 tests/             pytest (senza rete: le sorgenti esterne sono simulate)

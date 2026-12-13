@@ -53,6 +53,9 @@ storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.
 - Nella zona coperta da `cache/osm_local/` (`osm_local.covers`) i dati OSM vengono da lì, non da Overpass:
   se cambia una selezione nelle query di `osm.py` va cambiata anche in `osm_local.py`, e l'archivio va
   rifatto con `python -m mcplan.osm_local --no-download` (sull'host, mai nel container).
+- `scripts/update_local_data.sh` gira da cron il giorno 1 di ogni mese dalla copia di lavoro, non dal
+  container: rifà l'archivio e i siti (`mcplan.prepare`). Dopo aver incrementato `SITES_VERSION` o
+  `access.CACHE_VERSION` rilanciare `python -m mcplan.prepare`, altrimenti i riquadri si rifanno uno a uno.
 - Overpass è lento e a volte rifiuta: `osm.py` ha failover tra endpoint, non aggiungere retry aggressivi.
 
 ## Messa in servizio

@@ -15,6 +15,8 @@ import numpy as np
 import rasterio
 from scipy.ndimage import map_coordinates
 
+from .files import replacing
+
 CACHE = Path(os.environ.get("MCPLAN_CACHE", Path(__file__).resolve().parent.parent / "cache")) / "dem"
 URL = "https://copernicus-dem-30m.s3.amazonaws.com/{n}/{n}.tif"
 
@@ -34,17 +36,14 @@ def _tile_path(lat_i: int, lon_i: int) -> Path | None:
     if missing.exists():
         return None
     if not p.exists():
-        CACHE.mkdir(parents=True, exist_ok=True)
-        tmp = p.with_suffix(".part")
         try:
-            urllib.request.urlretrieve(URL.format(n=name), tmp)
+            with replacing(p) as tmp:
+                urllib.request.urlretrieve(URL.format(n=name), tmp)
         except urllib.error.HTTPError as e:
-            tmp.unlink(missing_ok=True)
             if e.code != 404:
                 raise
             missing.touch()
             return None
-        tmp.rename(p)
     return p
 
 
@@ -58,9 +57,8 @@ def _tile(lat_i: int, lon_i: int):
     with rasterio.open(tif) as ds:
         t = ds.transform
         if not npy.exists():
-            tmp = npy.with_suffix(".part.npy")
-            np.save(tmp, ds.read(1).astype(np.float32))
-            tmp.rename(npy)
+            with replacing(npy) as tmp, open(tmp, "wb") as f:
+                np.save(f, ds.read(1).astype(np.float32))
     arr = np.load(npy, mmap_mode="r")   # shared page cache across worker processes
     # pixel (0,0) centre
     west = t.c + t.a / 2
@@ -107,13 +105,10 @@ def _fine_tile(z: int, x: int, y: int) -> np.ndarray:
     p = FINE_CACHE / f"{z}_{x}_{y}.webp"
     missing = p.with_suffix(".missing")
     if not p.exists() and not missing.exists():
-        FINE_CACHE.mkdir(parents=True, exist_ok=True)
         try:
             req = urllib.request.Request(FINE_URL.format(z=z, x=x, y=y), headers={"User-Agent": "python-urllib"})
-            with urllib.request.urlopen(req, timeout=30) as r:
-                tmp = p.with_suffix(".part")
+            with replacing(p) as tmp, urllib.request.urlopen(req, timeout=30) as r:
                 tmp.write_bytes(r.read())
-                tmp.rename(p)
         except urllib.error.HTTPError as e:
             if e.code != 404 or z <= FINE_MIN_ZOOM:
                 raise

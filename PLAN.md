@@ -1135,3 +1135,23 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 - San Marino non è in nessun estratto Geofabrik: i riquadri che lo toccano restano a Overpass.
 - Sul bordo sud i parchi nazionali del Gran Sasso e d'Abruzzo hanno il contorno incompleto e vengono
   ignorati: i siti lì dentro possono non risultare protetti. Servirebbe anche l'estratto `italy/sud`.
+
+### 2026-12-13: Italia del Sud, riquadri pronti in anticipo, aggiornamento mensile
+
+- Aggiunto l'estratto `italy/sud`. Archivio: 741 riquadri con strade o sentieri, 9,9 milioni di vie, 1,6 GB.
+  I parchi del Gran Sasso e d'Abruzzo ora hanno il contorno completo e contano. Sicilia e Sardegna restano
+  fuori.
+- `mcplan.prepare` costruisce in anticipo i siti di 566 riquadri: 105.807 siti, nessun riquadro fallito e
+  nessuna richiesta a Overpass, meno di 40 minuti in tutto con tre processi. Copertura del suolo 5,4 GB,
+  terreno 9,7 GB, terreno fine 2,1 GB.
+- Restano ai singoli calcoli 175 riquadri su costa e confini: la rete sentieri di un riquadro si calcola
+  con i vicini, che lì l'archivio non copre.
+- Mirano → Urbino: 51 s invece di 6 min 23 s. Scenari Santa Fosca, Spiz Zuel, Crot, Mirano → Santa Fosca e
+  Mirano → Urbino: catene e margini identici. Motore invariato (5.2).
+- Cron sull'host il giorno 1 di ogni mese (`scripts/update_local_data.sh`). I siti valgono 35 giorni
+  invece di 30, per coprire un mese intero.
+- I file in cache si scrivono con un nome temporaneo unico (`files.replacing`): più processi, o l'host e il
+  container, possono scaricare lo stesso file senza rovinarlo. Un riquadro costruito senza il terreno fine
+  vale un giorno solo.
+- `max_tasks_per_child` di `ProcessPoolExecutor` blocca il pool in Python 3.12.3 quando i processi
+  arrivano al limite: la prima preparazione si è fermata così dopo 120 riquadri. Non usarlo.

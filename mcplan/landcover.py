@@ -14,6 +14,8 @@ import numpy as np
 import rasterio
 from rasterio.windows import from_bounds
 
+from .files import replacing
+
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "cache" / "landcover"
 URL = ("/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/"
@@ -60,7 +62,8 @@ def _window(bbox: tuple) -> tuple:
                 h, wd = arr.shape
                 h, wd = min(h, height - r0), min(wd, width - c0)
                 out[r0:r0 + h, c0:c0 + wd] = arr[:h, :wd]
-    np.save(p, out)
+    with replacing(p) as tmp, open(tmp, "wb") as f:
+        np.save(f, out)
     return out, w, n, res
 
 

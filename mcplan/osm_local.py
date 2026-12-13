@@ -32,7 +32,8 @@ ROOT = Path(__file__).resolve().parent.parent
 STORE = ROOT / "cache" / "osm_local"
 PBF = ROOT / "cache" / "osm_pbf"
 GEOFABRIK = "https://download.geofabrik.de/europe/"
-REGIONS = ["italy/nord-est", "italy/nord-ovest", "italy/centro", "austria", "slovenia", "switzerland"]
+REGIONS = ["italy/nord-est", "italy/nord-ovest", "italy/centro", "italy/sud",
+           "austria", "slovenia", "switzerland"]
 TILE = 0.25
 FORMAT = 1          # bump when the layout changes: an older store is ignored
 

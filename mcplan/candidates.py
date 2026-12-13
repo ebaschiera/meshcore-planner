@@ -14,6 +14,7 @@ from shapely.geometry import Point
 from scipy.ndimage import maximum_filter, minimum_filter
 
 from . import access, dem, landcover, osm, osm_local, rf
+from .files import replacing
 
 INFRA_KINDS = {"aerialway", "comm_tower", "mast", "alpine_hut", "wilderness_hut", "shelter", "hut",
                "observation_tower"}
@@ -114,7 +115,7 @@ def dem_points(bbox, step_m=100.0, window_m=900.0, min_relief_m=40.0) -> list[Si
 # Sites are built and cached per fixed OSM tile (osm.TILE), so that a corridor of any length needs
 # memory for one tile at a time and a second calculation in the same area reuses every tile ready.
 SITES_VERSION = 3           # bump when what a cached tile holds, or how it is computed, changes
-SITES_MAX_AGE_DAYS = 30     # as the OSM cache
+SITES_MAX_AGE_DAYS = 35     # more than a month: prepare.py rebuilds them monthly
 FEAT_PAD = 0.1              # deg of latitude around a tile: neighbours for de-duplication, distances
                             # to huts and lifts, transmitters (longitude: scaled by FEAT_LON)
 FEAT_LON = 1.4
@@ -160,21 +161,20 @@ def tree_share(lat: float, lon: float, r_m: float) -> float:
     return landcover.around(_landcover_box(tile), lat, lon, r_m)[1]
 
 
-def tile_sites(tile, max_sac="mountain_hiking", log=None) -> dict:
+def tile_sites(tile, max_sac="mountain_hiking", log=None, rebuild=False) -> dict:
     """Candidate sites of one tile, every kind included (DEM points too) and without the rules of a
     scenario: {"sites": [Site fields], "tx": [OSM transmitters within FEAT_PAD]}. Cached on disk."""
     path = _cache_path(tile, max_sac)
-    if _fresh(path):
+    if _fresh(path) and not rebuild:
         return json.loads(path.read_text())
     start = time.time()
     data = _build_tile(tile, max_sac, log or (lambda m: None))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".part")
-    tmp.write_text(json.dumps(data))
-    if osm.used_stale(start):     # built on expired OSM data: ready for a day, then asked again
-        old = time.time() - (SITES_MAX_AGE_DAYS - 1) * 86400
-        os.utime(tmp, (old, old))
-    tmp.replace(path)
+    with replacing(path) as tmp:
+        tmp.write_text(json.dumps(data))
+        # built on expired OSM data or without the fine terrain: ready for a day, then asked again
+        if osm.used_stale(start) or data.get("coarse"):
+            old = time.time() - (SITES_MAX_AGE_DAYS - 1) * 86400
+            os.utime(tmp, (old, old))
     return data
 
 
@@ -222,6 +222,7 @@ def _build_tile(tile, max_sac, log) -> dict:
         except OSError as err:        # one refusal is enough: no waiting on it for every site
             log(f"modello fine del terreno non disponibile ({err}): pendenze dal DSM a 30 m")
             fine = False
+            out["coarse"] = True
             x.approach = am.approach(x.lat, x.lon, fine)
         if len(lift_xy):
             x.winter_lift_km = float(np.min(np.hypot(*(lift_xy - p).T)) / 1000)
