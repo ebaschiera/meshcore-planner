@@ -14,6 +14,9 @@ out/
 .DS_Store
 .idea/
 .vscode/
+# Editor temporary files: they may hold a copy of an ignored file, such as terraform.tfvars
+*.sw[a-p]
+*~
 
 # Terraform: state and variable values may hold secrets (.terraform.lock.hcl IS versioned)
 .terraform/
