@@ -30,3 +30,15 @@ variable "budget_amount" {
     error_message = "The budget must be a whole number, at least 1."
   }
 }
+
+# The default is versioned on purpose: the git history says which image ran, and since when
+variable "image_digest" {
+  description = "Digest of the planner image to run, printed at the end of `docker push`."
+  type        = string
+  default     = "sha256:ef9b4cc7c2086cd308ce5af388f056cf9be6a95eec8d46f011c2f0ccfb8d450f" # tappa2
+
+  validation {
+    condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
+    error_message = "The digest must be sha256: followed by 64 hexadecimal digits (not a tag, not the local image ID)."
+  }
+}

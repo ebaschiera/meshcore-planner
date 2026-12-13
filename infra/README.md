@@ -6,7 +6,7 @@ Il server di casa resta in servizio: nulla di quanto segue lo tocca.
 | Tappa | Contenuto | Stato |
 |---|---|---|
 | 1 | Progetto, budget, stato remoto, registro delle immagini | fatta 2026-12-13 |
-| 2 | `mcplan.report` come Cloud Run Job con il bucket montato | in corso |
+| 2 | `mcplan.report` come Cloud Run Job con il bucket montato | fatta 2026-12-13 |
 | 3 | Web app su Cloud Run che avvia i job | |
 | 4 | Scheduler, segreti, copia del DB del bot | |
 | 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | |
@@ -235,3 +235,54 @@ fatti con il DB intero.
 Dal 2026-12-13 il planner lo segnala con `ATTENZIONE` nel log e in testa al report, se la tabella manca o è
 vuota, e fa lo stesso per i dati dell'analyzer. Non si accorge invece di dati parziali o vecchi.
 Ogni modifica all'estratto va quindi verificata confrontando i report, non guardando se il job finisce.
+
+## 3. Cosa contengono i file
+
+- `services.tf`: si aggiungono le API di Cloud Run e IAM.
+- `data.tf`: due bucket. `cache` contiene solo dati pubblici e ricostruibili; `jobs` contiene scenari, estratto
+  del bot, storico dell'analyzer e report, quindi coordinate private. `deletion_policy = "PREVENT"` li protegge
+  anche se si cancella il blocco dal codice.
+- `identity.tf`: il service account del job, che può leggere e scrivere oggetti nei due bucket e nient'altro.
+- `job.tf`: il Cloud Run Job, 4 vCPU e 4 GiB, al massimo 30 minuti e nessun nuovo tentativo.
+- `variables.tf`: il digest dell'immagine. Cambiarlo e fare `apply` è il modo di aggiornare il planner.
+
+Anche `cache` è scrivibile: il planner riscarica l'elenco dei repeater (`nodes.json`) quando ha più di 24 ore.
+
+## 4. Applicare
+
+```bash
+terraform plan -out=tappa2.tfplan
+terraform apply tappa2.tfplan
+```
+
+- [x] `9 to add, 0 to change, 0 to destroy`: 2 API, 2 bucket, cartella `out/`, service account, 2 permessi, job.
+
+## 5. Caricare i dati e lanciare
+
+`CACHE` è una cartella con i soli file necessari, `JOBS` contiene `config/`, `bot/` e `analyzer/`.
+
+```bash
+gcloud storage rsync -r CACHE gs://meshcore-planner-cache
+gcloud storage rsync -r JOBS gs://meshcore-planner-jobs
+gcloud run jobs execute mcplan-report --region europe-west1 --wait
+gcloud storage cp gs://meshcore-planner-jobs/out/scenario_santa_fosca.html .
+```
+
+Per confrontare il risultato con quello di casa, lanciare i due calcoli lo stesso giorno e con gli stessi dati:
+l'elenco dei repeater e l'ora influiscono sulla rete di partenza.
+
+## 6. Prima esecuzione (2026-12-13)
+
+Santa Fosca, immagine `tappa2`, dati letti direttamente dai bucket montati:
+
+| | Cloud Run (4 vCPU, 4 GiB) | Casa (container, 4 CPU) |
+|---|---|---|
+| Preparazione e avvio del container | 33 s | - |
+| Calcolo | 73 s | 36 s |
+| Totale dalla richiesta alla fine | 110 s | 36 s |
+
+- Il report è identico, byte per byte, a quello calcolato in casa con gli stessi dati.
+- Nel calcolo la verifica solare prende 21 s e il rilievo ombreggiato 9 s.
+- Contando 97 s a pagamento (da `startTime` a `completionTime`, stima prudente) sono 388 vCPU-secondi: circa 600
+  esecuzioni al mese nella quota gratuita, poi meno di 0,01 $ l'una. Il costo vero va letto in Fatturazione.
+- Non serve copiare i dati in RAM: leggere i DEM dal bucket è più lento, ma non blocca il calcolo.

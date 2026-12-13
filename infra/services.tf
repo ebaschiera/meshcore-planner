@@ -5,6 +5,8 @@ locals {
     "artifactregistry.googleapis.com",
     "billingbudgets.googleapis.com",
     "cloudbilling.googleapis.com",
+    "iam.googleapis.com",
+    "run.googleapis.com",
     "storage.googleapis.com",
   ])
 }

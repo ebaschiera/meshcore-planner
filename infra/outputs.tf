@@ -7,3 +7,13 @@ output "state_bucket" {
   description = "Bucket for the gcs backend block."
   value       = google_storage_bucket.tfstate.name
 }
+
+output "data_buckets" {
+  description = "Buckets mounted by the planner job."
+  value       = { for name, bucket in google_storage_bucket.data : name => bucket.name }
+}
+
+output "run_job" {
+  description = "Command that runs the planner job and waits for it."
+  value       = "gcloud run jobs execute ${google_cloud_run_v2_job.planner.name} --region ${var.region} --wait"
+}
