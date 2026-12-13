@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import json
 import math
+import threading
 import time
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Mapping
 from pathlib import Path
+
+from .files import replacing
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "cache" / "nodes.json"
@@ -37,17 +40,46 @@ class FreshnessWindow:
         return window
 
 
-def fetch(max_age_h: float = 24) -> list[dict]:
+def _download(max_age_h: float) -> None:
+    """Bring CACHE up to date when it is missing or too old."""
     if CACHE.exists() and time.time() - CACHE.stat().st_mtime < max_age_h * 3600:
-        return json.loads(CACHE.read_text())
-    CACHE.parent.mkdir(parents=True, exist_ok=True)
+        return
     req = urllib.request.Request(URL, headers={"User-Agent": "mcplan/0.1"})
     with urllib.request.urlopen(req, timeout=120) as r:
         data = r.read()
-    tmp = CACHE.with_suffix(".part")
-    tmp.write_bytes(data)
-    tmp.rename(CACHE)
-    return json.loads(data)
+    with replacing(CACHE) as tmp:      # the web app and a calculation may refresh it at the same time
+        tmp.write_bytes(data)
+
+
+def fetch(max_age_h: float = 24) -> list[dict]:
+    _download(max_age_h)
+    return json.loads(CACHE.read_text())
+
+
+_index: tuple[float, list[dict]] | None = None
+_index_lock = threading.Lock()
+
+
+def repeater_index(max_age_h: float = 24) -> list[dict]:
+    """The repeaters of the map, kept in memory until the file changes: for the web app, which asks for
+    them at every move of the map. Reading the whole file takes 600 MB: other nodes and the fields nobody
+    uses here are dropped while parsing."""
+    global _index
+
+    def keep(d: dict):
+        if "public_key" not in d:
+            return d                   # a dict inside a node
+        if d.get("type") != REPEATER or not d.get("adv_lat"):
+            return None
+        return {k: d.get(k) for k in ("public_key", "type", "adv_name", "adv_lat", "adv_lon",
+                                      "updated_date", "last_advert")}
+
+    with _index_lock:
+        _download(max_age_h)
+        changed = CACHE.stat().st_mtime
+        if _index is None or _index[0] != changed:
+            _index = changed, [n for n in json.loads(CACHE.read_bytes(), object_hook=keep) if n]
+        return _index[1]
 
 
 def _parse_time(value: str | None) -> datetime | None:
@@ -95,13 +127,14 @@ def freshness(last_advert: str, now: datetime | None = None,
 def repeaters(bbox=(43.5, 10.5, 47.2, 14.2), *,
               window: FreshnessWindow | Mapping | None = None,
               include_freshness: set[str] | frozenset[str] | None = None,
-              now: datetime | None = None) -> list[dict]:
-    """Repeaters inside bbox, optionally filtered by relative freshness class."""
+              now: datetime | None = None, nodes: list[dict] | None = None) -> list[dict]:
+    """Repeaters inside bbox, optionally filtered by relative freshness class. ``nodes``: where to look,
+    the whole map by default."""
     la0, lo0, la1, lo1 = bbox
     window = window if isinstance(window, FreshnessWindow) else FreshnessWindow.from_mapping(window)
     now = now or datetime.now(timezone.utc)
     out = []
-    for n in fetch():
+    for n in fetch() if nodes is None else nodes:
         if n.get("type") != REPEATER or not n.get("adv_lat"):
             continue
         if not (la0 < n["adv_lat"] < la1 and lo0 < n["adv_lon"] < lo1):

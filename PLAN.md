@@ -1177,3 +1177,13 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 - Fermando il servizio, il calcolo in corso si chiude con un errore chiaro e non restano processi.
 - Nel cloud: Santa Fosca in 67 s (117 s dalla richiesta alla fine), report identico byte per byte a quello di casa.
   L'avvio dalla web app verso Cloud Run è provato solo con risposte simulate: si prova col passo 3.4.
+
+### 2026-12-13: la web app su Google Cloud, su invito
+
+- La web app è in servizio su Cloud Run dietro IAP, per ora con un solo account invitato. Primo calcolo avviato
+  dalla pagina: 11 s dalla richiesta all'avvio, 137 s di calcolo, report aperto dal browser. La firma di Google è
+  verificata con un accesso vero; il secondo calcolo contemporaneo viene rifiutato.
+- L'elenco dei repeater (60 MB) si legge una volta e resta in memoria ridotto: 8 ms a richiesta invece di 0,9 s, e
+  picco di 0,3 GB invece di 0,6. Stessi repeater in tutta Europa. Vale anche in casa.
+- Da risolvere prima di invitare altri (passo 3.6): elenco dei calcoli lento, zona della mappa nei log.
+- Nel cloud ci sono solo i dati della zona di Santa Fosca (passo 3.5). Motore invariato (5.2).

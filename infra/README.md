@@ -297,9 +297,9 @@ Deciso il 2026-12-13: si entra solo su invito, con un account Google. Gli inviti
 | 3.1 | Prova di IAP con una pagina di esempio | fatta 2026-12-13 |
 | 3.2 | App: proprietario, visibilità e limiti dei calcoli (provabile in casa) | fatta 2026-12-13, in servizio col 3.4 |
 | 3.3 | App: il calcolo diventa un comando separato, avviato in locale o come Cloud Run Job | fatta 2026-12-13 |
-| 3.4 | La web app prende il posto della pagina di esempio | |
+| 3.4 | La web app prende il posto della pagina di esempio | fatta 2026-12-13 |
 | 3.5 | Dati delle altre zone, e messaggio chiaro dove mancano | |
-| 3.6 | Informativa, cancellazione automatica, primi inviti | |
+| 3.6 | Velocità dell'elenco, posizione nei log, informativa, cancellazione automatica, primi inviti | |
 
 ## 1. Prova di IAP
 
@@ -364,12 +364,9 @@ dentro. Ora è un comando, `python -m mcplan.jobs ID`, uguale in casa e nel clou
 - Il log si scrive ogni 3 secondi: un bucket non sa aggiungere righe, ogni volta si riscrive il file intero.
 - Nei log di Cloud Run finisce solo l'ID, mai nomi o coordinate.
 
-Variabili: `MCPLAN_OUT` (cartella con `jobs/` e `users/`), `MCPLAN_LOG_EVERY_S`, e per la web app nel passo 3.4
+Variabili: `MCPLAN_OUT` (cartella con `jobs/` e `users/`), `MCPLAN_LOG_EVERY_S`, e per la web app
 `MCPLAN_CLOUD_JOB` (`projects/PROGETTO/locations/REGIONE/jobs/mcplan-report`). Senza quest'ultima, su Cloud Run la
 web app non parte.
-
-Da fare nel passo 3.4: montare i bucket nella web app con `metadata-cache-ttl-secs=0`, altrimenti vede gli stati
-con un minuto di ritardo, e darle sul solo job i ruoli `run.jobsExecutorWithOverrides` e `run.viewer`.
 
 ### Prova nel cloud
 
@@ -401,7 +398,51 @@ creato, quando e con quale ID.
 
 Usare `-lock=false` per aggirarlo va bene solo per leggere, mai per un `apply`.
 
-## 4. Limiti iniziali
+## 4. La web app al posto della pagina di esempio
+
+Tutto in `web.tf`:
+
+- **Stessa immagine del job.** Il servizio la prende dal job: un solo digest da aggiornare, mai due versioni diverse.
+- **Due permessi.** Leggere e scrivere oggetti nei due bucket; avviare il job scegliendo il calcolo
+  (`run.jobsExecutorWithOverrides`) e leggerne l'esito (`run.viewer`). Gli ultimi due valgono solo su quel job.
+- **Variabili.** `MCPLAN_IAP_AUDIENCE` dice a quale servizio deve essere destinata la firma di IAP.
+- **Bucket montati** come nel job, con `metadata-cache-ttl-secs=0` su `jobs`: altrimenti l'app può vedere lo stato
+  di un calcolo con un minuto di ritardo.
+- **1 GiB di memoria.** L'elenco dei repeater pesa 60 MB e leggerlo tutto a ogni spostamento della mappa ne
+  occupava 600: ora l'app lo legge una volta e tiene solo quello che serve. Picco misurato: 0,4 GB.
+
+```bash
+docker push europe-west1-docker.pkg.dev/meshcore-planner/mcplan/mcplan:tappa34   # poi il digest in variables.tf
+terraform plan -out=tappa34.tfplan
+terraform apply tappa34.tfplan
+```
+
+Se il servizio non parte perché i permessi sui bucket non sono ancora attivi, aspettare un minuto e rifare `plan` e
+`apply`.
+
+- [x] `4 to add, 2 to change, 0 to destroy`: quattro permessi, il servizio e l'immagine del job.
+- [x] Un account invitato vede la web app e la mappa con i repeater.
+- [x] Senza accesso si finisce ancora alla pagina di login di Google.
+- [x] Un calcolo avviato dalla pagina arriva al report, e il conteggio del giorno sale.
+- [x] Un secondo calcolo mentre il primo è in corso viene rifiutato, e non conta.
+- [ ] Con un secondo account invitato: il calcolo privato non si vede, quello condiviso sì.
+- [x] `terraform plan` dice `No changes`.
+
+Per ora la cache nel cloud copre solo la zona di Santa Fosca: altrove il calcolo scarica i dati da solo, ci mette
+molto di più e può superare i 30 minuti. Se ne occupa il passo 3.5.
+
+### Prima di invitare altri
+
+La prima prova vera (2026-12-13) ha mostrato due problemi, da risolvere nel passo 3.6:
+
+- **L'elenco dei calcoli rallenta con il numero di calcoli.** Con due calcoli in archivio ci mette 0,9 s, perché
+  legge dal bucket un file alla volta; avviarne uno ci mette 3,8 s, anche per il controllo dei limiti. I calcoli
+  finiti non cambiano più: basta tenerne lo stato in memoria e leggere gli altri in parallelo.
+- **La zona guardata sulla mappa finisce nei log.** L'indirizzo delle richieste dei repeater contiene i bordi della
+  mappa, e Cloud Run registra gli indirizzi: ingrandendo su una casa se ne registra la posizione. Va mandato un
+  riquadro arrotondato, o fuori dall'indirizzo.
+
+## 5. Limiti iniziali
 
 Un calcolo alla volta e 10 al giorno per persona, 3 in contemporanea in tutto. Cancellare un calcolo non lo
 restituisce. Si cambiano con `MCPLAN_MAX_ACTIVE_PER_USER`, `MCPLAN_MAX_PER_DAY` e `MCPLAN_MAX_ACTIVE`; in casa non

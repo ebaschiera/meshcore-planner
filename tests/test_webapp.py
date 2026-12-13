@@ -182,3 +182,27 @@ def test_new_repeater_height_is_a_parameter():
     cfg = make_cfg(JobParams(lat=46.0, lon=12.0, repeater_h_agl=2.5))
     assert cfg["hardware"]["p1pro"]["h_agl"] == 2.5
     assert cfg["hardware"]["existing"]["h_agl"] == 3.0      # the repeaters of the map do not move
+
+
+def test_repeater_index_matches_the_map_and_follows_the_file(tmp_path, monkeypatch):
+    import json
+    import os
+
+    from mcplan import nodes
+
+    now = "2026-12-13T10:00:00Z"
+    rep = {"type": 2, "adv_lat": 46.0, "adv_lon": 12.0, "updated_date": now, "last_advert": now, "params": {"freq": 869.6}, "link": "x"}
+    data = [{**rep, "public_key": "aa", "adv_name": "R1"}, {**rep, "public_key": "bb", "adv_name": "C", "type": 1},
+            {**rep, "public_key": "cc", "adv_name": "no position", "adv_lat": None},
+            {**rep, "public_key": "dd", "adv_name": "R2", "adv_lon": 12.5}]
+    monkeypatch.setattr(nodes, "CACHE", tmp_path / "nodes.json")
+    monkeypatch.setattr(nodes, "_index", None)
+    nodes.CACHE.write_text(json.dumps(data))
+    box = (45, 11, 47, 13)
+    full, light = nodes.repeaters(box), nodes.repeaters(box, nodes=nodes.repeater_index())
+    assert [n["adv_name"] for n in light] == ["R1", "R2"]
+    assert [{k: n[k] for k in light[0]} for n in full] == light
+    assert nodes.repeater_index() is nodes.repeater_index()      # read once
+    nodes.CACHE.write_text(json.dumps(data[:1]))
+    os.utime(nodes.CACHE, (os.stat(nodes.CACHE).st_mtime - 60,) * 2)
+    assert len(nodes.repeater_index()) == 1                      # a new file is noticed

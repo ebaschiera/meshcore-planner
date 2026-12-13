@@ -347,7 +347,8 @@ def repeaters(s: float, w: float, n: float, e: float):
         return []
     out = []
     for r in nodes_mod.repeaters((s, w, n, e),
-                                 include_freshness={"active", "dormant", "unknown"}):
+                                 include_freshness={"active", "dormant", "unknown"},
+                                 nodes=nodes_mod.repeater_index()):
         out.append({"key": r["public_key"][:16], "name": r["adv_name"].replace("�", ""),
                     "lat": r["adv_lat"], "lon": r["adv_lon"],
                     "freshness": r["freshness"], "last": r["last_heard"][:10]})

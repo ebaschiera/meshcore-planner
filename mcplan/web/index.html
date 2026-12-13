@@ -248,8 +248,7 @@ async function loadRepeaters() {
   if (map.getZoom() < 8) { reps.clearLayers(); return; }
   const b = map.getBounds();
   try {
-    const r = await fetch(`/api/repeaters?s=${b.getSouth()}&w=${b.getWest()}&n=${b.getNorth()}&e=${b.getEast()}`);
-    const list = await r.json();
+    const list = await api(`/api/repeaters?s=${b.getSouth()}&w=${b.getWest()}&n=${b.getNorth()}&e=${b.getEast()}`);
     reps.clearLayers();
     for (const n of list) {
       const c = n.freshness === "active" ? css("--exist") : css("--dorm");
@@ -391,8 +390,10 @@ for (const id of ["lat", "lon"]) $("#" + id).addEventListener("change", () => {
 
 // jobs
 let polling = null;
-async function api(path, opt) {
-  const r = await fetch(path, opt);
+async function api(path, opt = {}) {
+  // with this header Google's access control answers 401 to an expired session, not a login page
+  const r = await fetch(path, {...opt, headers: {...opt.headers, "X-Requested-With": "XMLHttpRequest"}});
+  if (r.status === 401) throw new Error("sessione scaduta: ricarica la pagina");
   if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = j.detail?.[0]?.msg || j.detail || m; } catch {} throw new Error(String(m).replace(/^Value error, /, "")); }
   return r.json();
 }
@@ -438,9 +439,11 @@ $("#f").addEventListener("submit", async ev => {
 });
 function follow(id) {
   clearInterval(polling);
+  let failed = 0;
   const tick = async () => {
     try {
       const j = await api(`/api/jobs/${id}`);
+      failed = 0;
       const [cls, lab] = STATUS[j.status] || ["neutral", j.status];
       const el = $("#current"); el.hidden = false;
       el.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
@@ -451,7 +454,12 @@ function follow(id) {
         <pre class="log">${esc(j.log.join("\n")) || "in attesa..."}</pre></div>`;
       const log = el.querySelector(".log"); log.scrollTop = log.scrollHeight;
       if (!["queued", "running"].includes(j.status)) { clearInterval(polling); loadJobs(); }
-    } catch (e) { clearInterval(polling); }
+    } catch (e) {
+      if (++failed < 5) return;                  // a short interruption: the calculation goes on
+      clearInterval(polling);
+      $("#current").hidden = false;
+      $("#current").innerHTML = `<p class="bad" style="margin:0">Non riesco più a seguire il calcolo: ${esc(e.message)}.</p>`;
+    }
   };
   tick(); polling = setInterval(tick, 2000);
 }
