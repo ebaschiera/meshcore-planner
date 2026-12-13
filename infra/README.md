@@ -6,7 +6,7 @@ Il server di casa resta in servizio: nulla di quanto segue lo tocca.
 | Tappa | Contenuto | Stato |
 |---|---|---|
 | 1 | Progetto, budget, stato remoto, registro delle immagini | fatta 2026-12-13 |
-| 2 | `mcplan.report` come Cloud Run Job con il bucket montato | |
+| 2 | `mcplan.report` come Cloud Run Job con il bucket montato | in corso |
 | 3 | Web app su Cloud Run che avvia i job | |
 | 4 | Scheduler, segreti, copia del DB del bot | |
 | 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | |
@@ -173,7 +173,9 @@ Build e push restano fuori da Terraform: nella tappa 5 li farà GitHub Actions.
 
 ## 7. Esercizi
 
-1. **Deriva:** cambiare un'etichetta del bucket dalla console, poi `terraform plan`. Cosa propone, e perché?
+1. **Deriva:** dalla console, *aggiungere* un'etichetta al bucket, poi *cambiare* il valore di `app`. Dopo ogni
+   modifica confrontare `terraform plan` e `terraform plan -refresh-only`. Perché il primo reagisce solo alla
+   seconda? (Il provider Google gestisce soltanto le etichette scritte nel codice.)
 2. **Sostituzione:** cambiare la regione del bucket nel codice e fare solo `plan`. Cercare
    `forces replacement` e vedere come interviene `prevent_destroy`. Poi annullare la modifica.
 3. **Rinomina:** cambiare il nome Terraform del registro. Il `plan` vuole distruggere e ricreare: evitarlo
@@ -186,4 +188,50 @@ Build e push restano fuori da Terraform: nella tappa 5 li farà GitHub Actions.
 - [x] L'immagine è nel registro.
 - [x] Il budget esiste con importo, periodo e soglie giusti (`gcloud billing budgets list`).
 - [x] `git status` non mostra stato, `.tfvars` o `.tfplan`, ma mostra `.terraform.lock.hcl`.
-- [ ] So spiegare a cosa servono stato, lock file e `depends_on`.
+
+# Tappa 2 — il primo job nel cloud
+
+## 1. Misure preliminari (2026-12-13)
+
+File aperti da `mcplan.report`, rilevati con `strace`:
+
+| Calcolo | File | Peso |
+|---|---|---|
+| Santa Fosca | 45 | 885 MB |
+| Santa Fosca discreto | 43 | 877 MB |
+| Job web più lungo in archivio | 70 | 940 MB |
+| **Unione dei tre** | **79** | **982 MB** |
+
+Su 29 GB di `cache/`. Pesano i DEM: 415 MB di `.npy` e 322 MB di `.tif`, questi ultimi aperti solo per
+leggere la georeferenziazione. `osm/`, `osm_local/`, `osm_pbf/` e `dem_fine/` non vengono toccati, perché i
+siti dei riquadri sono già pronti in `sites/`. In una zona non ancora preparata servirebbero altri file.
+
+Prova in locale di Santa Fosca con l'immagine del registro, solo quei file e nessuna rete:
+
+| CPU | Dati | Tempo | Picco di memoria |
+|---|---|---|---|
+| 4 | letti dal disco | 36 s | 0,7 GB (senza la cache del disco) |
+| 4 | copiati in RAM | 36 s | 1,7 GB |
+| 2 | copiati in RAM | 67 s | 1,9 GB |
+
+Il report è identico, byte per byte, a quello prodotto fuori dal container. Il tempo non comprende la copia dei
+dati, e le vCPU di Cloud Run possono essere più lente: i valori veri si misurano nel cloud.
+
+Scelta di partenza: **4 vCPU e 4 GiB**.
+
+## 2. DB del bot: mai caricarlo intero
+
+Contiene testi dei messaggi (`message_stats`) e chiavi dei canali (`channels`). Al report bastano due tabelle:
+
+- `mesh_connections`: `from_prefix`, `to_prefix`, `observation_count`, `first_seen`, `last_seen`;
+- `observed_paths`, solo righe con `packet_type = 'advert'` e `bytes_per_hop >= 2`: `public_key`, `path_hex`,
+  `bytes_per_hop`, `observation_count`, `first_seen`, `last_seen`, più `packet_type` per il filtro.
+
+L'estratto pesa 0,5 MB invece di 37. Con questo i tre calcoli della tabella sopra danno report identici a quelli
+fatti con il DB intero.
+
+**Attenzione:** se una tabella manca il calcolo non si ferma, ma dà un risultato diverso. Senza
+`observed_paths` Santa Fosca perde un repeater della rete (36 invece di 37) e trova 65 catene invece di 51.
+Dal 2026-12-13 il planner lo segnala con `ATTENZIONE` nel log e in testa al report, se la tabella manca o è
+vuota, e fa lo stesso per i dati dell'analyzer. Non si accorge invece di dati parziali o vecchi.
+Ogni modifica all'estratto va quindi verificata confrontando i report, non guardando se il job finisce.
