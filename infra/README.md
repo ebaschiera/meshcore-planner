@@ -299,7 +299,7 @@ Deciso il 2026-12-13: si entra solo su invito, con un account Google. Gli inviti
 | 3.3 | App: il calcolo diventa un comando separato, avviato in locale o come Cloud Run Job | fatta 2026-12-13 |
 | 3.4 | La web app prende il posto della pagina di esempio | fatta 2026-12-13 |
 | 3.5 | Dati delle altre zone, e messaggio chiaro dove mancano | |
-| 3.6 | Velocità dell'elenco, posizione nei log, informativa, cancellazione automatica, primi inviti | |
+| 3.6 | Informativa, cancellazione automatica, primi inviti | |
 
 ## 1. Prova di IAP
 
@@ -431,16 +431,27 @@ Se il servizio non parte perché i permessi sui bucket non sono ancora attivi, a
 Per ora la cache nel cloud copre solo la zona di Santa Fosca: altrove il calcolo scarica i dati da solo, ci mette
 molto di più e può superare i 30 minuti. Se ne occupa il passo 3.5.
 
-### Prima di invitare altri
+### Correzioni dopo la prima prova
 
-La prima prova vera (2026-12-13) ha mostrato due problemi, da risolvere nel passo 3.6:
+La prima prova vera (2026-12-13) ha mostrato due problemi. Corretti nel codice lo stesso giorno, immagine `tappa34b`:
 
-- **L'elenco dei calcoli rallenta con il numero di calcoli.** Con due calcoli in archivio ci mette 0,9 s, perché
-  legge dal bucket un file alla volta; avviarne uno ci mette 3,8 s, anche per il controllo dei limiti. I calcoli
-  finiti non cambiano più: basta tenerne lo stato in memoria e leggere gli altri in parallelo.
-- **La zona guardata sulla mappa finisce nei log.** L'indirizzo delle richieste dei repeater contiene i bordi della
-  mappa, e Cloud Run registra gli indirizzi: ingrandendo su una casa se ne registra la posizione. Va mandato un
-  riquadro arrotondato, o fuori dall'indirizzo.
+- **L'elenco dei calcoli rallentava con il loro numero:** 0,9 s con due calcoli, 3,8 s per avviarne uno, perché
+  leggeva dal bucket un file alla volta. Ora gli stati dei calcoli finiti restano in memoria e gli altri si leggono
+  in parallelo. Chi può aprire un calcolo si decide sempre leggendo il file, mai dalla memoria.
+- **La zona guardata sulla mappa finiva nei log:** Cloud Run registra gli indirizzi delle richieste, e quello dei
+  repeater conteneva i bordi della mappa. Ora contiene solo riquadri interi di 0,25 gradi (20-28 km).
+
+- [x] Nuova immagine in servizio: `0 to add, 2 to change, 0 to destroy` (2026-12-13).
+- [x] Tempi misurati di nuovo: elenco 0,23 s di mediana su 6 richieste (0,63 s la prima), contro 0,91 s. Avvio di un
+  calcolo 3,3 s contro 3,8 s, una sola misura: migliora poco, l'elenco non era la causa principale.
+- [x] Nei log solo riquadri di 0,25 gradi, anche con la mappa molto ingrandita (32 richieste controllate). Le righe
+  vecchie restano fino alla scadenza dei log.
+
+Subito dopo l'avvio di un nuovo server la prima mappa impiega 3-5 s, poi 0,04 s: deve prima leggere l'archivio dei
+repeater (60 MB).
+
+Per l'informativa del passo 3.6: lo sfondo della mappa arriva da OpenTopoMap, che quindi vede indirizzo IP e zona
+guardata da ogni utente. Lo stesso vale per le librerie e i caratteri presi da siti esterni.
 
 ## 5. Limiti iniziali
 

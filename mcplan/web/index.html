@@ -243,13 +243,20 @@ L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {maxZoom: 16, su
 
 // existing repeaters in view
 const reps = L.layerGroup().addTo(map);
-let repTimer;
+let repTimer, repBox = "", repAsked = 0;        // repBox: the area drawn now
 async function loadRepeaters() {
-  if (map.getZoom() < 8) { reps.clearLayers(); return; }
-  const b = map.getBounds();
+  const asked = ++repAsked;
+  const b = map.getBounds(), [s, w, n, e] = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+  if (map.getZoom() < 8 || (n - s) * (e - w) > 9) { reps.clearLayers(); repBox = ""; return; }
+  // Addresses end up in the server logs: ask for whole cells of 0.25 degrees (20-28 km), or whoever zooms
+  // on their own house would leave its position there
+  const lo = v => Math.floor(v * 4) / 4, hi = v => Math.ceil(v * 4) / 4;
+  const box = `s=${lo(s)}&w=${lo(w)}&n=${hi(n)}&e=${hi(e)}`;
+  if (box === repBox) return;                    // already on the map
   try {
-    const list = await api(`/api/repeaters?s=${b.getSouth()}&w=${b.getWest()}&n=${b.getNorth()}&e=${b.getEast()}`);
-    reps.clearLayers();
+    const list = await api(`/api/repeaters?${box}`);
+    if (asked !== repAsked) return;              // the map moved on: a later request draws
+    reps.clearLayers(); repBox = box;
     for (const n of list) {
       const c = n.freshness === "active" ? css("--exist") : css("--dorm");
       L.circleMarker([n.lat, n.lon], {radius: 5, color: c, weight: 1.5, fillColor: c, fillOpacity: .85,

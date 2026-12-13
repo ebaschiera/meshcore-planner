@@ -1185,5 +1185,9 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
   verificata con un accesso vero; il secondo calcolo contemporaneo viene rifiutato.
 - L'elenco dei repeater (60 MB) si legge una volta e resta in memoria ridotto: 8 ms a richiesta invece di 0,9 s, e
   picco di 0,3 GB invece di 0,6. Stessi repeater in tutta Europa. Vale anche in casa.
-- Da risolvere prima di invitare altri (passo 3.6): elenco dei calcoli lento, zona della mappa nei log.
+- Corretti dopo la prova e in servizio (immagine `tappa34b`): l'elenco dei calcoli leggeva i file uno alla volta (da 0,91
+  a 0,23 s di mediana) e la zona guardata sulla mappa finiva nei log con i bordi esatti (ora riquadri di 0,25 gradi).
+  L'avvio di un calcolo resta lento: 3,3 s contro 3,8 s.
+- Visto nei log di un calcolo: due punti con le stesse coordinate danno una tratta lunga zero e un margine non valido
+  (NaN). La tratta viene scartata e il report non contiene valori non validi. Difetto precedente, annotato in `ROADMAP.md`.
 - Nel cloud ci sono solo i dati della zona di Santa Fosca (passo 3.5). Motore invariato (5.2).

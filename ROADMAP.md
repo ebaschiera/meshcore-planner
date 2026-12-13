@@ -178,6 +178,9 @@ corrispondono a prestazioni misurate.
   parità vince l'aggancio verificato. Soglia da rivedere con la taratura della Fase 2.
 - [x] Scegliere il percorso verso la rete verificata con meno salti deboli, non con meno salti
   (2026-12-07, motore 2.2: Dijkstra su tutti i link del backbone).
+- [ ] Due punti con le stesse coordinate (visto il 2026-12-13): `link.analyze` divide per zero e dà margine NaN. La
+  tratta viene scartata, salvo che il bot l'abbia osservata: in quel caso il NaN entra nell'ordinamento. Va deciso come
+  trattarla, con una prova dedicata e una nuova versione del motore.
 - [ ] Leggere gli archi del bot su un riquadro più ampio (oggi 10,5–14,2 E): i ponti via Emilia e Lombardia
   restano invisibili.
 - [x] Verificare i repeater lontano dal bot con l'analyzer MeshCore Italia (2026-12-10, motore 3.3):

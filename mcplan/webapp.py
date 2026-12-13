@@ -18,6 +18,7 @@ import threading
 import time
 import traceback
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from pathlib import Path
 
@@ -36,6 +37,9 @@ USERS = jobs.OUT / "users"      # <uid>.json: address, chosen name, calculations
 MAX_ACTIVE_PER_USER = int(os.environ.get("MCPLAN_MAX_ACTIVE_PER_USER", 1))
 MAX_ACTIVE = int(os.environ.get("MCPLAN_MAX_ACTIVE", 3))
 MAX_PER_DAY = int(os.environ.get("MCPLAN_MAX_PER_DAY", 10))
+# one answer for the map: the page asks for its view enlarged to a grid (see loadRepeaters)
+MAX_MAP_DEG2 = 14
+MAX_MAP_REPEATERS = 4000
 LIST_MAX = 50                       # calculations listed, own and shared separately
 # a departure this close to the arrival is a mistake in the form (e.g. the departure's coordinates
 # typed in the arrival's fields), not a planning question
@@ -254,23 +258,56 @@ def _owned(jid: str, user: auth.User) -> dict:
     return st
 
 
-def _view(st: dict, user: auth.User) -> dict:
-    """What a user sees of a calculation: never the owner's identifier, only their chosen name."""
+def _view(st: dict, user: auth.User, names: dict | None = None) -> dict:
+    """What a user sees of a calculation: never the owner's identifier, only their chosen name. ``names``:
+    names already read, when there are many calculations."""
     out = {k: v for k, v in st.items() if k != "owner"}
     out["mine"] = _owner(st) == user.uid
     out["shared"] = bool(st.get("shared"))
     if not out["mine"]:
-        out["by"] = _profile(_owner(st)).get("name") or "un altro utente"
+        names, uid = {} if names is None else names, _owner(st)
+        if uid not in names:
+            names[uid] = _profile(uid).get("name") or "un altro utente"
+        out["by"] = names[uid]
     return out
 
 
+# States of finished calculations: only the web app changes them, with _changed(). Used to list and count,
+# never to decide who may open a calculation: _state() always reads the file.
+_finished: dict[str, dict] = {}
+_changes = 0
+_finished_lock = threading.Lock()
+
+
+def _changed(jid: str) -> None:
+    """To be called after the web app changed or deleted a finished calculation."""
+    global _changes
+    with _finished_lock:
+        _finished.pop(jid, None)
+        _changes += 1
+
+
 def _all_states() -> list[dict]:
-    out = []
-    for p in jobs.JOBS.glob("*/state.json"):
+    """Every calculation, newest first. On Google Cloud a file takes a tenth of a second or more to read:
+    only those not finished yet, or never seen, are read, and many at a time."""
+    def read(jid: str) -> dict | None:
         try:
-            out.append(_with_source(launcher.refresh(jobs.load(p.parent.name)), p.parent))
+            return _with_source(launcher.refresh(jobs.load(jid)), jobs.folder(jid))
         except (OSError, ValueError, jobs.NotFound):
-            pass                                             # deleted or being written
+            return None                                      # deleted, being written, or not a calculation
+
+    ids = {p.name for p in jobs.JOBS.iterdir()} if jobs.JOBS.exists() else set()
+    with _finished_lock:
+        before = _changes
+        out = [st for jid, st in _finished.items() if jid in ids]
+    missing = sorted(ids - {st["id"] for st in out})
+    if missing:
+        with ThreadPoolExecutor(min(16, len(missing))) as ex:
+            new = [st for st in ex.map(read, missing) if st and "id" in st]
+        with _finished_lock:
+            if _changes == before:        # otherwise one of these may have been read before the change
+                _finished.update({st["id"]: st for st in new if st.get("status") not in jobs.ACTIVE})
+        out += new
     return sorted(out, key=lambda st: st.get("created") or "", reverse=True)
 
 
@@ -343,7 +380,7 @@ def index():
 
 @app.get("/api/repeaters")
 def repeaters(s: float, w: float, n: float, e: float):
-    if (n - s) * (e - w) > 9:
+    if (n - s) * (e - w) > MAX_MAP_DEG2:
         return []
     out = []
     for r in nodes_mod.repeaters((s, w, n, e),
@@ -352,7 +389,7 @@ def repeaters(s: float, w: float, n: float, e: float):
         out.append({"key": r["public_key"][:16], "name": r["adv_name"].replace("�", ""),
                     "lat": r["adv_lat"], "lon": r["adv_lon"],
                     "freshness": r["freshness"], "last": r["last_heard"][:10]})
-    return out[:2000]
+    return out[:MAX_MAP_REPEATERS]
 
 
 class Profile(BaseModel):
@@ -414,7 +451,8 @@ def list_jobs(user: auth.User = Depends(auth.current_user)):
     states = _all_states()
     mine = [st for st in states if _owner(st) == user.uid]
     others = [st for st in states if _owner(st) != user.uid and st.get("shared")]
-    return [_view(st, user) for st in mine[:LIST_MAX] + others[:LIST_MAX]]
+    names: dict[str, str] = {}
+    return [_view(st, user, names) for st in mine[:LIST_MAX] + others[:LIST_MAX]]
 
 
 @app.get("/api/jobs/{jid}")
@@ -436,7 +474,9 @@ def share_job(jid: str, p: Sharing, user: auth.User = Depends(auth.current_user)
     st = _owned(jid, user)
     if p.shared and st.get("status") != "done":
         raise HTTPException(409, "si può condividere solo un calcolo riuscito")
-    return _view(jobs.save(jid, shared=p.shared), user)
+    st = jobs.save(jid, shared=p.shared)
+    _changed(jid)
+    return _view(st, user)
 
 
 @app.delete("/api/jobs/{jid}")
@@ -445,6 +485,7 @@ def delete_job(jid: str, user: auth.User = Depends(auth.current_user)):
     if st.get("status") in jobs.ACTIVE:
         raise HTTPException(409, "calcolo in corso")
     shutil.rmtree(jobs.folder(jid))
+    _changed(jid)
     return {"ok": True}
 
 

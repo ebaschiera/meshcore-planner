@@ -47,6 +47,7 @@ def call(method, path, who=None, body=None, headers=None):
 def storage(monkeypatch, tmp_path):
     monkeypatch.setattr(jobs, "JOBS", tmp_path / "jobs")
     monkeypatch.setattr(webapp, "USERS", tmp_path / "users")
+    monkeypatch.setattr(webapp, "_finished", {})
     monkeypatch.setattr(webapp.launcher, "start", lambda jid: None)
 
 
@@ -207,3 +208,66 @@ def test_reports_are_isolated_from_the_app(cloud):
     headers = call("GET", f"/r/{jid}", "ann")[2]
     csp = headers["content-security-policy"]
     assert csp.startswith("sandbox") and "allow-same-origin" not in csp and "no-cache" in headers["cache-control"]
+
+
+def test_finished_calculations_are_read_once(cloud, monkeypatch):
+    done, active = start("ann"), start("bob")
+    finish(done)
+    read, real = [], jobs.load
+    monkeypatch.setattr(jobs, "load", lambda jid: read.append(jid) or real(jid))
+    for _ in range(3):
+        assert [j["id"] for j in call("GET", "/api/jobs", "ann")[1]] == [done]
+    assert read.count(done) == 1 and read.count(active) == 3
+
+
+def test_the_list_follows_sharing_and_deletion_at_once(cloud):
+    jid = start("ann")
+    finish(jid)
+    for shared in (True, False, True):
+        call("GET", "/api/jobs", "bob")                                    # the state is in memory
+        call("PUT", f"/api/jobs/{jid}/shared", "ann", {"shared": shared})
+        assert bool(call("GET", "/api/jobs", "bob")[1]) is shared
+    call("DELETE", f"/api/jobs/{jid}", "ann")
+    assert call("GET", "/api/jobs", "bob")[1] == [] == call("GET", "/api/jobs", "ann")[1]
+
+
+def test_a_list_read_during_a_change_does_not_keep_the_old_state(cloud, monkeypatch):
+    jid = start("ann")
+    finish(jid)
+    call("PUT", f"/api/jobs/{jid}/shared", "ann", {"shared": True})
+    real = jobs.load
+
+    def slow(j):
+        st = real(j)                                                       # still shared...
+        monkeypatch.setattr(jobs, "load", real)
+        call("PUT", f"/api/jobs/{jid}/shared", "ann", {"shared": False})   # ...while Ann takes it back
+        return st
+
+    monkeypatch.setattr(jobs, "load", slow)
+    call("GET", "/api/jobs", "bob")
+    assert call("GET", "/api/jobs", "bob")[1] == []
+
+
+def test_opening_a_calculation_never_trusts_the_memory(cloud):
+    jid = start("ann")
+    finish(jid)
+    call("PUT", f"/api/jobs/{jid}/shared", "ann", {"shared": True})
+    call("GET", "/api/jobs", "bob")
+    jobs.save(jid, shared=False)                                           # changed by another instance
+    for path in (f"/api/jobs/{jid}", f"/r/{jid}", f"/api/jobs/{jid}/params"):
+        assert call("GET", path, "bob")[0] == 404
+
+
+def test_the_list_stays_fast_with_slow_files(cloud, monkeypatch):
+    for i in range(48):
+        jobs.folder(f"j{i}").mkdir(parents=True)
+        jobs.save(f"j{i}", id=f"j{i}", owner=auth.LOCAL.uid, shared=True, status="done", name="x", source=None,
+                  lat=46, lon=12, created=f"2026-12-01T00:00:{i:02d}")
+    real = jobs.load
+    monkeypatch.setattr(jobs, "load", lambda jid: time.sleep(0.1) or real(jid))
+    t = time.monotonic()
+    assert len(call("GET", "/api/jobs", "ann")[1]) == 48
+    first = time.monotonic() - t
+    t = time.monotonic()
+    call("GET", "/api/jobs", "ann")
+    assert first < 2 and time.monotonic() - t < 0.1                        # one at a time: 4.8 s
