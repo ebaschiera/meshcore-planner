@@ -305,7 +305,8 @@ sceglie: la ricerca trova la catena che ne richiede meno e cerca alternative con
 Partenza e arrivo devono stare fra 1 e 300 km in linea d'aria (con la rete verificata: il repeater
 verificato più vicino entro 300 km). Il primo calcolo in una zona nuova prepara i siti riquadro per
 riquadro e il log del job dice quanti minuti servono; fra reti lontane 100-200 km sono 15-30 minuti.
-Il calcolo gira in coda, un job alla volta. Il risultato è
+Il calcolo gira in coda, uno alla volta, in un processo separato
+(`python -m mcplan.jobs ID`). Il risultato è
 lo stesso report della riga di comando, servito su `/r/<id>`. Lo storico è in `out/jobs/<id>/`.
 Un thread della web app aggiorna una volta al giorno lo storico dell'analyzer MeshCore Italia anche se
 non girano job: la regola "3 giorni su 7" ha bisogno di un'istantanea al giorno.
@@ -374,6 +375,8 @@ mcplan/
   solar.py         simulazione solare invernale
   report.py        report HTML (+ report_template.html)
   webapp.py        web app FastAPI (+ web/index.html)
+  jobs.py          archivio dei calcoli della web app e comando che ne esegue uno
+  launch.py        avvio di un calcolo: processo locale o Cloud Run Job
   auth.py          utente della web app: uno solo in casa, account Google dietro IAP
   calibrate.py     taratura su SNR e link osservati
   negatives.py     negativi deboli dal bot, capacità discriminante

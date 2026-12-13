@@ -8,7 +8,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from mcplan import auth, webapp
+from mcplan import auth, jobs, webapp
 
 AUD = "/projects/1/locations/europe-west1/services/mcplan-web"
 KEY, OTHER_KEY = ec.generate_private_key(ec.SECP256R1()), ec.generate_private_key(ec.SECP256R1())
@@ -45,9 +45,9 @@ def call(method, path, who=None, body=None, headers=None):
 
 @pytest.fixture(autouse=True)
 def storage(monkeypatch, tmp_path):
-    monkeypatch.setattr(webapp, "JOBS", tmp_path / "jobs")
+    monkeypatch.setattr(jobs, "JOBS", tmp_path / "jobs")
     monkeypatch.setattr(webapp, "USERS", tmp_path / "users")
-    monkeypatch.setattr(webapp._q, "put", lambda jid: None)
+    monkeypatch.setattr(webapp.launcher, "start", lambda jid: None)
 
 
 @pytest.fixture
@@ -67,9 +67,9 @@ def start(who):
 
 
 def finish(jid, status="done"):
-    webapp._save(jid, status=status)
-    (webapp.JOBS / jid / "report.html").write_text("<p>report</p>")
-    (webapp.JOBS / jid / "log.txt").write_text("riga di log\n")
+    jobs.save(jid, status=status)
+    (jobs.JOBS / jid / "report.html").write_text("<p>report</p>")
+    (jobs.JOBS / jid / "log.txt").write_text("riga di log\n")
 
 
 def test_every_route_needs_a_valid_user(cloud):
@@ -147,9 +147,9 @@ def test_owner_without_a_name_is_anonymous_and_addresses_are_refused_as_names(cl
 
 
 def test_calculations_without_an_owner_are_hidden_in_the_cloud(cloud):
-    webapp.JOBS.mkdir()
-    (webapp.JOBS / "old0000000").mkdir()
-    webapp._save("old0000000", id="old0000000", status="done", name="x", lat=46, lon=12, created="2026-12-01")
+    jobs.JOBS.mkdir()
+    (jobs.JOBS / "old0000000").mkdir()
+    jobs.save("old0000000", id="old0000000", status="done", name="x", lat=46, lon=12, created="2026-12-01")
     assert call("GET", "/api/jobs", "ann")[1] == [] and call("GET", "/api/jobs/old0000000", "ann")[0] == 404
 
 
@@ -190,13 +190,13 @@ def test_a_refused_request_does_not_count(cloud):
 
 def test_at_home_one_user_sees_everything_with_no_limits():
     assert call("GET", "/api/me")[1] == {"multi": False}
-    webapp.JOBS.mkdir()
-    (webapp.JOBS / "old0000000").mkdir()
-    webapp._save("old0000000", id="old0000000", status="done", name="x", lat=46, lon=12, created="2026-12-01")
+    jobs.JOBS.mkdir()
+    (jobs.JOBS / "old0000000").mkdir()
+    jobs.save("old0000000", id="old0000000", status="done", name="x", lat=46, lon=12, created="2026-12-01")
     ids = [start(None) for _ in range(5)]
-    jobs = call("GET", "/api/jobs")[1]
-    assert {j["id"] for j in jobs} == {*ids, "old0000000"} and all(j["mine"] for j in jobs)
-    assert jobs[-1]["id"] == "old0000000"                                  # newest first
+    seen = call("GET", "/api/jobs")[1]
+    assert {j["id"] for j in seen} == {*ids, "old0000000"} and all(j["mine"] for j in seen)
+    assert seen[-1]["id"] == "old0000000"                                  # newest first
     assert not webapp.USERS.exists()
     assert call("DELETE", "/api/jobs/old0000000")[0] == 200
 

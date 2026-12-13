@@ -264,7 +264,7 @@ terraform apply tappa2.tfplan
 ```bash
 gcloud storage rsync -r CACHE gs://meshcore-planner-cache
 gcloud storage rsync -r JOBS gs://meshcore-planner-jobs
-gcloud run jobs execute mcplan-report --region europe-west1 --wait
+gcloud run jobs execute mcplan-report --region europe-west1 --wait   # dal passo 3.3 vuole anche --args ID
 gcloud storage cp gs://meshcore-planner-jobs/out/scenario_santa_fosca.html .
 ```
 
@@ -296,7 +296,7 @@ Deciso il 2026-12-13: si entra solo su invito, con un account Google. Gli inviti
 |---|---|---|
 | 3.1 | Prova di IAP con una pagina di esempio | fatta 2026-12-13 |
 | 3.2 | App: proprietario, visibilità e limiti dei calcoli (provabile in casa) | fatta 2026-12-13, in servizio col 3.4 |
-| 3.3 | App: il calcolo diventa un comando separato, avviato in locale o come Cloud Run Job | |
+| 3.3 | App: il calcolo diventa un comando separato, avviato in locale o come Cloud Run Job | fatta 2026-12-13 |
 | 3.4 | La web app prende il posto della pagina di esempio | |
 | 3.5 | Dati delle altre zone, e messaggio chiaro dove mancano | |
 | 3.6 | Informativa, cancellazione automatica, primi inviti | |
@@ -349,7 +349,59 @@ Se manca, su Cloud Run l'app non parte: altrimenti tutti sarebbero lo stesso ute
 L'email sta solo in `out/users/`, accanto al nome scelto e al conteggio del giorno; nei calcoli il
 proprietario è un codice.
 
-## 3. Limiti iniziali
+## 3. Il calcolo come comando separato
+
+Su Cloud Run la web app ha CPU solo mentre risponde a una richiesta, e può spegnersi: il calcolo non può stare lì
+dentro. Ora è un comando, `python -m mcplan.jobs ID`, uguale in casa e nel cloud:
+
+1. la web app crea `out/jobs/ID/` con stato `queued`;
+2. avvia il comando: in casa un processo alla volta, nel cloud un'esecuzione di `mcplan-report` con l'ID come
+   argomento (`mcplan/launch.py`);
+3. il comando legge lo scenario e scrive nella stessa cartella log, report e stato finale. La web app legge.
+
+- Se il calcolo muore senza scrivere lo stato finale (memoria finita, per esempio), la web app lo chiede a Cloud
+  Run e dopo due minuti lo segna come errore: altrimenti bloccherebbe il suo proprietario per sempre.
+- Il log si scrive ogni 3 secondi: un bucket non sa aggiungere righe, ogni volta si riscrive il file intero.
+- Nei log di Cloud Run finisce solo l'ID, mai nomi o coordinate.
+
+Variabili: `MCPLAN_OUT` (cartella con `jobs/` e `users/`), `MCPLAN_LOG_EVERY_S`, e per la web app nel passo 3.4
+`MCPLAN_CLOUD_JOB` (`projects/PROGETTO/locations/REGIONE/jobs/mcplan-report`). Senza quest'ultima, su Cloud Run la
+web app non parte.
+
+Da fare nel passo 3.4: montare i bucket nella web app con `metadata-cache-ttl-secs=0`, altrimenti vede gli stati
+con un minuto di ritardo, e darle sul solo job i ruoli `run.jobsExecutorWithOverrides` e `run.viewer`.
+
+### Prova nel cloud
+
+L'immagine e il comando cambiano insieme, in un solo `apply`: con l'immagine vecchia il comando nuovo non esiste.
+
+```bash
+docker push europe-west1-docker.pkg.dev/meshcore-planner/mcplan/mcplan:tappa3   # poi il digest in variables.tf
+terraform plan -out=tappa33.tfplan && terraform apply tappa33.tfplan
+gcloud storage cp -r CARTELLA_DEL_CALCOLO gs://meshcore-planner-jobs/out/jobs/
+gcloud run jobs execute mcplan-report --region europe-west1 --args ID --wait
+```
+
+- [x] `0 to add, 1 to change, 0 to destroy`: cambia solo il job.
+- [x] Il calcolo finisce e `state.json` dice `done`: 67 s di calcolo, 117 s dalla richiesta alla fine.
+- [x] Il report è identico, byte per byte, a quello di casa.
+- [x] Nei log di Cloud Run c'è solo l'ID.
+- [x] Rilanciato con lo stesso ID, il comando si rifiuta (provato in casa con la stessa immagine).
+
+### Se lo stato resta bloccato
+
+Terraform blocca lo stato mentre lavora. Se un `apply` viene interrotto di colpo (finestra chiusa, connessione
+caduta) il blocco resta, e ogni comando si ferma con `Error acquiring the state lock`. Il messaggio dice chi l'ha
+creato, quando e con quale ID.
+
+1. Controllare che quell'`apply` non sia ancora in corso, anche in un altro terminale o su un altro computer.
+2. `terraform force-unlock ID`.
+3. `terraform plan`: deve mostrare solo le modifiche attese. Se l'`apply` interrotto non ha finito di scrivere lo
+   stato, qui si vede.
+
+Usare `-lock=false` per aggirarlo va bene solo per leggere, mai per un `apply`.
+
+## 4. Limiti iniziali
 
 Un calcolo alla volta e 10 al giorno per persona, 3 in contemporanea in tutto. Cancellare un calcolo non lo
 restituisce. Si cambiano con `MCPLAN_MAX_ACTIVE_PER_USER`, `MCPLAN_MAX_PER_DAY` e `MCPLAN_MAX_ACTIVE`; in casa non

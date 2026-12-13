@@ -27,13 +27,9 @@ resource "google_cloud_run_v2_job" "planner" {
         # registry.tf may delete an old image still named here: move to a newer one first
         image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/mcplan@${var.image_digest}"
 
-        # Replaces the CMD of the Dockerfile, which starts the web app.
-        # `gcloud run jobs execute --args` changes the scenario for one execution
-        command = ["python"]
-        args = [
-          "-m", "mcplan.report", "${local.jobs_dir}/config/scenario_santa_fosca.toml",
-          "--out", "${local.jobs_dir}/out/scenario_santa_fosca.html",
-        ]
+        # Replaces the CMD of the Dockerfile, which starts the web app. The calculation to run is the only
+        # argument and every execution gives its own (`--args ID`): without one the command fails
+        command = ["python", "-m", "mcplan.jobs"]
 
         resources {
           limits = {
@@ -45,6 +41,14 @@ resource "google_cloud_run_v2_job" "planner" {
         env {
           name  = "TZ"
           value = "Europe/Rome"
+        }
+        env {
+          name  = "MCPLAN_OUT" # the calculations are in out/jobs/ID/
+          value = "${local.jobs_dir}/out"
+        }
+        env {
+          name  = "MCPLAN_LOG_EVERY_S" # a bucket accepts about one write a second of the same file
+          value = "3"
         }
         env {
           name  = "MCPLAN_BOT_DB"

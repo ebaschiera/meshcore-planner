@@ -1166,3 +1166,14 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 - I nomi scritti da altri compaiono nei report: prova con 59 nomi contenenti codice, nessuno eseguito. In più
   il report è servito isolato (`Content-Security-Policy: sandbox`), così non può usare la sessione di chi lo apre.
 - Motore invariato (5.2): nessuna modifica alla ricerca. Non ancora in servizio, né in casa né su Google Cloud.
+
+### 2026-12-13: il calcolo della web app in un processo separato
+
+- Il calcolo non gira più dentro la web app ma in un comando, `python -m mcplan.jobs ID`, avviato come processo in
+  casa e come Cloud Run Job nel cloud. Il planner non cambia (motore 5.2).
+- Santa Fosca con l'immagine nuova, stessi dati e nessuna rete: report identico byte per byte a quello precedente.
+- La web app non carica più il planner in memoria: 52 MB all'avvio. Se il calcolo finisce la memoria, la web app
+  resta in piedi e lo segna come errore.
+- Fermando il servizio, il calcolo in corso si chiude con un errore chiaro e non restano processi.
+- Nel cloud: Santa Fosca in 67 s (117 s dalla richiesta alla fine), report identico byte per byte a quello di casa.
+  L'avvio dalla web app verso Cloud Run è provato solo con risposte simulate: si prova col passo 3.4.

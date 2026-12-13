@@ -131,11 +131,11 @@ def test_page_and_reports_show_the_engine_version(tmp_path):
 def test_job_list_keeps_the_departure_name(tmp_path, monkeypatch):
     import json
 
-    from mcplan import webapp
+    from mcplan import jobs, webapp
     from mcplan.auth import LOCAL
 
-    monkeypatch.setattr(webapp, "JOBS", tmp_path)
-    monkeypatch.setattr(webapp._q, "put", lambda jid: None)
+    monkeypatch.setattr(jobs, "JOBS", tmp_path)
+    monkeypatch.setattr(webapp.launcher, "start", lambda jid: None)
     jid = webapp.create_job(JobParams(name="Arrivo", lat=46.0, lon=12.0, source={
         "name": "Casa", "lat": 45.8, "lon": 11.8}), LOCAL)["id"]
     assert webapp.job(jid, LOCAL)["source"] == "Casa"
