@@ -1,0 +1,288 @@
+# Infrastruttura GCP con Terraform
+
+Percorso di studio: portare il planner su Google Cloud a tappe, capendo ogni riga del codice Terraform.
+Il server di casa resta in servizio: nulla di quanto segue lo tocca.
+
+| Tappa | Contenuto | Stato |
+|---|---|---|
+| 1 | Progetto, budget, stato remoto, registro delle immagini | fatta 2026-12-13 |
+| 2 | `mcplan.report` come Cloud Run Job con il bucket montato | fatta 2026-12-13 |
+| 3 | Web app su Cloud Run che avvia i job | |
+| 4 | Scheduler, segreti, copia del DB del bot | |
+| 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | |
+
+# Tappa 1 — le basi
+
+Alla fine: un progetto GCP con un avviso di spesa, lo stato di Terraform in un bucket e un registro che
+contiene l'immagine del planner. Niente gira ancora, quindi il costo atteso è di pochi centesimi al mese.
+
+Il codice è in questa cartella; la traccia dice **cosa** contiene e **perché**. Per gli argomenti esatti
+usare la [documentazione del provider](https://registry.terraform.io/providers/hashicorp/google/latest/docs).
+
+## 1. Preparazione (a mano, una volta sola)
+
+Terraform ha bisogno di un progetto e di credenziali che esistano già: questa parte resta fuori dal codice.
+
+1. Installare [Terraform](https://developer.hashicorp.com/terraform/install) e
+   [gcloud](https://cloud.google.com/sdk/docs/install) dai repository apt ufficiali.
+2. Creare l'account di fatturazione nella console, poi il progetto. L'ID è unico in tutta Google Cloud e
+   non si può cambiare: evitare nomi personali.
+
+   ```bash
+   gcloud auth login
+   gcloud projects create ID_PROGETTO
+   gcloud billing accounts list
+   gcloud billing projects link ID_PROGETTO --billing-account=ID_FATTURAZIONE
+   gcloud config set project ID_PROGETTO
+   ```
+
+3. Attivare le due API che servono a Terraform per attivare le altre:
+
+   ```bash
+   gcloud services enable serviceusage.googleapis.com cloudresourcemanager.googleapis.com
+   ```
+
+4. Dare le credenziali a Terraform. Sono distinte da quelle di `gcloud auth login`:
+
+   ```bash
+   gcloud auth application-default login
+   gcloud auth application-default set-quota-project ID_PROGETTO
+   ```
+
+Non creare chiavi JSON di service account: non servono, e sono la causa più comune di credenziali perse.
+
+## 2. Struttura della cartella
+
+```
+infra/
+├── versions.tf               versione di Terraform e del provider, più avanti il backend
+├── providers.tf              configurazione del provider google
+├── variables.tf              dichiarazione delle variabili
+├── services.tf               API da attivare
+├── state.tf                  bucket dello stato
+├── registry.tf               registro delle immagini
+├── budget.tf                 avviso di spesa
+├── outputs.tf                valori utili alle tappe dopo
+├── terraform.tfvars          valori veri: NON versionato
+├── terraform.tfvars.example  stessi nomi, valori finti (da versionare)
+└── .terraform.lock.hcl       creato da `init`: da versionare
+```
+
+Terraform legge insieme tutti i `.tf` della cartella: la divisione serve solo a chi legge, e l'ordine
+di creazione dipende dai riferimenti fra le risorse, non dai nomi dei file.
+
+## 3. Cosa contengono i file
+
+### Versioni, provider, variabili
+
+- `required_version` e `required_providers`, con un vincolo `~>` sulla versione maggiore del provider.
+  Domanda: cosa permettono `~> 1.2` e `~> 1.2.3`?
+- Variabili: `project_id`, `region` (default `europe-west1`), `billing_account` (con `sensitive = true`),
+  `budget_amount`. Dare a ognuna tipo e descrizione; provare un blocco `validation` sull'importo.
+- Nel provider, oltre a progetto e regione: `user_project_override = true` e `billing_project`. Senza, con
+  credenziali utente l'API dei budget risponde 403.
+- `default_labels` con un'etichetta come `app = "mcplan"`: rende leggibili i costi.
+
+### API — `google_project_service`
+
+- Una sola risorsa con `for_each` su un insieme: `storage`, `artifactregistry`, `billingbudgets`,
+  `cloudbilling` (tutte `.googleapis.com`).
+- `disable_on_destroy = false`, per non spegnere API usate da altro.
+- Domanda: perché `for_each` e non `count`? Togliere un elemento a metà lista e confrontare i due `plan`.
+
+### Bucket dello stato — `google_storage_bucket`
+
+- Nome unico in tutta Google Cloud, per esempio derivato da `project_id`.
+- `uniform_bucket_level_access`, `public_access_prevention = "enforced"`, versioning attivo.
+- Una `lifecycle_rule` che tiene solo le ultime 10 versioni non correnti.
+- `lifecycle { prevent_destroy = true }`. I due `lifecycle` sono cose diverse: la regola è del bucket,
+  il blocco è un'istruzione per Terraform.
+
+### Registro — `google_artifact_registry_repository`
+
+- Formato `DOCKER`, nella stessa regione in cui girerà Cloud Run.
+- Politiche di pulizia: una `DELETE` per le immagini vecchie e una `KEEP` per le 3 più recenti. La sola
+  `KEEP` non cancella niente: protegge soltanto dalle `DELETE`.
+
+### Budget — `google_billing_budget`
+
+- 5 al mese, nella valuta dell'account di fatturazione. Soglie al 50% e al 100% della spesa reale e al
+  100% di quella prevista.
+- Limitarlo a questo progetto. Il filtro vuole il **numero** del progetto, non l'ID: leggerlo con il data
+  source `google_project`.
+- Guardare `credit_types_treatment`: con i crediti di prova, la spesa al netto dei crediti può restare a
+  zero e l'avviso non partire mai.
+- Il budget **avvisa, non blocca**, e i dati di spesa arrivano in ritardo.
+
+### Dipendenze
+
+Bucket, registro e budget hanno bisogno delle API, ma nessun riferimento lo dice a Terraform: serve
+`depends_on`. Dopo l'attivazione un'API può impiegare qualche minuto: se il primo `apply` fallisce per
+questo, rilanciarlo.
+
+### Output
+
+L'indirizzo del registro (`REGIONE-docker.pkg.dev/PROGETTO/REPOSITORY`) e il nome del bucket.
+
+## 4. Primo `apply`, con lo stato in locale
+
+```bash
+terraform init
+terraform fmt
+terraform validate
+terraform plan -out=tappa1.tfplan
+terraform apply tappa1.tfplan
+```
+
+Controlli sul `plan`, prima di applicarlo:
+
+- [ ] `7 to add, 0 to change, 0 to destroy`: 4 API, bucket, registro, budget. Se il numero è diverso,
+      capire perché. Il data source non conta.
+- [ ] Progetto e regione giusti ovunque.
+- [ ] Bucket con accesso pubblico bloccato e versioning attivo.
+- [ ] Budget con importo, soglie e numero di progetto corretti.
+- [ ] L'ID di fatturazione appare come `(sensitive value)`. Nello stato è comunque in chiaro.
+
+Dopo: un secondo `terraform plan` deve dire `No changes`. Se non lo dice, c'è un valore che Google
+riscrive in altra forma, e va corretto nel codice.
+
+## 5. Spostare lo stato nel bucket
+
+Il bucket dello stato è creato da Terraform, che però ha bisogno di uno stato per crearlo. Si risolve in
+due tempi:
+
+1. Aggiungere in `versions.tf` un blocco `backend "gcs"` con `bucket` e `prefix`. Qui **non si possono usare
+   variabili**: il nome va scritto per esteso o passato con `-backend-config`.
+2. `terraform init -migrate-state`, e confermare la copia.
+3. Verificare: `terraform state list` mostra le risorse, `terraform plan` dice `No changes`, e il file è nel
+   bucket (`gcloud storage ls -r gs://NOME_BUCKET`).
+4. Solo allora cancellare i `terraform.tfstate*` locali.
+
+## 6. Provare il registro
+
+Dalla radice del repository, con `REGISTRO` uguale all'output:
+
+```bash
+gcloud auth configure-docker europe-west1-docker.pkg.dev
+docker build -t REGISTRO/mcplan:tappa1 .
+docker push REGISTRO/mcplan:tappa1
+gcloud artifacts docker images list REGISTRO
+```
+
+Build e push restano fuori da Terraform: nella tappa 5 li farà GitHub Actions.
+
+## 7. Esercizi
+
+1. **Deriva:** dalla console, *aggiungere* un'etichetta al bucket, poi *cambiare* il valore di `app`. Dopo ogni
+   modifica confrontare `terraform plan` e `terraform plan -refresh-only`. Perché il primo reagisce solo alla
+   seconda? (Il provider Google gestisce soltanto le etichette scritte nel codice.)
+2. **Sostituzione:** cambiare la regione del bucket nel codice e fare solo `plan`. Cercare
+   `forces replacement` e vedere come interviene `prevent_destroy`. Poi annullare la modifica.
+3. **Rinomina:** cambiare il nome Terraform del registro. Il `plan` vuole distruggere e ricreare: evitarlo
+   con un blocco `moved`.
+4. **Stato:** `terraform state show` sul budget: quali valori non andrebbero mai pubblicati?
+
+## 8. Finito quando
+
+- [x] `terraform plan` dice `No changes` con lo stato nel bucket.
+- [x] L'immagine è nel registro.
+- [x] Il budget esiste con importo, periodo e soglie giusti (`gcloud billing budgets list`).
+- [x] `git status` non mostra stato, `.tfvars` o `.tfplan`, ma mostra `.terraform.lock.hcl`.
+
+# Tappa 2 — il primo job nel cloud
+
+## 1. Misure preliminari (2026-12-13)
+
+File aperti da `mcplan.report`, rilevati con `strace`:
+
+| Calcolo | File | Peso |
+|---|---|---|
+| Santa Fosca | 45 | 885 MB |
+| Santa Fosca discreto | 43 | 877 MB |
+| Job web più lungo in archivio | 70 | 940 MB |
+| **Unione dei tre** | **79** | **982 MB** |
+
+Su 29 GB di `cache/`. Pesano i DEM: 415 MB di `.npy` e 322 MB di `.tif`, questi ultimi aperti solo per
+leggere la georeferenziazione. `osm/`, `osm_local/`, `osm_pbf/` e `dem_fine/` non vengono toccati, perché i
+siti dei riquadri sono già pronti in `sites/`. In una zona non ancora preparata servirebbero altri file.
+
+Prova in locale di Santa Fosca con l'immagine del registro, solo quei file e nessuna rete:
+
+| CPU | Dati | Tempo | Picco di memoria |
+|---|---|---|---|
+| 4 | letti dal disco | 36 s | 0,7 GB (senza la cache del disco) |
+| 4 | copiati in RAM | 36 s | 1,7 GB |
+| 2 | copiati in RAM | 67 s | 1,9 GB |
+
+Il report è identico, byte per byte, a quello prodotto fuori dal container. Il tempo non comprende la copia dei
+dati, e le vCPU di Cloud Run possono essere più lente: i valori veri si misurano nel cloud.
+
+Scelta di partenza: **4 vCPU e 4 GiB**.
+
+## 2. DB del bot: mai caricarlo intero
+
+Contiene testi dei messaggi (`message_stats`) e chiavi dei canali (`channels`). Al report bastano due tabelle:
+
+- `mesh_connections`: `from_prefix`, `to_prefix`, `observation_count`, `first_seen`, `last_seen`;
+- `observed_paths`, solo righe con `packet_type = 'advert'` e `bytes_per_hop >= 2`: `public_key`, `path_hex`,
+  `bytes_per_hop`, `observation_count`, `first_seen`, `last_seen`, più `packet_type` per il filtro.
+
+L'estratto pesa 0,5 MB invece di 37. Con questo i tre calcoli della tabella sopra danno report identici a quelli
+fatti con il DB intero.
+
+**Attenzione:** se una tabella manca il calcolo non si ferma, ma dà un risultato diverso. Senza
+`observed_paths` Santa Fosca perde un repeater della rete (36 invece di 37) e trova 65 catene invece di 51.
+Dal 2026-12-13 il planner lo segnala con `ATTENZIONE` nel log e in testa al report, se la tabella manca o è
+vuota, e fa lo stesso per i dati dell'analyzer. Non si accorge invece di dati parziali o vecchi.
+Ogni modifica all'estratto va quindi verificata confrontando i report, non guardando se il job finisce.
+
+## 3. Cosa contengono i file
+
+- `services.tf`: si aggiungono le API di Cloud Run e IAM.
+- `data.tf`: due bucket. `cache` contiene solo dati pubblici e ricostruibili; `jobs` contiene scenari, estratto
+  del bot, storico dell'analyzer e report, quindi coordinate private. `deletion_policy = "PREVENT"` li protegge
+  anche se si cancella il blocco dal codice.
+- `identity.tf`: il service account del job, che può leggere e scrivere oggetti nei due bucket e nient'altro.
+- `job.tf`: il Cloud Run Job, 4 vCPU e 4 GiB, al massimo 30 minuti e nessun nuovo tentativo.
+- `variables.tf`: il digest dell'immagine. Cambiarlo e fare `apply` è il modo di aggiornare il planner.
+
+Anche `cache` è scrivibile: il planner riscarica l'elenco dei repeater (`nodes.json`) quando ha più di 24 ore.
+
+## 4. Applicare
+
+```bash
+terraform plan -out=tappa2.tfplan
+terraform apply tappa2.tfplan
+```
+
+- [x] `9 to add, 0 to change, 0 to destroy`: 2 API, 2 bucket, cartella `out/`, service account, 2 permessi, job.
+
+## 5. Caricare i dati e lanciare
+
+`CACHE` è una cartella con i soli file necessari, `JOBS` contiene `config/`, `bot/` e `analyzer/`.
+
+```bash
+gcloud storage rsync -r CACHE gs://meshcore-planner-cache
+gcloud storage rsync -r JOBS gs://meshcore-planner-jobs
+gcloud run jobs execute mcplan-report --region europe-west1 --wait
+gcloud storage cp gs://meshcore-planner-jobs/out/scenario_santa_fosca.html .
+```
+
+Per confrontare il risultato con quello di casa, lanciare i due calcoli lo stesso giorno e con gli stessi dati:
+l'elenco dei repeater e l'ora influiscono sulla rete di partenza.
+
+## 6. Prima esecuzione (2026-12-13)
+
+Santa Fosca, immagine `tappa2`, dati letti direttamente dai bucket montati:
+
+| | Cloud Run (4 vCPU, 4 GiB) | Casa (container, 4 CPU) |
+|---|---|---|
+| Preparazione e avvio del container | 33 s | - |
+| Calcolo | 73 s | 36 s |
+| Totale dalla richiesta alla fine | 110 s | 36 s |
+
+- Il report è identico, byte per byte, a quello calcolato in casa con gli stessi dati.
+- Nel calcolo la verifica solare prende 21 s e il rilievo ombreggiato 9 s.
+- Contando 97 s a pagamento (da `startTime` a `completionTime`, stima prudente) sono 388 vCPU-secondi: circa 600
+  esecuzioni al mese nella quota gratuita, poi meno di 0,01 $ l'una. Il costo vero va letto in Fatturazione.
+- Non serve copiare i dati in RAM: leggere i DEM dal bucket è più lento, ma non blocca il calcolo.

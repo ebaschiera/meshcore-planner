@@ -132,6 +132,7 @@ table.solar { font-size: .8rem } table.solar td:first-child { white-space: nowra
     <div class="eyebrow">Pianificazione repeater MeshCore · <span id="gen"></span></div>
     <h1></h1>
     <p id="lede"></p>
+    <p id="warnings" class="h1-t" role="note" hidden></p>
     <div class="facts" id="facts"></div>
     <p id="mhelp" class="muted" hidden></p>
   </header>
@@ -257,6 +258,10 @@ function lede(c) {
   return `${coverageLine()}${covered ? "" : need + (news.length ? via : "") + exit + ". "}`.trimEnd() + ` ${quality}; la tratta più lunga (${nm(longest.from)} → ${nm(longest.to)}, ${longest.km} km) va provata sul posto.`;
 }
 $("#lede").textContent = lede(c1);
+if (D.warnings?.length) {
+  $("#warnings").textContent = "Attenzione: " + D.warnings.join("; ") + ". Le catene consigliate possono essere diverse da quelle calcolate con tutti i dati.";
+  $("#warnings").hidden = false;
+}
 if (D.source) {
   $("#lg-active").textContent = "raggiunto dalla partenza";
   $("#note-reach").innerHTML = "<b>Rete esistente</b>: contano i repeater attivi che la partenza raggiunge, con tratte viste dal bot nei percorsi reali o previste dal modello, senza limite al numero di tratte. Gli altri repeater attivi possono fare da relay in una catena con repeater nuovi. Le tratte solo previste restano ipotesi (antenne e altezze stimate: 3 dBi, 3 m).";

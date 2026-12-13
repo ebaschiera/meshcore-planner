@@ -65,3 +65,31 @@ def test_refresh_fetches_once_a_day_and_survives_errors(monkeypatch, tmp_path):
     logs = []
     h = analyzer.refresh(max_age_h=0, path=path, log=logs.append)
     assert "aaaa" * 8 in h["nodes"] and "non raggiungibile" in logs[0]
+
+
+def test_refresh_returns_the_new_data_when_the_history_cannot_be_saved(monkeypatch, tmp_path):
+    """A read-only cache used to discard the whole analyzer evidence."""
+    recent = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    monkeypatch.setattr(analyzer, "fetch_nodes", lambda: [_node("aaaa", recent)])
+
+    def read_only(history, path=None):
+        raise OSError("read-only file system")
+
+    monkeypatch.setattr(analyzer, "save", read_only)
+    logs = []
+    h = analyzer.refresh(path=tmp_path / "h.json", log=logs.append)
+    assert "aaaa" * 8 in h["nodes"]
+    assert len(logs) == 1 and "read-only" in logs[0]
+
+
+def test_missing_analyzer_data_is_reported(monkeypatch):
+    from mcplan import search
+
+    problems = []                                     # offline and with no history (see conftest)
+    assert search.analyzer_activity(None, problems) == {}
+    assert [t for t, _ in problems] == [search.ANALYZER_NO_ACTIVITY]
+
+    recent = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+    monkeypatch.setattr(analyzer, "fetch_nodes", lambda: [_node("aaaa", recent)])
+    problems = []
+    assert set(search.analyzer_activity(None, problems)) == {"aaaaaaaa"} and problems == []
