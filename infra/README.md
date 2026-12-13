@@ -7,7 +7,7 @@ Il server di casa resta in servizio: nulla di quanto segue lo tocca.
 |---|---|---|
 | 1 | Progetto, budget, stato remoto, registro delle immagini | fatta 2026-12-13 |
 | 2 | `mcplan.report` come Cloud Run Job con il bucket montato | fatta 2026-12-13 |
-| 3 | Web app su Cloud Run che avvia i job | |
+| 3 | Web app su Cloud Run, su invito, che avvia i job | in corso |
 | 4 | Scheduler, segreti, copia del DB del bot | |
 | 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | |
 
@@ -286,3 +286,57 @@ Santa Fosca, immagine `tappa2`, dati letti direttamente dai bucket montati:
 - Contando 97 s a pagamento (da `startTime` a `completionTime`, stima prudente) sono 388 vCPU-secondi: circa 600
   esecuzioni al mese nella quota gratuita, poi meno di 0,01 $ l'una. Il costo vero va letto in Fatturazione.
 - Non serve copiare i dati in RAM: leggere i DEM dal bucket è più lento, ma non blocca il calcolo.
+
+# Tappa 3 — la web app, su invito
+
+Deciso il 2026-12-13: si entra solo su invito, con un account Google. Gli inviti li gestisce IAP
+(Identity-Aware Proxy), che ferma gli altri prima che raggiungano l'app.
+
+| Passo | Contenuto | Stato |
+|---|---|---|
+| 3.1 | Prova di IAP con una pagina di esempio | fatta 2026-12-13 |
+| 3.2 | App: proprietario, visibilità e limiti dei calcoli (provabile in casa) | |
+| 3.3 | App: il calcolo diventa un comando separato, avviato in locale o come Cloud Run Job | |
+| 3.4 | La web app prende il posto della pagina di esempio | |
+| 3.5 | Dati delle altre zone, e messaggio chiaro dove mancano | |
+| 3.6 | Informativa, cancellazione automatica, primi inviti | |
+
+## 1. Prova di IAP
+
+1. A mano, una volta: attivare l'API e creare l'account con cui IAP chiama il servizio.
+
+   ```bash
+   gcloud services enable iap.googleapis.com
+   gcloud beta services identity create --service=iap.googleapis.com --project=ID_PROGETTO
+   ```
+
+2. Mettere il proprio indirizzo in `invited_users`, dentro `terraform.tfvars`.
+3. `terraform plan` e `apply`: API, service account, servizio, permesso di IAP e un invito per persona.
+4. Il client OAuth, una volta: il progetto non appartiene a un'organizzazione, quindi Terraform non può crearlo.
+   - Schermata di consenso: <https://console.cloud.google.com/auth/branding>, con pubblico **Esterno**.
+   - Client: <https://console.cloud.google.com/auth/clients>, tipo **Applicazione web**. Dopo averlo creato,
+     aggiungere l'URI `https://iap.googleapis.com/v1/oauth/clientIds/ID_CLIENT:handleRedirect`.
+   - `./set_oauth_client.sh` in un terminale: collega il client a IAP. Il secret non finisce né in git né nello
+     stato di Terraform.
+
+Verifica:
+
+- [x] Un account invitato vede la pagina di esempio (un normale account Gmail).
+- [x] Un account non invitato viene respinto, dopo il login.
+- [x] Tolto dalla lista e fatto `apply`, anche il primo viene respinto (può servire qualche minuto).
+- [x] Dopo il collegamento del client, `terraform plan` dice `No changes`.
+
+## 2. Calcoli privati e condivisi
+
+- Ogni calcolo ha un proprietario e nasce **privato**: lo vede, lo apre e lo cancella solo lui.
+- Il proprietario può renderlo **condiviso**: lo vedono e lo aprono tutti gli utenti invitati, non chiunque su
+  Internet. Può tornare privato in ogni momento.
+- Condividere mostra anche le coordinate esatte di partenza e arrivo, spesso una casa: l'app lo dice e chiede
+  conferma prima di farlo.
+- Degli altri si vede un nome scelto da loro, mai l'email.
+- A un calcolo privato di un altro l'app risponde come se non esistesse (404, non 403).
+- In casa non c'è IAP: l'utente è uno solo e tutto resta come adesso.
+
+## 3. Limiti iniziali
+
+Un calcolo alla volta e 10 al giorno per persona, 3 in contemporanea in tutto.

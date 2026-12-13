@@ -17,3 +17,8 @@ output "run_job" {
   description = "Command that runs the planner job and waits for it."
   value       = "gcloud run jobs execute ${google_cloud_run_v2_job.planner.name} --region ${var.region} --wait"
 }
+
+output "web_url" {
+  description = "Address of the web app."
+  value       = google_cloud_run_v2_service.web.uri
+}

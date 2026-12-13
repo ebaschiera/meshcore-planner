@@ -42,3 +42,16 @@ variable "image_digest" {
     error_message = "The digest must be sha256: followed by 64 hexadecimal digits (not a tag, not the local image ID)."
   }
 }
+
+# A set, not a list: no duplicates and no order, as for_each wants. Personal data: the addresses go in
+# terraform.tfvars, never here. They do appear in the plan and in the state
+variable "invited_users" {
+  description = "Google accounts allowed to use the web app, as lower-case email addresses."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for u in var.invited_users : can(regex("^[^@\\sA-Z]+@[^@\\sA-Z]+\\.[^@\\sA-Z]+$", u))])
+    error_message = "Every invited user must be a lower-case email address, without \"user:\"."
+  }
+}
