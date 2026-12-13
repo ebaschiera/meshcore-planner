@@ -25,13 +25,14 @@ from multiprocessing import get_context
 from pathlib import Path
 
 import shapely
-from shapely.geometry import Polygon, box
+from shapely.geometry import LineString, Polygon, box
+from shapely.ops import polygonize, unary_union
 
 ROOT = Path(__file__).resolve().parent.parent
 STORE = ROOT / "cache" / "osm_local"
 PBF = ROOT / "cache" / "osm_pbf"
 GEOFABRIK = "https://download.geofabrik.de/europe/"
-REGIONS = ["italy/nord-est", "italy/nord-ovest", "austria", "slovenia", "switzerland"]
+REGIONS = ["italy/nord-est", "italy/nord-ovest", "italy/centro", "austria", "slovenia", "switzerland"]
 TILE = 0.25
 FORMAT = 1          # bump when the layout changes: an older store is ignored
 
@@ -101,7 +102,7 @@ def ways(tile) -> dict:
 
 
 def protected(tile) -> list[dict]:
-    """Protected areas whose boundary crosses one fixed tile, with their whole geometry."""
+    """Protected areas touching one fixed tile, with their whole geometry."""
     return _read("protected", _key(tile))
 
 
@@ -116,6 +117,31 @@ def features(bbox) -> list[dict]:
                 if fs <= n and fn >= s and fw <= e and fe >= w:
                     out[el["type"], el["id"]] = el
     return list(out.values())
+
+
+def area_polygon(element: dict):
+    """Area of an element with geometry, as Overpass ``out geom`` gives it; None when its boundary does
+    not close. A relation's ring is often split over several ways, which are joined here; a way that does
+    not close on its own is a piece of such a ring, not an area."""
+    def faces(roles) -> list:
+        lines = [LineString([(p["lon"], p["lat"]) for p in g if p]) for role, g in parts
+                 if role in roles and g and sum(p is not None for p in g) > 1]
+        return list(polygonize(unary_union(lines))) if lines else []
+
+    if element["type"] == "way":
+        parts = [("outer", element.get("geometry"))]
+    else:
+        parts = [(m.get("role"), m.get("geometry")) for m in element.get("members", [])
+                 if m["type"] == "way"]
+    outer = faces(("outer", "", None))
+    if not outer:
+        return None
+    area, holes = unary_union(outer), faces(("inner",))
+    if holes:
+        hole = unary_union(holes)
+        islands = [f for f in outer if hole.contains(f.representative_point())]
+        area = unary_union([area.difference(hole), *islands])
+    return area
 
 
 # --- building --------------------------------------------------------------------------------------
@@ -320,17 +346,27 @@ def build(sources: list[tuple[Path, Path]], log=print, workers: int = 4) -> None
             per_tile[k].append(el)
     for k, els in per_tile.items():
         _write(new / "features" / _name(k), els)
-    per_tile = defaultdict(list)
+    per_tile, broken = defaultdict(list), []
     for el in prot.values():
         if el["type"] == "way":
-            shape = el.pop("shape")
-            keys, el["geometry"] = _tiles_of_line(*shape), _geometry(shape)
+            shapes = [el.pop("shape")]
+            el["geometry"] = _geometry(shapes[0])
         else:
-            keys = set().union(*(_tiles_of_line(*shape) for _, shape in el["members"].values()))
+            shapes = [shape for _, shape in el["members"].values()]
             el["members"] = [{"type": "way", "ref": ref, "role": role, "geometry": _geometry(shape)}
                              for ref, (role, shape) in el["members"].items()]
-        for k in keys:
-            per_tile[k].append(el)
+        poly = area_polygon(el)
+        if poly is None:
+            if el["type"] == "relation" and any(covered(k) for x in shapes for k in _tiles_of_line(*x)):
+                broken.append(el["tags"].get("name", f"relazione {el['id']}"))
+            continue
+        shapely.prepare(poly)
+        w, s, e, n = poly.bounds
+        for i, j in _tiles_of_box(s, w, n, e):
+            if poly.intersects(box(j * TILE, i * TILE, (j + 1) * TILE, (i + 1) * TILE)):
+                per_tile[i, j].append(el)
+    if broken:
+        log("aree protette ignorate, contorno incompleto negli estratti: " + ", ".join(sorted(broken)))
     for k, els in per_tile.items():
         if covered(k):
             _write(new / "protected" / _name(k), els)

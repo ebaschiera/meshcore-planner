@@ -9,12 +9,11 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import numpy as np
-from shapely.geometry import Point, Polygon, MultiPolygon
-from shapely.ops import unary_union
+from shapely.geometry import Point
 
 from scipy.ndimage import maximum_filter, minimum_filter
 
-from . import access, dem, landcover, osm, rf
+from . import access, dem, landcover, osm, osm_local, rf
 
 INFRA_KINDS = {"aerialway", "comm_tower", "mast", "alpine_hut", "wilderness_hut", "shelter", "hut",
                "observation_tower"}
@@ -80,22 +79,10 @@ def _kind(t: dict) -> str | None:
     return None
 
 
-def _protected_polys(bbox, log=None):
-    out = []
-    for e in osm.protected_areas(bbox, log=log):
-        name = e.get("tags", {}).get("name", "area protetta")
-        rings = []
-        if e["type"] == "way" and "geometry" in e:
-            rings.append([(p["lon"], p["lat"]) for p in e["geometry"]])
-        for m in e.get("members", []):
-            if m.get("role") == "outer" and "geometry" in m:
-                rings.append([(p["lon"], p["lat"]) for p in m["geometry"]])
-        polys = [Polygon(r) for r in rings if len(r) >= 4]
-        polys = [p if p.is_valid else p.buffer(0) for p in polys]
-        if polys:
-            # outer members are often split ways: union then polygonize closes them only if rings closed
-            out.append((name, unary_union(polys)))
-    return out
+def _protected_polys(tile, log=None):
+    """[(name, polygon)] of the protected areas touching a tile."""
+    areas = ((e, osm_local.area_polygon(e)) for e in osm.protected_areas(tile, log=log))
+    return [(e.get("tags", {}).get("name", "area protetta"), poly) for e, poly in areas if poly is not None]
 
 
 def dem_points(bbox, step_m=100.0, window_m=900.0, min_relief_m=40.0) -> list[Site]:
@@ -126,7 +113,7 @@ def dem_points(bbox, step_m=100.0, window_m=900.0, min_relief_m=40.0) -> list[Si
 
 # Sites are built and cached per fixed OSM tile (osm.TILE), so that a corridor of any length needs
 # memory for one tile at a time and a second calculation in the same area reuses every tile ready.
-SITES_VERSION = 2           # bump when what a cached tile holds, or how it is computed, changes
+SITES_VERSION = 3           # bump when what a cached tile holds, or how it is computed, changes
 SITES_MAX_AGE_DAYS = 30     # as the OSM cache
 FEAT_PAD = 0.1              # deg of latitude around a tile: neighbours for de-duplication, distances
                             # to huts and lifts, transmitters (longitude: scaled by FEAT_LON)
@@ -239,7 +226,7 @@ def _build_tile(tile, max_sac, log) -> dict:
         if len(lift_xy):
             x.winter_lift_km = float(np.min(np.hypot(*(lift_xy - p).T)) / 1000)
         pt = Point(x.lon, x.lat)
-        x.protected = [nm for nm, poly in prot if poly.contains(pt)]
+        x.protected = list(dict.fromkeys(nm for nm, poly in prot if poly.contains(pt)))
         if len(infra_xy):
             x.infra_m = float(np.min(np.hypot(*(infra_xy - p).T)))
         x.landcover, x.tree_frac = landcover.around(lc_box, x.lat, x.lon, 30.0)
@@ -279,7 +266,7 @@ def build(bbox, max_sac="mountain_hiking", with_dem_points=False, log=None, know
     log(f"siti candidati da OSM e DEM (cime, rifugi, tralicci, impianti): {len(tiles)} riquadri...")
     todo = [t for t in tiles if not _fresh(_cache_path(t, max_sac))]
     if todo:
-        secs = sum(LOCAL_TILE_SECONDS if osm.osm_local.covers(t) else TILE_SECONDS for t in todo)
+        secs = sum(LOCAL_TILE_SECONDS if osm_local.covers(t) else TILE_SECONDS for t in todo)
         log(f"primo calcolo in questa zona: {len(todo)} riquadri da preparare, circa "
             f"{max(1, round(secs / 60))} minuti (dati OpenStreetMap e WorldCover); "
             "i calcoli successivi nella zona li riusano")

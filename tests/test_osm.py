@@ -92,8 +92,14 @@ OSM_XML = """<?xml version='1.0' encoding='UTF-8'?>
   <way id="12" version="1"><nd ref="1"/><nd ref="2"/><tag k="highway" v="motorway"/></way>
   <way id="13" version="1"><nd ref="1"/><nd ref="6"/><tag k="tourism" v="alpine_hut"/></way>
   <way id="14" version="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="1"/></way>
+  <node id="30" version="1" lat="46.24" lon="12.7"/><node id="31" version="1" lat="46.24" lon="13.05"/>
+  <node id="32" version="1" lat="46.55" lon="13.05"/><node id="33" version="1" lat="46.55" lon="12.7"/>
+  <way id="15" version="1"><nd ref="30"/><nd ref="31"/><nd ref="32"/></way>
+  <way id="16" version="1"><nd ref="32"/><nd ref="33"/><nd ref="30"/><tag k="boundary" v="protected_area"/></way>
   <relation id="20" version="1"><member type="way" ref="14" role="outer"/><member type="way" ref="99" role="outer"/>
     <tag k="boundary" v="protected_area"/><tag k="name" v="Parco"/></relation>
+  <relation id="21" version="1"><member type="way" ref="15" role="outer"/><member type="way" ref="16" role="outer"/>
+    <tag k="boundary" v="national_park"/></relation>
 </osm>"""
 POLY = "x\n1\n 11.9 45.9\n 13.1 45.9\n 13.1 46.6\n 11.9 46.6\n 11.9 45.9\nEND\nEND\n"
 
@@ -120,10 +126,11 @@ def test_local_store_answers_like_overpass_and_only_inside_its_area(monkeypatch,
     assert feats["way", 13]["center"] == {"lat": 46.1001, "lon": 12.1002}
     assert osm.candidate_features((46.11, 12.11, 46.14, 12.2)) == []
 
-    assert osm.protected_areas(tile) == []      # relations do not count yet, as with Overpass
-    (park,) = osm_local.protected(tile)
+    (park,) = osm.protected_areas(tile)
     assert park["tags"]["name"] == "Parco"
     assert [(m["ref"], m["role"], len(m["geometry"])) for m in park["members"]] == [(14, "outer", 4)]
+    # also where a tile lies wholly inside an area, away from its boundary
+    assert [a["id"] for a in osm.protected_areas((46.25, 12.75, 46.5, 13.0))] == [21]
 
     outside = (46.5, 12.0, 46.75, 12.25)        # only partly inside the area
     assert osm._ways_tile(outside) == {"elements": ["overpass"]}
@@ -133,3 +140,30 @@ def test_local_store_answers_like_overpass_and_only_inside_its_area(monkeypatch,
 def test_poly_holes():
     area = osm_local.parse_poly(POLY[:-4] + "!2\n 12.2 46.1\n 12.4 46.1\n 12.4 46.3\n 12.2 46.3\nEND\nEND\n")
     assert area.area == pytest.approx(1.2 * 0.7 - 0.04)
+
+
+def _ring(*pts):
+    return [{"lat": a, "lon": b} for a, b in pts]
+
+
+def test_area_of_a_relation_split_over_several_ways():
+    sq = lambda a, b: _ring((a, a), (a, b), (b, b), (b, a), (a, a))
+    members = [{"type": "way", "role": "outer", "geometry": _ring((0, 0), (0, 10), (10, 10))},
+               {"type": "way", "role": "outer", "geometry": _ring((0, 0), (10, 0), (10, 10))},
+               {"type": "way", "role": "inner", "geometry": sq(2, 8)},
+               {"type": "way", "role": "outer", "geometry": sq(4, 6)},      # an island in the hole
+               {"type": "node", "role": "label", "lat": 1, "lon": 1}]
+    area = osm_local.area_polygon({"type": "relation", "members": members})
+    assert area.area == pytest.approx(100 - 36 + 4)
+    # half a ring is not an area, neither as a relation nor as a way
+    assert osm_local.area_polygon({"type": "relation", "members": members[:1]}) is None
+    assert osm_local.area_polygon({"type": "way", "geometry": members[0]["geometry"]}) is None
+    assert osm_local.area_polygon({"type": "way", "geometry": sq(0, 2)}).area == pytest.approx(4)
+    assert osm_local.area_polygon({"type": "relation", "tags": {}}) is None
+
+
+def test_overpass_asks_for_the_geometry_of_protected_relations(monkeypatch):
+    asked = []
+    monkeypatch.setattr(osm, "query", lambda q, **k: asked.append(q) or {"elements": []})
+    osm.protected_areas((46.0, 12.0, 46.25, 12.25))
+    assert asked[0].endswith("out geom;") and "is_in(46.125,12.125)" in asked[0]

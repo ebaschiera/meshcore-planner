@@ -60,8 +60,7 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    una catena di link osservati batte un solo salto previsto debole.
 2. **Siti candidati** (`candidates.py`, `osm.py`, `landcover.py`). Cime, rifugi, bivacchi, tralicci
    per telecomunicazioni, stazioni degli impianti. In modalità "discreta" anche dossi senza nome
-   (massimi locali del DEM), lontani da strutture e fuori dalle aree protette (per ora solo quelle
-   mappate in OSM come linea singola, non come relazione: vedi ROADMAP).
+   (massimi locali del DEM), lontani da strutture e fuori dalle aree protette.
    I siti vicini a **trasmettitori potenti** (`rf.py`) vengono penalizzati, o esclusi se lo scenario
    lo chiede. Broadcast e telefonia, a poche decine di MHz da 869, possono saturare il ricevitore LoRa,
    che non ha filtri d'ingresso, e renderlo sordo ai link deboli. I tralicci sono classificati dai tag
@@ -189,6 +188,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | 4.4 | 2026-12-11 | Correzione degli scenari di incertezza del report (caso peggiore e favorevole): ricalcolano le tratte con lo stesso raggio attorno a ogni stazione usato dalla ricerca, invece del terreno grezzo nel punto dichiarato. Prima un repeater della mappa poteva finire in un avvallamento accanto alla sua posizione: verso Urbino il caso favorevole usciva a −9,2 dB contro 16,1 del nominale. Graduatoria invariata. Scenari Santa Fosca: stesse catene, caso peggiore della prima tratta da 3,3 a 21,1 dB (Sommaval) e da 9,2 a 12,5 dB (Eagle). |
 | 5.0 | 2026-12-12 | Nuovo criterio di graduatoria: a parità di nodi nuovi e con la tratta peggiore promettente, vince la catena con meno siti dall'accesso probabilmente alpinistico (T4 o più, ferrata, terreno da 45° in su). Le ferrate mappate come sentieri (`via_ferrata_scale` da 1 in su) escono dalla rete a piedi. Figlio della Jolanda e Cima di Coldai escono dalle catene mostrate nei calcoli per Spiz Zuel, Santa Fosca e Crot, con le prime tre catene invariate. Scenari Santa Fosca invariati. |
 | 5.1 | 2026-12-12 | Web app: l'altezza dell'antenna dei repeater nuovi è un parametro del modulo, 1,5 m per default invece di 3 m fissi nel codice. Spiz Zuel: prime tre catene invariate, la terza scende da 11,9 a 11,2 dB; cambiano alcune alternative più in basso. Scenari Santa Fosca (altezza scritta nel file, 3 m): stesse catene e margini, anche rifatti a 1,5 m. Nuovo avviso nel report per i siti con bosco su almeno il 30% del suolo entro 100 m, senza effetto sulla graduatoria. |
+| 5.2 | 2026-12-13 | Aree protette: contano anche quelle mappate in OSM come relazione (gran parte dei parchi), prima ignorate per un errore nella query, e i contorni divisi in più linee vengono ricuciti. Su 14.406 siti confrontati quelli in area protetta passano da 812 a 3.271. Scenari Santa Fosca e Crot: identici. Spiz Zuel, Mirano → Alleghe e Mirano → Santa Fosca: la prima catena non cambia; escono i siti ora riconosciuti come protetti, quota 1694 (Area Wilderness Croseraz-Val Bona) e Monte Pavione (Parco Nazionale Dolomiti Bellunesi), e al posto di quota 1694 entra Cima delle Vacche (14,4 dB invece di 11,2-11,9). Mirano → Urbino: stesse 11 catene, Sasso Simone ora segnalato come protetto. |
 
 ## Dati esterni
 
@@ -197,7 +197,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | [Mappa MeshCore](https://map.meshcore.io) `api/v1/nodes` | repeater esistenti, posizioni dichiarate, ultima ricezione | `cache/nodes.json`, 24 h |
 | [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/) (AWS open data) | profili, quote, accessibilità, rilievo del report | `cache/dem/` |
 | [Mapterhorn](https://mapterhorn.com/attribution) (terreno nudo da fonti aperte: TINITALY 10 m, LiDAR regionali e nazionali 1–5 m) | pendenza dell'ultimo tratto verso i siti | `cache/dem_fine/` |
-| OpenStreetMap, estratti [Geofabrik](https://download.geofabrik.de/europe.html) (Nord Italia, Austria, Slovenia, Svizzera) | candidati, strade, sentieri, impianti, aree protette | `cache/osm_local/`, si aggiorna a mano (vedi sotto) |
+| OpenStreetMap, estratti [Geofabrik](https://download.geofabrik.de/europe.html) (Nord e Centro Italia, Austria, Slovenia, Svizzera) | candidati, strade, sentieri, impianti, aree protette | `cache/osm_local/`, si aggiorna a mano (vedi sotto) |
 | OpenStreetMap via Overpass (più endpoint con failover) | gli stessi dati fuori dalla zona degli estratti | `cache/osm/`, 30 giorni; se Overpass non risponde valgono anche i dati scaduti |
 | [ESA WorldCover 2021](https://esa-worldcover.org) (COG remoto) | copertura del suolo, esclusione dei siti nel bosco (entro 30 m), avviso di bosco vicino (entro 100 m) | `cache/landcover/` |
 | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/) `seriescalc` (SARAH3, orizzonte da DEM) | produzione fotovoltaica oraria | `cache/solar/` |
@@ -224,8 +224,9 @@ riscarica solo gli estratti cambiati e sostituisce l'archivio quando il nuovo è
 web app. I siti già pronti in `cache/sites/` restano validi fino alla loro scadenza. Altre regioni con
 `--regions`, usando i percorsi di Geofabrik sotto `europe/`: vanno elencate tutte, comprese quelle di
 default, perché l'archivio viene rifatto da zero. Si lancia sull'host, non nel container, che non ha
-né `pyosmium` né abbastanza memoria: la preparazione richiede circa 15 minuti, 2,7 GB di RAM e 4 GB di disco
-(2,9 GB di estratti, 1,2 GB di archivio).
+né `pyosmium` né abbastanza memoria: la preparazione richiede circa 20 minuti, 2,7 GB di RAM e 5 GB di disco
+(3,3 GB di estratti, 1,4 GB di archivio), più lo scaricamento. San Marino e Liechtenstein non sono negli
+estratti: i riquadri che li toccano passano da Overpass.
 
 ## Installazione
 

@@ -132,16 +132,19 @@ out tags qt;"""
 
 
 def protected_areas(bbox, log=None) -> list[dict]:
-    """Protected areas of one fixed tile."""
+    """Protected areas touching one fixed tile, with their whole geometry (osm_local.area_polygon)."""
     if osm_local.covers(bbox):
-        # "out geom tags" below gives relations no geometry, so areas mapped as relations have never
-        # counted. Same here until that is fixed for both sources: it changes the chains (ROADMAP.md)
-        return [e for e in osm_local.protected(bbox) if e["type"] == "way"]
+        return osm_local.protected(bbox)
     b = bbox_str(bbox)
+    s, w, n, e = bbox
+    # a bbox only finds areas whose boundary crosses it: is_in adds those that contain the whole tile
     q = f"""[out:json][timeout:200];
+is_in({(s + n) / 2},{(w + e) / 2})->.c;
 (
   relation["boundary"~"^(national_park|protected_area)$"]({b});
   way["boundary"~"^(national_park|protected_area)$"]({b});
+  relation(pivot.c)["boundary"~"^(national_park|protected_area)$"];
+  way(pivot.c)["boundary"~"^(national_park|protected_area)$"];
 );
-out geom tags;"""
+out geom;"""
     return query(q, bbox=bbox, log=log)["elements"]

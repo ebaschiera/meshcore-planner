@@ -1087,3 +1087,51 @@ coperta per intero, altrimenti passa a Overpass come prima.
 mai state considerate (dettagli e misura in `ROADMAP.md`, fase 4). L'archivio ne ha la geometria, ma per
 ora `osm.protected_areas` le scarta come fa Overpass, per non cambiare le catene insieme alla fonte dati.
 Nessun sito delle catene Santa Fosca attuali cade in quelle aree.
+
+### 2026-12-13: aree protette mappate come relazione (motore 5.2)
+
+Correzione del difetto trovato il giorno prima. Erano quattro problemi insieme:
+- la query Overpass (`out geom tags`) non dava la geometria delle relazioni: ora `out geom`;
+- i contorni divisi in più linee non venivano ricuciti, e una linea aperta veniva chiusa con una corda,
+  creando un'area inesistente: ora `osm_local.area_polygon` unisce le linee, toglie i buchi e scarta
+  ciò che non si chiude;
+- un riquadro tutto interno a un'area non la trovava, perché la ricerca guarda solo il confine: ora
+  `is_in` con Overpass, intersezione del poligono nell'archivio locale;
+- un'area oltre il bordo degli estratti ha il contorno incompleto e viene ignorata. Nei riquadri coperti
+  capita a Grande Sassière, Nagelfluhkette e al santuario marino Pelagos.
+
+Contano tutte le aree `protected_area` e `national_park`, come già per quelle a linea singola: parchi,
+riserve, Natura 2000, tutela del paesaggio. Nessuna area UNESCO o idrica nei riquadri calcolati.
+
+**Siti**: su 14.406 confrontati, in area protetta passano da 812 a 3.271; nessuno perde la protezione.
+I riquadri dei siti vanno ricalcolati (`SITES_VERSION` 3).
+
+**Catene**, motore 5.1 contro 5.2 sugli stessi nodi:
+
+| Calcolo | Prima catena | Cosa cambia |
+|---|---|---|
+| Santa Fosca, Santa Fosca discreto | invariata | niente |
+| Crot, anche solo siti discreti | invariata | niente |
+| Spiz Zuel | invariata, anche la seconda | escono quota 1694 (era terza) e Monte Pavione; entra Cima delle Vacche, quarta |
+| Spiz Zuel, solo siti discreti | invariata, anche la seconda | esce quota 1694 (era terza); entra Cima delle Vacche, quarta |
+| Mirano → Alleghe | invariata | quota 1694 (era seconda) lascia il posto a Cima delle Vacche |
+| Mirano → Santa Fosca | invariata | esce quota 1694 (era seconda); entra Cima delle Vacche, quarta |
+| Mirano → Urbino | invariata | stesse 11 catene; Sasso Simone (settima) ora risulta in riserva naturale |
+
+Quota 1694 è nell'Area Wilderness Croseraz-Val Bona, Monte Pavione nel Parco Nazionale Dolomiti
+Bellunesi. Controprova con i dati OSM nuovi e le vecchie aree: le due uscite dipendono solo dalla
+correzione. A Spiz Zuel esce anche una catena per Monte Rite (era nona), per i dati OSM più recenti.
+
+### 2026-12-13: Italia centrale nell'archivio OSM
+
+Aggiunto l'estratto `italy/centro` (Toscana, Umbria, Marche, Lazio) a quelli di default, perché i calcoli
+verso Urbino e Bergamasco dipendevano da Overpass per i riquadri sull'Appennino e fallivano quando non
+rispondeva. Estratti tutti aggiornati al 2026-12-12.
+
+- Archivio: 624 riquadri coperti (568 con strade o sentieri), 8,7 milioni di vie.
+- Mirano → Urbino riesce: 11 catene, le stesse del motore 5.1. Tempo 6 min 23 s al primo calcolo.
+- Mirano → Bergamasco: stesse 10 catene ottenute con Overpass, in 73 s invece di 8 minuti (in parte per
+  i riquadri già pronti). Scenari Santa Fosca invariati.
+- San Marino non è in nessun estratto Geofabrik: i riquadri che lo toccano restano a Overpass.
+- Sul bordo sud i parchi nazionali del Gran Sasso e d'Abruzzo hanno il contorno incompleto e vengono
+  ignorati: i siti lì dentro possono non risultare protetti. Servirebbe anche l'estratto `italy/sud`.
