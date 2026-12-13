@@ -96,7 +96,8 @@ def save(history: dict, path: Path | None = None) -> None:
 
 def refresh(max_age_h: float = MAX_AGE_H, path: Path | None = None, log=None) -> dict:
     """The history, refreshed from the analyzer when the last refresh is older than ``max_age_h``.
-    On a network error the stored history is returned: its evidence fades out by itself."""
+    On a network error the stored history is returned: its evidence fades out by itself. A history
+    that cannot be saved (e.g. a read-only cache) is still returned, for this calculation only."""
     history = load(path)
     last = _time(history.get("fetched"))
     if last is not None and (_now() - last).total_seconds() < max_age_h * 3600:
@@ -108,7 +109,11 @@ def refresh(max_age_h: float = MAX_AGE_H, path: Path | None = None, log=None) ->
             log(f"analyzer MeshCore Italia non raggiungibile ({type(e).__name__}): uso lo storico")
         return history
     record(history, nodes, _now())
-    save(history, path)
+    try:
+        save(history, path)
+    except OSError as e:
+        if log:
+            log(f"ATTENZIONE: storico dell'analyzer non salvato ({type(e).__name__}: {e})")
     return history
 
 

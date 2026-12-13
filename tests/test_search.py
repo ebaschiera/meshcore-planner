@@ -51,7 +51,7 @@ def test_connected_backbone_drops_islands(monkeypatch):
         return out
 
     monkeypatch.setattr(search, "compute_links", fake_links)
-    monkeypatch.setattr(search, "observed_pairs", lambda: {frozenset(("near", "chain"))})
+    monkeypatch.setattr(search, "observed_pairs", lambda *_: {frozenset(("near", "chain"))})
     kept, dropped = search.connected_backbone([seed, near, chained, island], 60, log=lambda m: None)
     assert {n.key for n in kept} == {"seed", "near", "chain"}
     assert [n.key for n in dropped] == ["island"]
@@ -76,7 +76,7 @@ def test_connected_backbone_rejects_predicted_link_below_required_margin(monkeyp
                                       for a, b in pairs}
 
     monkeypatch.setattr(search, "compute_links", fake_links)
-    monkeypatch.setattr(search, "observed_pairs", lambda: set())
+    monkeypatch.setattr(search, "observed_pairs", lambda *_: set())
     kept, dropped = search.connected_backbone([seed, marginal], 60, log=lambda m: None,
                                               min_margin_db=10)
     assert kept == [seed]
@@ -166,8 +166,8 @@ def _fake_network(monkeypatch, repeaters, margins, observed=(), sites=None):
         return sites or []
 
     monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [dict(r) for r in repeaters])
-    monkeypatch.setattr(search, "bot_activity", lambda: {})
-    monkeypatch.setattr(search, "observed_pairs", lambda: {frozenset(p) for p in observed})
+    monkeypatch.setattr(search, "bot_activity", lambda *_: {})
+    monkeypatch.setattr(search, "observed_pairs", lambda *_: {frozenset(p) for p in observed})
     monkeypatch.setattr(search.cand_mod, "build", build)
     monkeypatch.setattr(dem, "elevation", lambda *a: [])
 
@@ -639,7 +639,7 @@ def test_bot_verifies_only_regularly_observed_repeaters(monkeypatch):
     monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: reps)
     monkeypatch.setattr(search.cand_mod, "build", lambda *a, **kw: [])
     recent = datetime.now(timezone.utc).astimezone(BOT_TZ).replace(tzinfo=None) - timedelta(days=1)
-    monkeypatch.setattr(search, "bot_activity", lambda: {"bb000000": (5, 3, recent.isoformat()),
+    monkeypatch.setattr(search, "bot_activity", lambda *_: {"bb000000": (5, 3, recent.isoformat()),
                                                          "cc000000": (1, 1, recent.isoformat())})
     _, backbone, _, _ = search.load_nodes(cfg)
     src = {n.name: n.info["proven_src"] for n in backbone}
@@ -668,7 +668,7 @@ def test_bot_evidence_expires_after_seven_silent_days(monkeypatch):
     local = lambda days: (now - timedelta(days=days)).astimezone(BOT_TZ).replace(tzinfo=None).isoformat()
     monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [dict(r) for r in reps])
     monkeypatch.setattr(search.cand_mod, "build", lambda *a, **kw: [])
-    monkeypatch.setattr(search, "bot_activity", lambda: {"aa000000": (19, 7, local(1)),
+    monkeypatch.setattr(search, "bot_activity", lambda *_: {"aa000000": (19, 7, local(1)),
                                                          "bb000000": (19, 7, local(8))})
     _, backbone, _, _ = search.load_nodes(cfg)
     info = {n.name: n.info for n in backbone}
@@ -1113,7 +1113,7 @@ def test_connected_backbone_prefers_fewer_weak_predicted_hops(monkeypatch):
                frozenset(("seed", "end")): 20.0}           # one weak hop, shorter path
     monkeypatch.setattr(search, "compute_links", _fake_backbone_links(margins))
     monkeypatch.setattr(search, "observed_pairs",
-                        lambda: {frozenset(("seed", "mid")), frozenset(("mid", "far"))})
+                        lambda *_: {frozenset(("seed", "mid")), frozenset(("mid", "far"))})
     kept, dropped = search.connected_backbone([seed, mid, far, strong, end], 60, log=lambda m: None)
     by_key = {n.key: n for n in kept}
     assert dropped == []
@@ -1290,9 +1290,9 @@ def test_load_nodes_labels_analyzer_evidence(monkeypatch):
     reps = [_rep("cccccccc", "Sud", 16.0, lat=40.0), _rep("dddddddd", "Raro", 16.1, lat=40.0)]
     monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [dict(r) for r in reps])
     monkeypatch.setattr(search.cand_mod, "build", lambda *a, **kw: [])
-    monkeypatch.setattr(search, "bot_activity", lambda: {})
+    monkeypatch.setattr(search, "bot_activity", lambda *_: {})
     now = datetime.now(timezone.utc)
-    monkeypatch.setattr(search, "analyzer_activity", lambda log=None: {
+    monkeypatch.setattr(search, "analyzer_activity", lambda *_: {
         "cccccccc": _analyzer_act(4, now=now), "dddddddd": _analyzer_act(1, now=now)})
     _, backbone, _, _ = search.load_nodes(cfg)
     by = {n.name: n for n in backbone}
@@ -1505,3 +1505,82 @@ def test_pareto_labels_equal_brute_force_on_random_graphs():
         labels, vecs, _, _ = search._pareto_labels(starts, lambda k: adj[k], wt, 1.0, lambda k, v: True)
         got = {k: {vecs[i] for i in ids} for k, ids in labels.items()}
         assert got == _brute_pareto(starts, lambda k: adj[k], wt), seed
+
+
+def _bot_db(path, tables):
+    """A bot database holding only ``tables``, with one advert path and one adjacent pair."""
+    import sqlite3
+
+    con = sqlite3.connect(path)
+    if "mesh_connections" in tables:
+        con.execute("create table mesh_connections (from_prefix text, to_prefix text, "
+                    "observation_count int, first_seen text, last_seen text)")
+        con.execute("insert into mesh_connections values ('aaaaaaaa', 'bbbbbbbb', 3, '2026-12-01', '2026-12-07')")
+    if "observed_paths" in tables:
+        con.execute("create table observed_paths (public_key text, path_hex text, bytes_per_hop int, "
+                    "observation_count int, first_seen text, last_seen text, packet_type text)")
+        con.execute("insert into observed_paths values ('aaaaaaaa00000000', 'bbbbbbbb', 4, 1, "
+                    "'2026-12-01 10:00:00', '2026-12-07 10:00:00', 'advert')")
+    con.commit()
+    con.close()
+
+
+def _use_bot_db(monkeypatch, path):
+    """Point the planner's default bot database to ``path``."""
+    from mcplan import negatives, observed, search
+
+    reps = [_rep("aaaaaaaa", "Uno", 12.0), _rep("bbbbbbbb", "Due", 12.1)]
+    monkeypatch.setattr(search.nodes_mod, "repeaters", lambda *a, **kw: [dict(r) for r in reps])
+    monkeypatch.setattr(observed.edges, "__defaults__", (path, *observed.edges.__defaults__[1:]))
+    monkeypatch.setattr(negatives.observations, "__defaults__",
+                        (path, *negatives.observations.__defaults__[1:]))
+
+
+def test_complete_bot_data_gives_no_warning(monkeypatch, tmp_path):
+    from mcplan import search
+
+    _bot_db(tmp_path / "bot.db", ("mesh_connections", "observed_paths"))
+    _use_bot_db(monkeypatch, tmp_path / "bot.db")
+    problems = []
+    assert set(search.bot_activity(problems)) == {"aaaaaaaa", "bbbbbbbb"}
+    assert search.observed_pairs(problems) == {frozenset(("aaaaaaaa", "bbbbbbbb"))}
+    assert problems == []
+
+
+def test_missing_bot_data_is_reported(monkeypatch, tmp_path):
+    """A missing table used to change the chains with no sign of it."""
+    from mcplan import search
+
+    _bot_db(tmp_path / "partial.db", ("mesh_connections",))
+    _use_bot_db(monkeypatch, tmp_path / "partial.db")
+    problems = []
+    assert search.bot_activity(problems) == {} and search.observed_pairs(problems)
+    assert [t for t, _ in problems] == [search.BOT_NO_ACTIVITY]
+    assert "observed_paths" in problems[0][1]
+
+    _use_bot_db(monkeypatch, tmp_path / "absent.db")
+    problems = []
+    assert search.bot_activity(problems) == {} and search.observed_pairs(problems) == set()
+    assert [t for t, _ in problems] == [search.BOT_NO_ACTIVITY, search.BOT_NO_PAIRS]
+    assert search.bot_activity() == {}                         # still optional for other callers
+
+
+def test_run_puts_bot_warnings_in_the_log_and_in_the_coverage(monkeypatch):
+    from mcplan import search
+
+    reps = [_rep("aaaaaaaa", "Relay", 12.1)]
+    margins = {frozenset(("source", "aaaaaaaa")): 15, frozenset(("aaaaaaaa", "target")): 15}
+    _fake_network(monkeypatch, reps, margins)
+    log = []
+    _, _, (*_, coverage), _ = search.run(_two_point_cfg(), log=log.append)
+    assert coverage["warnings"] == [] and not any("ATTENZIONE" in str(m) for m in log)
+
+    def no_activity(problems=None):
+        search._evidence_problem(problems, search.BOT_NO_ACTIVITY, OSError("gone"))
+        return {}
+
+    monkeypatch.setattr(search, "bot_activity", no_activity)
+    log = []
+    _, _, (*_, coverage), _ = search.run(_two_point_cfg(), log=log.append)
+    assert coverage["warnings"] == [search.BOT_NO_ACTIVITY]
+    assert sum("ATTENZIONE" in str(m) and "gone" in str(m) for m in log) == 1

@@ -263,13 +263,21 @@ def _repeater_endpoint(cfg, role, spec, window):
 AUTO_BACKBONE_MAX_KM = 150.0   # a verified network farther than this is not the one to start from
 
 
-def analyzer_activity(log=None) -> dict[str, dict]:
+ANALYZER_NO_ACTIVITY = ("dati dell'analyzer MeshCore Italia non disponibili o vuoti: nessun repeater lontano "
+                        "dal bot è verificato dall'analyzer")
+
+
+def analyzer_activity(log=None, problems: list | None = None) -> dict[str, dict]:
     """Repeaters heard by the MeshCore Italia analyzer (analyzer.activity), refreshed once a day."""
     try:
         from . import analyzer
-        return analyzer.activity(analyzer.refresh(log=log))
-    except Exception:
+        act = analyzer.activity(analyzer.refresh(log=log))
+    except Exception as e:
+        _evidence_problem(problems, ANALYZER_NO_ACTIVITY, e)
         return {}
+    if not act:
+        _evidence_problem(problems, ANALYZER_NO_ACTIVITY)
+    return act
 
 
 def analyzer_verified(act: dict | None, now: datetime, recent_days: float = BOT_RECENT_DAYS) -> bool:
@@ -340,12 +348,13 @@ def endpoint_kind(n) -> str | None:
     return (n.info or {}).get("endpoint") if n is not None else None
 
 
-def load_nodes(cfg, log=None, with_sites: bool = True):
+def load_nodes(cfg, log=None, with_sites: bool = True, problems: list | None = None):
     """Endpoints, existing network, reusable repeaters and (``with_sites``) the new candidate sites.
 
     Returns (target, backbone, reusable, new). With a departure (``[source]``) the backbone is the
     departure plus every active repeater of ``[network].bbox`` (default ``[gap].bbox``): only the
-    departure is verified, and connected_backbone keeps what it reaches."""
+    departure is verified, and connected_backbone keeps what it reaches. Missing bot or
+    analyzer data is reported in ``problems`` (see _evidence_problem)."""
     hw = cfg["hardware"]
     freshness_window = cfg.get("freshness", {})
     target = _endpoint(cfg, "target", freshness_window)
@@ -359,11 +368,11 @@ def load_nodes(cfg, log=None, with_sites: bool = True):
     bot_cfg = cfg.get("backbone", {})
     use_bot = bot_cfg.get("proven_from_bot", True)
     recent_days = float(bot_cfg.get("bot_recent_days", BOT_RECENT_DAYS))
-    activity = bot_activity() if use_bot else {}
+    activity = bot_activity(problems) if use_bot else {}
     # far from the bot, the analyzer's daily node list verifies repeaters too (only without a
     # departure: with one, the departure is the only verified node)
     use_an = not source and bot_cfg.get("proven_from_analyzer", True)
-    an_act = analyzer_activity(log) if use_an else {}
+    an_act = analyzer_activity(log, problems) if use_an else {}
     now = datetime.now(timezone.utc)
 
     def refreshed(n):
@@ -492,13 +501,29 @@ def known_transmitters(path: Path | None = None) -> list[dict]:
     return list(tomllib.loads(path.read_text()).get("transmitter", []))
 
 
-def bot_activity() -> dict[str, tuple[int, int, str]]:
+BOT_NO_ACTIVITY = ("dati del bot non disponibili o vuoti (percorsi degli advert): nessun repeater è "
+                   "verificato dal bot")
+BOT_NO_PAIRS = ("dati del bot non disponibili o vuoti (repeater adiacenti): le tratte viste nei percorsi "
+                "reali contano come solo previste")
+
+
+def _evidence_problem(problems: list | None, text: str, error: Exception | None = None) -> None:
+    """Record as (text, reason) that a kind of evidence is missing. The calculation goes on
+    without it, but may recommend other chains: the user has to know."""
+    if problems is not None:
+        problems.append((text, f"{type(error).__name__}: {error}" if error else "nessun dato utile"))
+
+
+def bot_activity(problems: list | None = None) -> dict[str, tuple[int, int, str]]:
     """8-char key prefix -> (advert paths, distinct days, last seen) for repeaters seen by the bot."""
     try:
         from .negatives import observations
         obs = observations(nodes_mod.repeaters())
-    except Exception:
+    except Exception as e:
+        _evidence_problem(problems, BOT_NO_ACTIVITY, e)
         return {}
+    if not obs.nodes:
+        _evidence_problem(problems, BOT_NO_ACTIVITY)
     return {k[:8]: (a.rows, len(a.days), a.last) for k, a in obs.nodes.items()}
 
 
@@ -551,20 +576,23 @@ def anchor_evidence(node) -> int:
     return 1 if rows > 0 else 2
 
 
-def observed_pairs() -> set[frozenset]:
+def observed_pairs(problems: list | None = None) -> set[frozenset]:
     """Repeater pairs (8-char key prefixes) seen adjacent in real packet paths by the bot."""
     try:
         from .observed import edges
         es, _ = edges()
-    except Exception:
+    except Exception as e:
+        _evidence_problem(problems, BOT_NO_PAIRS, e)
         return set()
+    if not es:
+        _evidence_problem(problems, BOT_NO_PAIRS)
     return {frozenset((e["a"]["public_key"][:8], e["b"]["public_key"][:8])) for e in es}
 
 
-def observed_keys(endpoints) -> set[frozenset]:
+def observed_keys(endpoints, problems: list | None = None) -> set[frozenset]:
     """observed_pairs() as node keys: a departure or arrival that is a mapped repeater has the key
     "source" or "target", so its pairs are added under that key too."""
-    pairs = observed_pairs()
+    pairs = observed_pairs(problems)
     alias = {n.info["public_key"][:8]: n.key for n in endpoints if endpoint_kind(n) == "repeater"}
     if not alias:
         return pairs
@@ -1368,7 +1396,8 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     Returns (best, L, (target, backbone, reusable, new, dropped, coverage), alternatives).
     ``coverage`` says whether the existing network already reaches the arrival: when it does with no
     weak model-only hop, no new node can do better and the new-site search is skipped (unless
-    ``[coverage].search_if_covered``); the chains are then the existing ones only.
+    ``[coverage].search_if_covered``); the chains are then the existing ones only. Its
+    ``warnings`` say which bot or analyzer data was missing.
     """
     cfg = load_cfg(cfg_path)
     print = log  # noqa: A001 - progress goes to the caller's logger
@@ -1376,7 +1405,8 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     min_margin = float(c.get("min_margin_db", Radio().reliable_margin_db))
     t0 = time.time()
     print("repeater esistenti dalla mappa MeshCore...")
-    target, backbone, reusable, _ = load_nodes(cfg, log=print, with_sites=False)
+    problems: list = []
+    target, backbone, reusable, _ = load_nodes(cfg, log=print, with_sites=False, problems=problems)
     explicit_source = "source" in cfg
     source = backbone[0] if explicit_source else None
     print(f"rete di partenza: {len(backbone)} nodi; repeater dormienti {len(reusable)}  "
@@ -1390,7 +1420,9 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     sector = cfg["target"].get("sector_deg", [0, 360])
     source_sector = cfg.get("source", {}).get("sector_deg", [0, 360])
     maxkm = c["max_link_km"]
-    obs = observed_keys([n for n in (source, target) if n is not None])
+    obs = observed_keys([n for n in (source, target) if n is not None], problems)
+    for text, reason in problems:
+        print(f"ATTENZIONE: {text} [{reason}]")
     L: dict = {}
 
     def source_pair_ok(a, b):
@@ -1471,6 +1503,7 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     ga, gb = min(((a, b) for a in backbone for b in [target] + bnet), key=lambda p: _km(*p))
     coverage = {"covered": covered, "solid": solid, "searched": search, "observed": obs,
                 "network": len(backbone) - explicit_source, "bnet": bnet,
+                "warnings": [text for text, _ in problems],
                 "gap": {"a": ga.name, "b": gb.name, "km": round(_km(ga, gb), 1)}}
     if not covered:
         print("l'arrivo non è raggiungibile dalla rete esistente senza repeater nuovi")
@@ -1806,7 +1839,8 @@ def main():
     ap.add_argument("--workers", type=int, default=4)
     a = ap.parse_args()
     best, L, nodes, alt = run(a.config, a.top, a.workers)
-    txt = f"motore {ENGINE_VERSION}\n{describe_coverage(nodes[-1])}\n" + describe(best, a.top, alt)
+    warnings = "".join(f"ATTENZIONE: {w}\n" for w in nodes[-1]["warnings"])
+    txt = f"motore {ENGINE_VERSION}\n{warnings}{describe_coverage(nodes[-1])}\n" + describe(best, a.top, alt)
     print(txt)
     out = ROOT / "out"
     out.mkdir(exist_ok=True)

@@ -317,7 +317,8 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
         raise NoChain(f"Nessuna catena trovata con al massimo {cfg['constraints']['max_new_nodes']} nodi "
                       f"nuovi ({len(new)} siti accessibili valutati). Le due reti sono più vicine fra "
                       f"{g['a']} e {g['b']}, a {g['km']} km. Prova ad allargare il settore dell'antenna, "
-                      f"il tempo a piedi massimo, il numero di nodi nuovi o a togliere la modalità discreta.")
+                      f"il tempo a piedi massimo, il numero di nodi nuovi o a togliere la modalità discreta."
+                      + "".join(f" Attenzione: {w}." for w in coverage["warnings"]))
     bnet = coverage["bnet"]
     by_key = {n.key: n for n in backbone + bnet + [target]}
     chains = []
@@ -441,7 +442,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
             "discreet": bool(cfg.get("discreet", {}).get("enabled")),
             "preferDiscreet": bool(cfg.get("discreet", {}).get("prefer", True)),
             "freshness": {"active": fresh.active_days, "dormant": fresh.dormant_days},
-            "found": len(best),
+            "found": len(best), "warnings": coverage["warnings"],
             "title": title, "minMargin": min_margin_db,
             "predictedStrong": float(cfg.get("backbone", {}).get("predicted_hop_strong_db",
                                                                   search_mod.PREDICTED_HOP_STRONG_DB)),
