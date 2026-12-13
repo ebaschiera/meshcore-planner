@@ -295,7 +295,7 @@ Deciso il 2026-12-13: si entra solo su invito, con un account Google. Gli inviti
 | Passo | Contenuto | Stato |
 |---|---|---|
 | 3.1 | Prova di IAP con una pagina di esempio | fatta 2026-12-13 |
-| 3.2 | App: proprietario, visibilità e limiti dei calcoli (provabile in casa) | |
+| 3.2 | App: proprietario, visibilità e limiti dei calcoli (provabile in casa) | fatta 2026-12-13, in servizio col 3.4 |
 | 3.3 | App: il calcolo diventa un comando separato, avviato in locale o come Cloud Run Job | |
 | 3.4 | La web app prende il posto della pagina di esempio | |
 | 3.5 | Dati delle altre zone, e messaggio chiaro dove mancano | |
@@ -337,6 +337,20 @@ Verifica:
 - A un calcolo privato di un altro l'app risponde come se non esistesse (404, non 403).
 - In casa non c'è IAP: l'utente è uno solo e tutto resta come adesso.
 
+Come l'app sa chi è l'utente (`mcplan/auth.py`): IAP mette in ogni richiesta un'intestazione firmata, e l'app ne
+verifica la firma con le chiavi pubbliche di Google. Le altre intestazioni con l'email non sono firmate, quindi
+non le legge. La verifica si accende con la variabile `MCPLAN_IAP_AUDIENCE`, da mettere nel servizio al passo 3.4:
+
+```
+/projects/NUMERO_PROGETTO/locations/REGIONE/services/mcplan-web
+```
+
+Se manca, su Cloud Run l'app non parte: altrimenti tutti sarebbero lo stesso utente e vedrebbero ogni calcolo.
+L'email sta solo in `out/users/`, accanto al nome scelto e al conteggio del giorno; nei calcoli il
+proprietario è un codice.
+
 ## 3. Limiti iniziali
 
-Un calcolo alla volta e 10 al giorno per persona, 3 in contemporanea in tutto.
+Un calcolo alla volta e 10 al giorno per persona, 3 in contemporanea in tutto. Cancellare un calcolo non lo
+restituisce. Si cambiano con `MCPLAN_MAX_ACTIVE_PER_USER`, `MCPLAN_MAX_PER_DAY` e `MCPLAN_MAX_ACTIVE`; in casa non
+valgono.

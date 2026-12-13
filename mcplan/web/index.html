@@ -25,6 +25,7 @@
   --ok: #5cc48a; --warn: #e0a643; --bad: #ff7b6e; --tile-filter: brightness(.7) contrast(1.05) saturate(.75);
   color-scheme: dark } }
 * { box-sizing: border-box }
+[hidden] { display: none !important }   /* wins over display: grid of forms and sections */
 html, body { height: 100% }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--f-body) }
 .app { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); height: 100% }
@@ -193,9 +194,20 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
     <div id="current" hidden></div>
 
     <div style="display:grid;gap:10px">
-      <h2>Calcoli precedenti</h2>
+      <h2 id="jobs-title">Calcoli precedenti</h2>
+      <p class="hint" id="quota" style="margin:0" hidden></p>
       <div class="jobs" id="jobs"><p class="muted" style="margin:0">Nessun calcolo ancora.</p></div>
     </div>
+    <div id="others" style="display:grid;gap:10px" hidden>
+      <h2>Condivisi dagli altri</h2>
+      <div class="jobs" id="shared-jobs"></div>
+    </div>
+    <form id="me" hidden>
+      <label>Il tuo nome, visto dagli altri nei calcoli che condividi
+        <input id="me-name" maxlength="40" placeholder="per esempio il tuo nominativo" autocomplete="off"></label>
+      <button type="submit">Salva il nome</button>
+      <span class="hint" id="me-msg" role="status"></span>
+    </form>
   </aside>
   <div class="mapwrap">
     <div id="map" style="position:absolute;inset:0"></div>
@@ -381,7 +393,7 @@ for (const id of ["lat", "lon"]) $("#" + id).addEventListener("change", () => {
 let polling = null;
 async function api(path, opt) {
   const r = await fetch(path, opt);
-  if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = j.detail?.[0]?.msg || j.detail || m; } catch {} throw new Error(m); }
+  if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = j.detail?.[0]?.msg || j.detail || m; } catch {} throw new Error(String(m).replace(/^Value error, /, "")); }
   return r.json();
 }
 const MAX_ENDPOINT_KM = 300;   // same as webapp.MAX_ENDPOINT_KM
@@ -443,25 +455,59 @@ function follow(id) {
   };
   tick(); polling = setInterval(tick, 2000);
 }
+// with many users: own and shared calculations, sharing, name and daily limit. Nothing of it at home
+let ME = {multi: false};
+async function loadMe() {
+  try { ME = await api("/api/me"); } catch { return; }
+  if (!ME.multi) return;
+  $("#jobs-title").textContent = "I miei calcoli";
+  $("#quota").hidden = false;
+  $("#quota").textContent = `Oggi: ${ME.used_today} di ${ME.max_per_day} calcoli. Li vedi solo tu, finché non li condividi.`;
+  $("#me").hidden = false;
+  if (document.activeElement !== $("#me-name")) $("#me-name").value = ME.name;
+}
+$("#me").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    ME.name = (await api("/api/me", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: $("#me-name").value})})).name;
+    $("#me-name").value = ME.name; $("#me-msg").textContent = "Nome salvato.";
+  } catch (e) { $("#me-msg").textContent = "Nome non salvato: " + e.message; }
+});
 async function loadJobs() {
   let list = [];
   try { list = await api("/api/jobs"); } catch { return; }
-  if (!list.length) return;
-  $("#jobs").innerHTML = list.map(j => {
+  await loadMe();
+  const others = list.filter(j => !j.mine);
+  $("#jobs").innerHTML = list.filter(j => j.mine).map(jobCard).join("") || `<p class="muted" style="margin:0">Nessun calcolo ancora.</p>`;
+  $("#others").hidden = !others.length;
+  $("#shared-jobs").innerHTML = others.map(jobCard).join("");
+}
+function jobCard(j) {
     const [cls, lab] = STATUS[j.status] || ["neutral", j.status];
     const robust = j.summary?.robust == null ? "robustezza non calcolata" : (j.summary.robust ? "regge anche nel caso peggiore" : "nel caso peggiore non chiude");
     const cov = j.summary?.covered == null ? "" : j.summary.covered ? (j.summary.solid ? "già collegati · " : "collegati solo con salti deboli · ") : "non collegati dalla rete esistente · ";
     const sum = j.summary ? `<span class="route">${cov}${esc(j.summary.new)} nodi nuovi · peggiore ${j.summary.worst} dB (${VERD[j.summary.verdict] || ""}) · ${robust}</span>` : "";
+    const busy = ["queued", "running"].includes(j.status);
+    const own = !j.mine ? "" : busy ? `<button type="button" data-follow="${j.id}">Segui</button>`
+      : (ME.multi && (j.shared || j.status === "done") ? `<button type="button" data-share="${j.id}" data-on="${j.shared ? 1 : 0}">${j.shared ? "Rendi privato" : "Condividi"}</button>` : "")
+        + `<button type="button" data-del="${j.id}">Elimina</button>`;
     return `<div class="job"><div class="top"><b>${esc(jobTitle(j))}${j.discreet ? " · discreto" : ""}</b><span class="pill ${cls}">${lab}</span></div>
-      <span class="muted" style="font-size:.78rem">${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}${engineNote(j)}</span>${sum}
+      <span class="muted" style="font-size:.78rem">${j.mine ? (j.shared ? `<b class="warn">condiviso</b> · ` : "") : `di ${esc(j.by)} · `}${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}${engineNote(j)}</span>${sum}
       <div class="acts">${j.status === "done" ? `<a class="btn" href="/r/${j.id}" target="_blank" rel="noopener">Report</a>` : ""}
         <button type="button" data-load="${j.id}">Riusa parametri</button>
-        ${["queued", "running"].includes(j.status) ? `<button type="button" data-follow="${j.id}">Segui</button>` : `<button type="button" data-del="${j.id}">Elimina</button>`}</div></div>`;
-  }).join("");
+        ${own}</div></div>`;
 }
-$("#jobs").addEventListener("click", async ev => {
+for (const box of ["#jobs", "#shared-jobs"]) $(box).addEventListener("click", async ev => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.follow) follow(b.dataset.follow);
+  if (b.dataset.share) {
+    const on = b.dataset.on !== "1";
+    if (on && !confirm("Condividere questo calcolo?\n\nTutti gli utenti invitati potranno aprire il report e vedere le coordinate esatte di partenza e arrivo. Se uno dei due punti è casa tua, vedranno dove abiti.\n\n"
+      + (ME.name ? `Comparirà con il nome “${ME.name}”.` : "Comparirà senza nome: puoi sceglierne uno in fondo alla pagina.") + " Puoi renderlo di nuovo privato quando vuoi.")) return;
+    try { await api(`/api/jobs/${b.dataset.share}/shared`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({shared: on})}); }
+    catch (e) { alert("Non riuscito: " + e.message); }
+    loadJobs();
+  }
   if (b.dataset.del) {
     if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Conferma eliminazione"; return; }
     try { await api(`/api/jobs/${b.dataset.del}`, {method: "DELETE"}); } catch {}
@@ -491,8 +537,8 @@ $("#jobs").addEventListener("click", async ev => {
 loadJobs().then(async () => {
   try {
     const l = await api("/api/jobs");
-    const r = l.find(j => ["queued", "running"].includes(j.status)); if (r) follow(r.id);
-    // start where the last calculation was, not on a fixed region
+    const r = l.find(j => j.mine && ["queued", "running"].includes(j.status)); if (r) follow(r.id);
+    // start where the user's last calculation was (or the last shared one), not on a fixed region
     if (!target && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
   } catch {}
 });

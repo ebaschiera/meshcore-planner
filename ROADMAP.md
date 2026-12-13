@@ -216,6 +216,8 @@ strutturale fisso a due relay.
 - [ ] Generalizzare testi, sorgente, target, orientamento e hardware nel report.
 - [ ] Coda persistente con recupero, cancellazione e limiti di concorrenza/risorse.
 - [ ] Autenticazione, autorizzazione, quote e protezione da input HTML/JavaScript.
+  Pronto nel codice (2026-12-13): account Google su invito, calcoli privati o condivisi, limiti per persona,
+  report isolati dall'app. Manca la messa in servizio (`infra/README.md`, passi 3.3–3.6).
 - [ ] Versionare cache, dataset e parametri del modello per rendere riproducibile ogni risultato.
   Fatto in parte (2026-12-06): versione del motore (`ENGINE_VERSION`) nei report, nella web app e in
   ogni job. Mancano versioni o date dei dati (OSM, DEM, nodi, `transmitters.toml`).

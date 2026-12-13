@@ -1155,3 +1155,14 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
   vale un giorno solo.
 - `max_tasks_per_child` di `ProcessPoolExecutor` blocca il pool in Python 3.12.3 quando i processi
   arrivano al limite: la prima preparazione si è fermata così dopo 120 riquadri. Non usarlo.
+
+### 2026-12-13: calcoli privati e condivisi nella web app
+
+- Per aprire la web app ad altri su Google Cloud (guida in `infra/README.md`, tappa 3) ogni calcolo ha un
+  proprietario, nasce privato e si può condividere con gli altri utenti invitati. Un calcolo privato di un
+  altro risponde 404, come uno inesistente. Limiti: 1 alla volta e 10 al giorno per persona, 3 in tutto.
+- L'identità viene dal token firmato di IAP, verificato dall'app. In casa l'utente resta uno solo, senza
+  limiti, e vede anche i calcoli già fatti.
+- I nomi scritti da altri compaiono nei report: prova con 59 nomi contenenti codice, nessuno eseguito. In più
+  il report è servito isolato (`Content-Security-Policy: sandbox`), così non può usare la sessione di chi lo apre.
+- Motore invariato (5.2): nessuna modifica alla ricerca. Non ancora in servizio, né in casa né su Google Cloud.

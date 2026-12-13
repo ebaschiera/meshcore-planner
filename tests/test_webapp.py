@@ -132,20 +132,21 @@ def test_job_list_keeps_the_departure_name(tmp_path, monkeypatch):
     import json
 
     from mcplan import webapp
+    from mcplan.auth import LOCAL
 
     monkeypatch.setattr(webapp, "JOBS", tmp_path)
     monkeypatch.setattr(webapp._q, "put", lambda jid: None)
     jid = webapp.create_job(JobParams(name="Arrivo", lat=46.0, lon=12.0, source={
-        "name": "Casa", "lat": 45.8, "lon": 11.8}))["id"]
-    assert webapp.job(jid)["source"] == "Casa"
+        "name": "Casa", "lat": 45.8, "lon": 11.8}), LOCAL)["id"]
+    assert webapp.job(jid, LOCAL)["source"] == "Casa"
     # jobs saved before the departure was stored: recovered from params.json
     st = tmp_path / jid / "state.json"
     old = json.loads(st.read_text())
     del old["source"]
     st.write_text(json.dumps(old))
-    assert [j["source"] for j in webapp.list_jobs()] == ["Casa"]
-    jid = webapp.create_job(JobParams(name="Solo", lat=46.0, lon=12.0))["id"]
-    assert webapp.job(jid)["source"] is None
+    assert [j["source"] for j in webapp.list_jobs(LOCAL)] == ["Casa"]
+    jid = webapp.create_job(JobParams(name="Solo", lat=46.0, lon=12.0), LOCAL)["id"]
+    assert webapp.job(jid, LOCAL)["source"] is None
 
 
 def test_verified_network_has_no_regional_list_and_europe_is_accepted():

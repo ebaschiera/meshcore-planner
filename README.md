@@ -315,8 +315,12 @@ non girano job: la regola "3 giorni su 7" ha bisogno di un'istantanea al giorno.
 ```
 
 In produzione gira in Docker (`Dockerfile` nel repository; compose fuori dal repository) con `cache/`,
-`out/` e la cartella del DB del bot montati come volumi. Non c'è autenticazione: non esporla fuori
-dalla rete locale.
+`out/` e la cartella del DB del bot montati come volumi. Da sola non chiede nessun accesso: non esporla
+fuori dalla rete locale senza un proxy con autenticazione davanti.
+
+Con più utenti l'app sta dietro IAP di Google Cloud e si accende `MCPLAN_IAP_AUDIENCE`: ogni calcolo ha un
+proprietario, nasce privato e si può condividere con gli altri utenti, con limiti per persona. Regole e
+variabili in [infra/README.md](infra/README.md).
 
 ## Configurazione di uno scenario
 
@@ -370,6 +374,7 @@ mcplan/
   solar.py         simulazione solare invernale
   report.py        report HTML (+ report_template.html)
   webapp.py        web app FastAPI (+ web/index.html)
+  auth.py          utente della web app: uno solo in casa, account Google dietro IAP
   calibrate.py     taratura su SNR e link osservati
   negatives.py     negativi deboli dal bot, capacità discriminante
   measurements.py  validazione delle misure sul campo

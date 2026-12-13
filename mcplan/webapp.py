@@ -1,33 +1,47 @@
-"""Web app (single user, LAN): pick a target on the map, run the planner as a background job, view the report.
+"""Web app: pick a target on the map, run the planner as a background job, view the report.
 
 Run: uvicorn mcplan.webapp:app --host 0.0.0.0 --port 8099
 Jobs are processed one at a time (RAM on mussu2) and persisted under out/jobs/<id>/.
+
+One user at home, many behind Google's IAP (auth.py). With many users a calculation belongs to who
+started it and is private until its owner shares it with the other users: to everybody else a private
+one does not exist (404). Calculations with no owner, saved before this rule, belong to the home user.
 """
 from __future__ import annotations
 
 import json
 import math
+import os
 import queue
+import shutil
 import threading
 import time
 import traceback
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .antennas import resolve as resolve_antenna
 from . import ENGINE_VERSION
+from . import auth
 from . import nodes as nodes_mod
 from . import report as report_mod
 from . import search as search_mod
 
 ROOT = Path(__file__).resolve().parent.parent
 JOBS = ROOT / "out" / "jobs"
+USERS = ROOT / "out" / "users"      # <uid>.json: address, chosen name, calculations started today
+# limits with many users (none at home): calculations in progress per user and in total, and started
+# in a day by one user
+MAX_ACTIVE_PER_USER = int(os.environ.get("MCPLAN_MAX_ACTIVE_PER_USER", 1))
+MAX_ACTIVE = int(os.environ.get("MCPLAN_MAX_ACTIVE", 3))
+MAX_PER_DAY = int(os.environ.get("MCPLAN_MAX_PER_DAY", 10))
+LIST_MAX = 50                       # calculations listed, own and shared separately
 # a departure this close to the arrival is a mistake in the form (e.g. the departure's coordinates
 # typed in the arrival's fields), not a planning question
 MIN_ENDPOINT_KM = 1.0
@@ -44,9 +58,12 @@ WEB = Path(__file__).with_name("web")
 # coordinates accepted: Europe, where the MeshCore EU preset (869.618 MHz) applies
 LAT_RANGE, LON_RANGE = (34.0, 72.0), (-25.0, 45.0)
 
-app = FastAPI(title="MeshCore planner")
+# the dependency on the whole app: no page or API answers a request without a valid user
+app = FastAPI(title="MeshCore planner", dependencies=[Depends(auth.current_user)],
+              docs_url=None, redoc_url=None, openapi_url=None)
 _q: "queue.Queue[str]" = queue.Queue()
 _lock = threading.Lock()
+_create_lock = threading.Lock()     # the limits are checked and the calculation saved in one step
 
 
 KEY = r"^[0-9a-fA-F]{8,64}$"     # public key prefix of a mapped repeater
@@ -233,6 +250,81 @@ def _save(jid: str, **kw) -> dict:
         return st
 
 
+def _owner(st: dict) -> str:
+    return st.get("owner") or auth.LOCAL.uid
+
+
+def _readable(jid: str, user: auth.User) -> dict:
+    """State of a calculation the user may open: their own or a shared one."""
+    st = _state(jid)
+    if _owner(st) != user.uid and not st.get("shared"):
+        raise HTTPException(404, "calcolo non trovato")      # not 403: it would confirm it exists
+    return st
+
+
+def _owned(jid: str, user: auth.User) -> dict:
+    """State of a calculation the user may change: only their own."""
+    st = _readable(jid, user)
+    if _owner(st) != user.uid:
+        raise HTTPException(403, "solo chi ha fatto il calcolo può modificarlo")
+    return st
+
+
+def _view(st: dict, user: auth.User) -> dict:
+    """What a user sees of a calculation: never the owner's identifier, only their chosen name."""
+    out = {k: v for k, v in st.items() if k != "owner"}
+    out["mine"] = _owner(st) == user.uid
+    out["shared"] = bool(st.get("shared"))
+    if not out["mine"]:
+        out["by"] = _profile(_owner(st)).get("name") or "un altro utente"
+    return out
+
+
+def _all_states() -> list[dict]:
+    out = []
+    for p in JOBS.glob("*/state.json"):
+        try:
+            out.append(_with_source(json.loads(p.read_text()), p.parent))
+        except (OSError, ValueError):
+            pass                                             # deleted or being written
+    return sorted(out, key=lambda st: st.get("created") or "", reverse=True)
+
+
+# ---------- users ----------
+def _profile(uid: str) -> dict:
+    try:
+        return json.loads((USERS / f"{uid}.json").read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_profile(user: auth.User, **kw) -> dict:
+    with _lock:
+        prof = {**_profile(user.uid), "email": user.email, **kw}
+        USERS.mkdir(parents=True, exist_ok=True)
+        p = USERS / f"{user.uid}.json"
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(prof, ensure_ascii=False))
+        tmp.replace(p)
+        return prof
+
+
+def _used_today(user: auth.User) -> int:
+    prof = _profile(user.uid)
+    return int(prof.get("day_count", 0)) if prof.get("day") == date.today().isoformat() else 0
+
+
+def _check_limits(user: auth.User) -> None:
+    """429 when the user, or the service, has no room for another calculation."""
+    active = [st for st in _all_states() if st.get("status") in ("queued", "running")]
+    if sum(_owner(st) == user.uid for st in active) >= MAX_ACTIVE_PER_USER:
+        raise HTTPException(429, "hai già un calcolo in corso: aspetta che finisca")
+    if _used_today(user) >= MAX_PER_DAY:
+        raise HTTPException(429, f"hai raggiunto il limite di {MAX_PER_DAY} calcoli al giorno: riprova domani")
+    if len(active) >= MAX_ACTIVE:
+        raise HTTPException(429, "ci sono già troppi calcoli in corso: riprova fra qualche minuto")
+
+
 def _log(jid: str, msg: str):
     with _lock:
         with open(_jdir(jid) / "log.txt", "a") as f:
@@ -270,6 +362,7 @@ def _worker():
 
 @app.on_event("startup")
 def _startup():
+    auth.check_config()
     JOBS.mkdir(parents=True, exist_ok=True)
     for d in JOBS.iterdir():  # jobs interrupted by a restart
         try:
@@ -313,63 +406,115 @@ def repeaters(s: float, w: float, n: float, e: float):
     return out[:2000]
 
 
+class Profile(BaseModel):
+    """The name other users see next to a shared calculation."""
+    name: str = Field("", max_length=40)
+
+    @field_validator("name")
+    @classmethod
+    def clean(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if "@" in v:
+            raise ValueError("il nome lo vedono gli altri utenti: non usare un indirizzo email")
+        return v
+
+
+@app.get("/api/me")
+def me(user: auth.User = Depends(auth.current_user)):
+    if not auth.multi_user():
+        return {"multi": False}
+    return {"multi": True, "name": _profile(user.uid).get("name", ""), "used_today": _used_today(user),
+            "max_per_day": MAX_PER_DAY}
+
+
+@app.put("/api/me")
+def set_me(p: Profile, user: auth.User = Depends(auth.current_user)):
+    return {"name": _save_profile(user, name=p.name)["name"]}
+
+
 @app.post("/api/jobs")
-def create_job(p: JobParams):
-    jid = uuid.uuid4().hex[:10]
-    d = _jdir(jid)
-    d.mkdir(parents=True)
-    (d / "params.json").write_text(p.model_dump_json())
-    (d / "config.json").write_text(json.dumps(make_cfg(p), ensure_ascii=False, indent=1))
-    _save(jid, id=jid, status="queued", name=p.name, source=p.source.name if p.source else None,
-          lat=p.lat, lon=p.lon, discreet=p.discreet, created=datetime.now().isoformat(timespec="seconds"))
+def create_job(p: JobParams, user: auth.User = Depends(auth.current_user)):
+    with _create_lock:
+        if auth.multi_user():
+            _check_limits(user)
+            # counted apart from the calculations: deleting one does not give it back
+            _save_profile(user, day=date.today().isoformat(), day_count=_used_today(user) + 1)
+        jid = uuid.uuid4().hex[:10]
+        d = _jdir(jid)
+        d.mkdir(parents=True)
+        (d / "params.json").write_text(p.model_dump_json())
+        (d / "config.json").write_text(json.dumps(make_cfg(p), ensure_ascii=False, indent=1))
+        _save(jid, id=jid, owner=user.uid, shared=False, status="queued", name=p.name,
+              source=p.source.name if p.source else None, lat=p.lat, lon=p.lon, discreet=p.discreet,
+              created=datetime.now().isoformat(timespec="seconds"))
     _q.put(jid)
     return {"id": jid}
 
 
 @app.get("/api/jobs")
-def list_jobs():
-    out = []
-    for d in sorted(JOBS.glob("*/state.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]:
-        try:
-            out.append(_with_source(json.loads(d.read_text()), d.parent))
-        except Exception:
-            pass
-    return out
+def list_jobs(user: auth.User = Depends(auth.current_user)):
+    """The user's calculations, then those shared by the others, each newest first."""
+    states = _all_states()
+    mine = [st for st in states if _owner(st) == user.uid]
+    others = [st for st in states if _owner(st) != user.uid and st.get("shared")]
+    return [_view(st, user) for st in mine[:LIST_MAX] + others[:LIST_MAX]]
 
 
 @app.get("/api/jobs/{jid}")
-def job(jid: str):
-    st = _state(jid)
+def job(jid: str, user: auth.User = Depends(auth.current_user)):
+    st = _view(_readable(jid, user), user)
     lp = _jdir(jid) / "log.txt"
-    st["log"] = lp.read_text().splitlines()[-40:] if lp.exists() else []
+    st["log"] = lp.read_text().splitlines()[-40:] if st["mine"] and lp.exists() else []
     st["queue_len"] = _q.qsize()
     return st
 
 
+class Sharing(BaseModel):
+    shared: bool
+
+
+@app.put("/api/jobs/{jid}/shared")
+def share_job(jid: str, p: Sharing, user: auth.User = Depends(auth.current_user)):
+    """Show a finished calculation to the other users, or make it private again."""
+    st = _owned(jid, user)
+    if p.shared and st.get("status") != "done":
+        raise HTTPException(409, "si può condividere solo un calcolo riuscito")
+    return _view(_save(jid, shared=p.shared), user)
+
+
 @app.delete("/api/jobs/{jid}")
-def delete_job(jid: str):
-    st = _state(jid)
+def delete_job(jid: str, user: auth.User = Depends(auth.current_user)):
+    st = _owned(jid, user)
     if st.get("status") in ("queued", "running"):
         raise HTTPException(409, "calcolo in corso")
-    import shutil
     shutil.rmtree(_jdir(jid))
     return {"ok": True}
 
 
+# A report shows names written by other people. They are escaped, but should one slip through, the
+# sandbox gives the page an origin of its own: its scripts cannot use the reader's session.
+REPORT_HEADERS = {
+    "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
+    "Cache-Control": "private, no-cache",      # a report made private again must not stay around
+}
+
+
 @app.get("/r/{jid}", response_class=HTMLResponse)
-def report(jid: str):
+def report(jid: str, user: auth.User = Depends(auth.current_user)):
+    _readable(jid, user)
     p = _jdir(jid) / "report.html"
     if not p.exists():
         raise HTTPException(404, "report non ancora pronto")
     body = p.read_text()
     # the template is an artifact fragment: give it a document skeleton when served directly
-    return ('<!doctype html><html lang="it"><head><meta charset="utf-8">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-            '</head><body>' + body + '</body></html>')
+    return HTMLResponse('<!doctype html><html lang="it"><head><meta charset="utf-8">'
+                        '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+                        '</head><body>' + body + '</body></html>', headers=REPORT_HEADERS)
 
 
 @app.get("/api/jobs/{jid}/params")
-def job_params(jid: str):
+def job_params(jid: str, user: auth.User = Depends(auth.current_user)):
+    _readable(jid, user)
     p = _jdir(jid) / "params.json"
     if not p.exists():
         raise HTTPException(404)
