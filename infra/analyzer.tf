@@ -2,10 +2,13 @@
 # analyzer heard it on 3 of the last 7 days, and the list only tells the last time: the days are known only
 # by reading it every day. At home the web app does it; here nothing runs between two requests.
 #
-# Three parts: a small job that reads, a schedule that starts it, and the identity of the schedule.
+# Three parts: a small job that reads, a schedule that starts it, and the identity of the schedule. The job
+# also checks that the data sent from home are recent (mcplan/watch.py): alerts.tf sends the email.
 
 locals {
-  analyzer_history = "${local.jobs_dir}/analyzer/history.json" # also read by the planner (job.tf)
+  # also read by the planner (job.tf)
+  analyzer_history = "${local.jobs_dir}/analyzer/history.json"
+  bot_extract      = "${local.jobs_dir}/bot/observed.db"
 }
 
 resource "google_cloud_run_v2_job" "analyzer" {
@@ -23,8 +26,7 @@ resource "google_cloud_run_v2_job" "analyzer" {
 
       containers {
         image   = google_cloud_run_v2_job.planner.template[0].template[0].containers[0].image
-        command = ["python", "-m", "mcplan.analyzer"]
-        args    = ["--force"] # also when a calculation has read it a few hours ago
+        command = ["python", "-m", "mcplan.watch"]
 
         resources {
           limits = {
@@ -37,19 +39,30 @@ resource "google_cloud_run_v2_job" "analyzer" {
           name  = "MCPLAN_ANALYZER_HISTORY"
           value = local.analyzer_history
         }
+        env {
+          name  = "MCPLAN_BOT_DB"
+          value = local.bot_extract
+        }
 
+        volume_mounts {
+          name       = "cache"
+          mount_path = "/app/cache"
+        }
         volume_mounts {
           name       = "jobs"
           mount_path = local.jobs_dir
         }
       }
 
-      volumes {
-        name = "jobs"
-        gcs {
-          bucket        = google_storage_bucket.data["jobs"].name
-          read_only     = false
-          mount_options = local.mount_options
+      dynamic "volumes" {
+        for_each = google_storage_bucket.data
+        content {
+          name = volumes.key
+          gcs {
+            bucket        = volumes.value.name
+            read_only     = volumes.key == "cache" # here it only looks at the age of the files
+            mount_options = local.mount_options
+          }
         }
       }
     }

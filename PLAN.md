@@ -1240,3 +1240,8 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
   repeater sentiti, in casa 797. Ora c'è un job avviato ogni giorno da Cloud Scheduler (`infra/analyzer.tf`).
 - Un errore nel leggere lo storico non passa più per uno storico vuoto: il salvataggio successivo avrebbe cancellato i
   giorni raccolti. Motore invariato (5.2).
+
+### 2026-12-14: avviso quando un aggiornamento del cloud si ferma
+
+- Ogni sera il job dell'analyzer controlla anche l'età dell'estratto del bot e dei siti pronti (`mcplan/watch.py`). Se sono
+  vecchi scrive un errore nel log, e Google Cloud manda un'email. Motore invariato (5.2).

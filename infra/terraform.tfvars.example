@@ -14,3 +14,6 @@ billing_account = "012345-6789AB-CDEF01"
 
 # Who may copy the monthly map data from home:
 # data_uploaders = ["someone@example.com"]
+
+# Where to write when an automatic update stops:
+# alert_email = "someone@example.com"

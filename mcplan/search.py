@@ -33,7 +33,7 @@ CLASS_RANK = {"reliable": 0, "marginal": 1, "no": 2}
 
 
 BOT_RECENT_DAYS = 7.0   # bot evidence counts only if the bot heard the repeater this recently
-BOT_STALE_DAYS = 2.0    # the bot hears something every few minutes, and the cloud gets its data once a day
+BOT_STALE_DAYS = 2.0    # the bot records something every few hours, and the cloud gets its data once a day
 # A model-only hop between the anchor and the verified network is a node we may have to install if
 # it fails: below this margin it costs PREDICTED_HOP_COST new nodes in the ranking ([backbone]
 # predicted_hop_strong_db / predicted_hop_cost). Bot pairs within 60 km were seen adjacent 42% of

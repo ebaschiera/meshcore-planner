@@ -544,6 +544,7 @@ valgono.
 | 4.1 | Copia mensile dei dati, da casa al bucket | pronta 2026-12-14, primo giro automatico il 2027-01-01 |
 | 4.2 | Estratto del database del bot, ogni giorno da casa | in servizio 2026-12-14 |
 | 4.3 | Lettura giornaliera dell'analyzer, con Cloud Scheduler | in servizio 2026-12-14 |
+| 4.4 | Avviso per email quando un aggiornamento si ferma | in servizio 2026-12-14 |
 
 ## Passo 4.1: copia mensile dei dati
 
@@ -633,3 +634,32 @@ contando un minuto a esecuzione, il job usa 1.800 vCPU-secondi al mese, sotto l'
 - [x] Avvio a mano dallo scheduler: esecuzione riuscita in 18 s, storico aggiornato; 919 repeater sentiti in almeno 3
   giorni su 7, in casa 921 (2026-12-14).
 - [ ] Primo avvio automatico, il 2026-12-14 alle 23:30 UTC.
+
+## Passo 4.4: avviso per email
+
+Se un aggiornamento si ferma non si rompe nulla: i calcoli vanno avanti con dati vecchi. Per accorgersene il job
+dell'analyzer, dopo la lettura, controlla anche i dati mandati da casa (`mcplan/watch.py`):
+
+- estratto del bot: errore se l'ultimo ascolto ha più di 30 ore, cioè se un invio è saltato;
+- siti pronti: errore se più del 10% ha oltre 32 giorni, cioè se è saltato l'aggiornamento mensile. Restano due giorni
+  prima che scadano.
+
+Il job scrive l'errore nel log e un avviso di Cloud Monitoring (`alerts.tf`) manda l'email a `alert_email`, che sta in
+`terraform.tfvars`. Lo stesso avviso scatta se la lettura dell'analyzer fallisce o se lo scheduler non riesce ad avviare
+il job: al massimo un'email al giorno. Resta scoperto un caso: la pianificazione cancellata o in pausa.
+
+È un avviso solo, perché dal 2027-09-01 Google ne farà pagare circa 0,35 $ al mese l'uno (pagina dei prezzi letta il
+2026-12-14; la data è già stata rimandata più volte).
+
+- [x] `apply`: 3 risorse create (API, indirizzo, avviso) e 3 modificate (immagine `tappa44`, e il job che ora legge anche la
+  cache), poi `No changes` (2026-12-14).
+- [x] Esecuzione normale: "dati di casa aggiornati" nel log, nessuna segnalazione.
+- [x] Esecuzione con un estratto che non esiste: segnalazione aperta 53 s dopo l'errore. Un primo errore, 3 minuti dopo la
+  creazione dell'avviso, non l'aveva aperta: un avviso nuovo va provato dopo qualche minuto.
+- [x] Email arrivata (2026-12-14).
+
+Per ripetere la prova (l'impostazione vale solo per quella esecuzione):
+
+```bash
+gcloud run jobs execute mcplan-analyzer --region europe-west1 --update-env-vars MCPLAN_BOT_DB=/app/jobs/bot/prova.db --wait
+```

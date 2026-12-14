@@ -35,7 +35,7 @@ variable "budget_amount" {
 variable "image_digest" {
   description = "Digest of the planner image to run, printed at the end of `docker push`."
   type        = string
-  default     = "sha256:851e7d28ddf8f559bef66a70d778063ad90d1308314df8a311dd1065a4afedd6" # tappa43
+  default     = "sha256:082690a4e61a134620f21ad6f973c1f15809c419c6605956a08e7d5b81b3a723" # tappa44
 
   validation {
     condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
@@ -82,6 +82,12 @@ variable "keep_days" {
 # Personal data: in terraform.tfvars, never here
 variable "privacy_contact" {
   description = "Who answers for the data of the users and how to reach them, shown in the privacy notice."
+  type        = string
+  default     = ""
+}
+
+variable "alert_email" {
+  description = "Where to write when an automatic update stops. Empty: nobody is told."
   type        = string
   default     = ""
 }

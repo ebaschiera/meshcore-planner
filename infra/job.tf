@@ -52,7 +52,7 @@ resource "google_cloud_run_v2_job" "planner" {
         }
         env {
           name  = "MCPLAN_BOT_DB"
-          value = "${local.jobs_dir}/bot/observed.db"
+          value = local.bot_extract
         }
         env {
           name  = "MCPLAN_ANALYZER_HISTORY"
