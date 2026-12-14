@@ -233,7 +233,8 @@ fatti con il DB intero.
 **Attenzione:** se una tabella manca il calcolo non si ferma, ma dà un risultato diverso. Senza
 `observed_paths` Santa Fosca perde un repeater della rete (36 invece di 37) e trova 65 catene invece di 51.
 Dal 2026-12-13 il planner lo segnala con `ATTENZIONE` nel log e in testa al report, se la tabella manca o è
-vuota, e fa lo stesso per i dati dell'analyzer. Non si accorge invece di dati parziali o vecchi.
+vuota, e fa lo stesso per i dati dell'analyzer. Dal passo 4.2 segnala anche i dati del bot vecchi di più di 2 giorni. Non
+si accorge invece di dati parziali.
 Ogni modifica all'estratto va quindi verificata confrontando i report, non guardando se il job finisce.
 
 ## 3. Cosa contengono i file
@@ -541,7 +542,8 @@ valgono.
 | Passo | Contenuto | Stato |
 |---|---|---|
 | 4.1 | Copia mensile dei dati, da casa al bucket | pronta 2026-12-14, primo giro automatico il 2027-01-01 |
-| 4.2 | Copia del database del bot, con segreti e scheduler | |
+| 4.2 | Estratto del database del bot, ogni giorno da casa | in servizio 2026-12-14 |
+| 4.3 | Lettura giornaliera dell'analyzer, con Cloud Scheduler | |
 
 ## Passo 4.1: copia mensile dei dati
 
@@ -577,3 +579,31 @@ si ricarica, ma la sua data viene aggiornata: conta quella per la scadenza.
 - [x] Riga di cron aggiornata (2026-12-14). Scrivere il nuovo crontab in un file, confrontarlo e poi installarlo: con
   `sed … | crontab -` un errore di `sed` installa un crontab vuoto.
 - [ ] Primo aggiornamento automatico, il 2027-01-01: esito 0 nel log, e i riquadri pronti nella web app non calano.
+
+## Passo 4.2: estratto del bot, ogni giorno
+
+Un repeater conta come verificato solo se il bot l'ha sentito negli ultimi 7 giorni. L'estratto caricato a mano il
+2026-12-13 varrebbe quindi fino al 2026-12-20: dopo, nel cloud, nessun repeater sarebbe più verificato dal bot.
+
+`python -m mcplan.botextract` fa l'estratto descritto nella tappa 2. In più toglie la chiave pubblica di chi ha mandato un
+advert se non è un repeater della mappa: può essere un dispositivo personale, e il calcolo non la usa. Se il bot non
+registra nulla da un giorno, o una tabella è vuota, non produce il file e nel bucket resta quello precedente.
+
+**Il permesso** (`uploader_bot` in `uploader.tf`). `mcplan-upload` deve scrivere nel bucket `jobs`, che contiene anche i
+calcoli degli utenti. Il ruolo è lo stesso del bucket della cache, ma con una **condizione**: vale solo per gli oggetti il
+cui nome comincia con `bot/`.
+
+**I segreti** erano previsti in questa tappa, ma per ora nessuna parte ne usa.
+
+**Cron**, una volta al giorno. L'esito è in `cache/upload_bot_data.log`:
+
+```
+15 4 * * * CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT=EMAIL /percorso/meshcore-planner/scripts/upload_bot_data.sh gs://BUCKET
+```
+
+- [x] Report identici, byte per byte, con il database intero e con l'estratto (2026-12-14, i due scenari di Santa Fosca).
+- [x] `apply`: un permesso creato (2026-12-14).
+- [x] `mcplan-upload` scrive `bot/observed.db`; su `out/`, `analyzer/` e `config/` riceve 403 (2026-12-14).
+- [x] Riga di cron aggiunta, e primo invio a mano riuscito (2026-12-14).
+- [ ] Primo invio automatico: esito 0 nel log del 2026-12-15.
+- [ ] Avviso sui dati vecchi in servizio, con la prossima immagine.

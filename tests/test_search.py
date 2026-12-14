@@ -1507,9 +1507,12 @@ def test_pareto_labels_equal_brute_force_on_random_graphs():
         assert got == _brute_pareto(starts, lambda k: adj[k], wt), seed
 
 
-def _bot_db(path, tables):
+def _bot_db(path, tables, days_ago=0):
     """A bot database holding only ``tables``, with one advert path and one adjacent pair."""
     import sqlite3
+    from datetime import datetime, timedelta
+
+    last = (datetime.now() - timedelta(days=days_ago)).isoformat(sep=" ", timespec="seconds")
 
     con = sqlite3.connect(path)
     if "mesh_connections" in tables:
@@ -1520,7 +1523,7 @@ def _bot_db(path, tables):
         con.execute("create table observed_paths (public_key text, path_hex text, bytes_per_hop int, "
                     "observation_count int, first_seen text, last_seen text, packet_type text)")
         con.execute("insert into observed_paths values ('aaaaaaaa00000000', 'bbbbbbbb', 4, 1, "
-                    "'2026-12-01 10:00:00', '2026-12-07 10:00:00', 'advert')")
+                    "'2026-12-01 10:00:00', ?, 'advert')", (last,))
     con.commit()
     con.close()
 
@@ -1545,6 +1548,17 @@ def test_complete_bot_data_gives_no_warning(monkeypatch, tmp_path):
     assert set(search.bot_activity(problems)) == {"aaaaaaaa", "bbbbbbbb"}
     assert search.observed_pairs(problems) == {frozenset(("aaaaaaaa", "bbbbbbbb"))}
     assert problems == []
+
+
+def test_old_bot_data_is_reported(monkeypatch, tmp_path):
+    """In the cloud the bot data are a copy: if it stops coming, the verified network fades away."""
+    from mcplan import search
+
+    _bot_db(tmp_path / "bot.db", ("mesh_connections", "observed_paths"), days_ago=4)
+    _use_bot_db(monkeypatch, tmp_path / "bot.db")
+    problems = []
+    assert set(search.bot_activity(problems)) == {"aaaaaaaa", "bbbbbbbb"}
+    assert [t for t, _ in problems] == [search.BOT_STALE] and "4 giorni fa" in problems[0][1]
 
 
 def test_missing_bot_data_is_reported(monkeypatch, tmp_path):

@@ -1225,3 +1225,11 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 - `solar/` non si copia più: i nomi dei file contengono coordinate esatte, e la copia mensile avrebbe rimesso ciò che il
   bucket cancella dopo 120 giorni.
 - Copia provata a mano con la nuova identità; il primo giro automatico è il 2027-01-01. Motore invariato (5.2).
+
+### 2026-12-14: dati del bot nel cloud, ogni giorno
+
+- `mcplan.botextract` prepara l'estratto del database del bot (0,5 MB su 38) e `scripts/upload_bot_data.sh` lo carica. Non
+  escono di casa messaggi, chiavi dei canali e chiavi pubbliche dei nodi che non sono repeater della mappa.
+- Santa Fosca, i due scenari: report identici con il database intero e con l'estratto.
+- Nuovo avviso nel log e nel report quando il bot non registra nulla da più di 2 giorni: prima i dati vecchi cambiavano le
+  catene senza dirlo. Motore invariato (5.2): la ricerca è la stessa.

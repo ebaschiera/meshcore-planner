@@ -383,7 +383,7 @@ mcplan/
   negatives.py     negativi deboli dal bot, capacità discriminante
   measurements.py  validazione delle misure sul campo
   fieldbot.py      estrazione dal DB del bot di una prova sul campo in solitaria
-scripts/           aggiornamento mensile dei dati locali (cron)
+scripts/           aggiornamento mensile dei dati locali e invio dei dati al cloud (cron)
 config/            scenari TOML e trasmettitori verificati (transmitters.toml)
 data/              misure e risultati di taratura versionati
 tests/             pytest (senza rete: le sorgenti esterne sono simulate)
