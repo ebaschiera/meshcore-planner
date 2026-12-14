@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .antennas import resolve as resolve_antenna
 from . import ENGINE_VERSION
-from . import auth, jobs, launch
+from . import auth, jobs, launch, tilestore
 from . import nodes as nodes_mod
 
 USERS = jobs.OUT / "users"      # <uid>.json: address, chosen name, calculations started today
@@ -390,6 +390,21 @@ def repeaters(s: float, w: float, n: float, e: float):
                     "lat": r["adv_lat"], "lon": r["adv_lon"],
                     "freshness": r["freshness"], "last": r["last_heard"][:10]})
     return out[:MAX_MAP_REPEATERS]
+
+
+READY_MAX_AGE_S = 60
+_ready: tuple[float, dict] = (-math.inf, {})       # when the ready tiles were listed, and the answer
+
+
+@app.get("/api/ready")
+def ready():
+    """The tiles with their sites prepared. All of them, and the page looks for the ones around the
+    arrival: a question about one place would leave it in the server logs."""
+    global _ready
+    if time.monotonic() - _ready[0] > READY_MAX_AGE_S:
+        _ready = (time.monotonic(), {"tile": tilestore.TILE, "seconds": tilestore.TILE_SECONDS,
+                                     "tiles": tilestore.ready_tiles()})
+    return _ready[1]
 
 
 class Profile(BaseModel):

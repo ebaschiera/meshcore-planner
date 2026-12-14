@@ -187,6 +187,7 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         <span>Escludi i siti vicini a trasmettitori potenti o sconosciuti (altrimenti sono solo penalizzati)</span></label>
       <label class="check"><input id="rx_filter" name="rx_filter" type="checkbox">
         <span>I nuovi repeater avranno un filtro passa-banda a 869 MHz (riduce la distanza di rischio)</span></label>
+      <p class="hint" id="area-msg" role="status" style="margin:0" hidden></p>
       <button class="primary" id="go" type="submit">Calcola collegamento</button>
       <span class="hint" id="formmsg"></span>
     </form>
@@ -215,6 +216,8 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
       <span><i style="background:var(--exist)"></i>repeater attivo</span>
       <span><i style="background:var(--dorm)"></i>dormiente</span>
       <span><i style="background:var(--accent)"></i>partenza / arrivo</span>
+      <label class="check" style="font-size:12px"><input id="show-ready" type="checkbox">
+        <span>mostra in viola dove i dati sono pronti</span></label>
     </div>
   </div>
 </div>
@@ -356,6 +359,7 @@ function drawArea() {
   const rkm = +$("#radius_km").value || 30;
   if (ring) ring.remove();
   ring = L.circle([lat, lng], {radius: rkm * 1000, color: css("--accent"), weight: 1, dashArray: "5 6", fill: false}).addTo(map);
+  showReadiness();
   if (wedge) wedge.remove();
   const a = +$("#sector_from").value, b = +$("#sector_to").value;
   if (((b - a) % 360 + 360) % 360 !== 0) {
@@ -364,6 +368,52 @@ function drawArea() {
     wedge = L.polygon(pts, {color: css("--accent"), weight: 1, fillOpacity: .12}).addTo(map);
   }
 }
+// areas with the sites for new repeaters already prepared. The whole list comes down and is compared here,
+// so the chosen place does not end up in the server logs
+let READY = null, readyFor = "";       // readyFor: the trail difficulty drawn now
+const readyLayer = L.layerGroup(), readyCanvas = L.canvas();
+async function loadReady() {
+  try { READY = await api("/api/ready"); } catch (e) { return; }      // the form works without it
+  showReadiness(); drawReady();
+}
+const readySet = () => new Set(READY?.tiles[$("#max_sac").value] || []);
+const tileName = (la, lo) => `${la.toFixed(2)}_${lo.toFixed(2)}`;
+function tilesAround(lat, lon, km) {
+  const t = READY.tile, kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 110.574, out = [];
+  for (let i = Math.floor((lat - km / ky) / t); i <= Math.floor((lat + km / ky) / t); i++)
+    for (let j = Math.floor((lon - km / kx) / t); j <= Math.floor((lon + km / kx) / t); j++) {
+      const la = Math.min(Math.max(lat, i * t), (i + 1) * t), lo = Math.min(Math.max(lon, j * t), (j + 1) * t);
+      if (Math.hypot((la - lat) * ky, (lo - lon) * kx) <= km) out.push(tileName(i * t, j * t));
+    }
+  return out;
+}
+function showReadiness() {
+  if (readyFor !== $("#max_sac").value) drawReady();       // also when a calculation's parameters are reused
+  const el = $("#area-msg");
+  if (!READY || !target) { el.hidden = true; return; }
+  const {lat, lng} = target.getLatLng(), have = readySet();
+  const tiles = tilesAround(lat, lng, +$("#radius_km").value || 30), missing = tiles.filter(x => !have.has(x)).length;
+  el.hidden = !missing;
+  if (!missing) return;
+  const min = Math.max(1, Math.round(missing * READY.seconds / 60));
+  el.innerHTML = `<b class="warn">${missing === tiles.length ? "Attorno all’arrivo i dati non sono pronti"
+    : `Attorno all’arrivo i dati sono pronti solo in parte: mancano ${missing} riquadri su ${tiles.length}`}.</b>
+    Se servono repeater nuovi il calcolo li prepara da solo: fino a circa ${min} ${min === 1 ? "minuto" : "minuti"} in più, e se OpenStreetMap non risponde si ferma con un errore.`;
+}
+function drawReady() {
+  readyLayer.clearLayers(); readyFor = $("#max_sac").value;
+  if (!READY || !$("#show-ready").checked) { readyLayer.remove(); return; }
+  const c = "#9b1fb0";                 // a colour the relief map does not use
+  for (const name of readySet()) {
+    const [la, lo] = name.split("_").map(Number);
+    L.rectangle([[la, lo], [la + READY.tile, lo + READY.tile]], {renderer: readyCanvas, interactive: false,
+      stroke: false, fillColor: c, fillOpacity: .3}).addTo(readyLayer);
+  }
+  readyLayer.addTo(map);
+}
+$("#show-ready").addEventListener("change", drawReady);
+$("#max_sac").addEventListener("change", showReadiness);
+
 map.on("click", e => {
   const {lat, lng} = e.latlng;
   if (pickingSource && $("#origin").value === "repeater") return;     // waiting for a repeater
@@ -460,7 +510,7 @@ function follow(id) {
         ${j.status === "queued" && j.queue_len > 1 ? `<p class="muted" style="margin:0">Davanti in coda: ${j.queue_len - 1}</p>` : ""}
         <pre class="log">${esc(j.log.join("\n")) || "in attesa..."}</pre></div>`;
       const log = el.querySelector(".log"); log.scrollTop = log.scrollHeight;
-      if (!["queued", "running"].includes(j.status)) { clearInterval(polling); loadJobs(); }
+      if (!["queued", "running"].includes(j.status)) { clearInterval(polling); loadJobs(); loadReady(); }
     } catch (e) {
       if (++failed < 5) return;                  // a short interruption: the calculation goes on
       clearInterval(polling);
@@ -549,6 +599,7 @@ for (const box of ["#jobs", "#shared-jobs"]) $(box).addEventListener("click", as
     if (source) map.fitBounds([source.getLatLng(), target.getLatLng()], {padding: [24, 24], maxZoom: 13});
   }
 });
+loadReady();
 loadJobs().then(async () => {
   try {
     const l = await api("/api/jobs");

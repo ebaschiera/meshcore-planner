@@ -1191,3 +1191,15 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 - Visto nei log di un calcolo: due punti con le stesse coordinate danno una tratta lunga zero e un margine non valido
   (NaN). La tratta viene scartata e il report non contiene valori non validi. Difetto precedente, annotato in `ROADMAP.md`.
 - Nel cloud ci sono solo i dati della zona di Santa Fosca (passo 3.5). Motore invariato (5.2).
+
+### 2026-12-14: i dati delle altre zone nel cloud
+
+- Caricati 19,6 GiB in 23.762 file con `scripts/upload_cloud_cache.sh`: 566 riquadri pronti, gran parte dell'Italia
+  continentale. Costo dello spazio 0,36 € al mese, IVA esclusa. Mancano Sicilia, Sardegna, Valle d'Aosta e tratti di costa.
+- Santa Fosca nel cloud dà lo stesso risultato di prima del caricamento; tempi 167 s contro 140 (due misure).
+- La pagina avvisa quando attorno all'arrivo i dati non sono pronti, con una stima del tempo in più, e a richiesta mostra
+  sulla mappa dove lo sono. Vale anche in casa. Motore invariato (5.2).
+- Madonna di Campiglio nel cloud: stessa catena e stesso margine (17,0 dB) di casa, 111 s contro 72.
+- L'elenco dei riquadri pronti impiegava 16 s su un server appena avviato: caricava le librerie geografiche. Ora sta in
+  `tilestore.py`, senza librerie, con le versioni dei riquadri (`SITES_VERSION`, `CACHE_VERSION`). In servizio con la
+  prossima immagine.

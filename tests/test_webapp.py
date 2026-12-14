@@ -206,3 +206,24 @@ def test_repeater_index_matches_the_map_and_follows_the_file(tmp_path, monkeypat
     nodes.CACHE.write_text(json.dumps(data[:1]))
     os.utime(nodes.CACHE, (os.stat(nodes.CACHE).st_mtime - 60,) * 2)
     assert len(nodes.repeater_index()) == 1                      # a new file is noticed
+
+
+def test_ready_areas_do_not_ask_for_a_place(monkeypatch):
+    import math
+    from mcplan import tilestore, webapp
+    calls = []
+    monkeypatch.setattr(webapp, "_ready", (-math.inf, {}))
+    monkeypatch.setattr(tilestore, "ready_tiles", lambda: calls.append(1) or {"mountain_hiking": ["46.25_12.00"]})
+    first = webapp.ready()
+    assert first["tile"] == 0.25 and first["tiles"] == {"mountain_hiking": ["46.25_12.00"]}
+    assert webapp.ready() == first and len(calls) == 1      # listed once a minute, not at every page
+
+
+def test_the_web_app_does_not_load_the_geographic_libraries():
+    """They took 15 s on a cloud server just started: the calculation needs them, the page does not."""
+    import subprocess
+    import sys
+    code = ("import sys, mcplan.webapp as w; w.ready(); "
+            "print([m for m in ('shapely', 'scipy', 'rasterio') if m in sys.modules])")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "[]"

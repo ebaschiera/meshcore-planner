@@ -42,20 +42,20 @@ storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.
   le funzioni passate ai worker devono essere a livello di modulo.
 - Non usare `pkill -f "uvicorn mcplan..."`: il pattern corrisponde anche alla shell che lo lancia.
   Cercare il processo con `ps aux | grep "[.]venv/bin/uvicorn"`.
-- Se cambiano le regole dell'accessibilità, incrementare `access.CACHE_VERSION` invece di cancellare
+- Se cambiano le regole dell'accessibilità, incrementare `tilestore.CACHE_VERSION` invece di cancellare
   `cache/`: riscaricare i dati da Overpass costa molti minuti.
 - Il container ha `mem_limit: 2g`. Un job web che finisce in "interrotto da un riavvio del servizio"
   senza traceback è quasi sempre un OOM: controllare `journalctl -k | grep -i oom`. Nelle zone di
   montagna la rete sentieri supera i 2 milioni di nodi: elaborare i dati OSM un riquadro alla volta
   (`access._tile_arrays`, `access.build_box`), mai tutti insieme come dict Python. I siti candidati
   si costruiscono e si salvano per riquadro (`candidates.tile_sites`, `cache/sites/`): se cambia cosa
-  contiene un riquadro, incrementare `candidates.SITES_VERSION`.
+  contiene un riquadro, incrementare `tilestore.SITES_VERSION`.
 - Nella zona coperta da `cache/osm_local/` (`osm_local.covers`) i dati OSM vengono da lì, non da Overpass:
   se cambia una selezione nelle query di `osm.py` va cambiata anche in `osm_local.py`, e l'archivio va
   rifatto con `python -m mcplan.osm_local --no-download` (sull'host, mai nel container).
 - `scripts/update_local_data.sh` gira da cron il giorno 1 di ogni mese dalla copia di lavoro, non dal
   container: rifà l'archivio e i siti (`mcplan.prepare`). Dopo aver incrementato `SITES_VERSION` o
-  `access.CACHE_VERSION` rilanciare `python -m mcplan.prepare`, altrimenti i riquadri si rifanno uno a uno.
+  `tilestore.CACHE_VERSION` rilanciare `python -m mcplan.prepare`, altrimenti i riquadri si rifanno uno a uno.
 - Overpass è lento e a volte rifiuta: `osm.py` ha failover tra endpoint, non aggiungere retry aggressivi.
 
 ## Messa in servizio

@@ -298,7 +298,7 @@ Deciso il 2026-12-13: si entra solo su invito, con un account Google. Gli inviti
 | 3.2 | App: proprietario, visibilità e limiti dei calcoli (provabile in casa) | fatta 2026-12-13, in servizio col 3.4 |
 | 3.3 | App: il calcolo diventa un comando separato, avviato in locale o come Cloud Run Job | fatta 2026-12-13 |
 | 3.4 | La web app prende il posto della pagina di esempio | fatta 2026-12-13 |
-| 3.5 | Dati delle altre zone, e messaggio chiaro dove mancano | |
+| 3.5 | Dati delle altre zone, e messaggio chiaro dove mancano | fatta 2026-12-14 |
 | 3.6 | Informativa, cancellazione automatica, primi inviti | |
 
 ## 1. Prova di IAP
@@ -452,6 +452,41 @@ repeater (60 MB).
 
 Per l'informativa del passo 3.6: lo sfondo della mappa arriva da OpenTopoMap, che quindi vede indirizzo IP e zona
 guardata da ogni utente. Lo stesso vale per le librerie e i caratteri presi da siti esterni.
+
+## Passo 3.5: i dati delle altre zone
+
+La cache di casa ha 566 riquadri pronti di 0,25 gradi, circa 313.000 km², terreno compreso (misura del 2026-12-13):
+
+- **Pronti:** quasi tutto il Nord, il Centro e il Sud continentale, più Ticino, Slovenia occidentale, Stiria e Carinzia.
+- **Non pronti:** Sicilia, Sardegna, Valle d'Aosta, e tratti di costa e di confine (Trieste, Ancona, Reggio Calabria).
+  Lì il calcolo scarica i dati da Overpass, circa 30 secondi a riquadro quando risponde.
+
+Si carica solo ciò che un calcolo legge: 19,6 GiB in 23.700 file. Costo dal catalogo prezzi di Google (Belgio, IVA
+esclusa): 0,36 € al mese, più 0,09 € per il primo caricamento. Tutta la cache (28 GiB) costerebbe 0,51 € al mese.
+
+```bash
+scripts/upload_cloud_cache.sh gs://meshcore-planner-cache --dry-run   # elenca e basta
+scripts/upload_cloud_cache.sh gs://meshcore-planner-cache             # interrotto, riprende da dove era
+```
+
+- `osm_local/meta.json` va per ultimo: dice quale zona copre l'archivio, e un riquadro assente vale come vuoto.
+- I siti pronti scadono dopo 35 giorni: lo script va rilanciato dopo ogni aggiornamento mensile (giorno 1), finché la
+  tappa 4 non lo rende automatico.
+
+- [x] Dati caricati (2026-12-13): 23.762 file, nomi e dimensioni uguali a quelli di casa.
+- [x] Santa Fosca di nuovo, con 23.700 file nel bucket (2026-12-14): stesso risultato, 167 s di calcolo contro 140 della
+  sera prima, container avviato dopo 24 s contro 19. Sono più lenti anche i passi di solo calcolo, quindi la
+  differenza non sembra dovuta ai file, ma sono due misure sole.
+- [x] Un calcolo all'Abetone: 27 s, stesso risultato di casa. L'arrivo era già raggiunto dalla rete, quindi i siti
+  pronti non sono serviti.
+- [x] Un calcolo fuori dalla zona di Santa Fosca che cerca siti nuovi (Madonna di Campiglio, 2026-12-14): 111 s, stessa
+  catena e stesso margine di casa (72 s), 15 riquadri su 15 già pronti.
+- [x] Messaggio prima di lanciare il calcolo, dove i dati non sono pronti (immagine `tappa35`).
+- [ ] Con un server appena avviato l'avviso arrivava dopo 16 s, perché l'elenco caricava anche le librerie geografiche.
+  Corretto nel codice (`mcplan/tilestore.py`), in servizio con la prossima immagine.
+
+La pagina scarica l'elenco di tutti i riquadri pronti (`/api/ready`, 9 KB) e confronta da sola quelli attorno
+all'arrivo: se chiedesse di un punto, quel punto finirebbe nei log.
 
 ## 5. Limiti iniziali
 
