@@ -15,6 +15,7 @@ from scipy.ndimage import maximum_filter, minimum_filter
 
 from . import access, dem, landcover, osm, osm_local, rf
 from .files import replacing
+from .tilestore import SITES_FOLDER, SITES_MAX_AGE_DAYS, TILE_SECONDS
 
 INFRA_KINDS = {"aerialway", "comm_tower", "mast", "alpine_hut", "wilderness_hut", "shelter", "hut",
                "observation_tower"}
@@ -114,8 +115,6 @@ def dem_points(bbox, step_m=100.0, window_m=900.0, min_relief_m=40.0) -> list[Si
 
 # Sites are built and cached per fixed OSM tile (osm.TILE), so that a corridor of any length needs
 # memory for one tile at a time and a second calculation in the same area reuses every tile ready.
-SITES_VERSION = 3           # bump when what a cached tile holds, or how it is computed, changes
-SITES_MAX_AGE_DAYS = 35     # more than a month: prepare.py rebuilds them monthly
 FEAT_PAD = 0.1              # deg of latitude around a tile: neighbours for de-duplication, distances
                             # to huts and lifts, transmitters (longitude: scaled by FEAT_LON)
 FEAT_LON = 1.4
@@ -128,7 +127,7 @@ def tiles_of(bbox) -> list[tuple]:
 
 
 def _cache_path(tile, max_sac) -> Path:
-    return (osm.ROOT / "cache" / "sites" / f"v{SITES_VERSION}_a{access.CACHE_VERSION}"
+    return (osm.ROOT / "cache" / "sites" / SITES_FOLDER
             / f"{tile[0]:.2f}_{tile[1]:.2f}_{max_sac}.json")
 
 
@@ -136,8 +135,7 @@ def _fresh(path: Path) -> bool:
     return path.exists() and time.time() - path.stat().st_mtime < SITES_MAX_AGE_DAYS * 86400
 
 
-TILE_SECONDS = 30   # typical time to prepare a tile from scratch (Overpass, WorldCover), 2026-12-10
-LOCAL_TILE_SECONDS = 15     # the same with the local OSM store, 2026-12-12
+LOCAL_TILE_SECONDS = 15     # TILE_SECONDS with the local OSM store, 2026-12-12
 
 
 def _pad(box, dlat, dlon) -> tuple:

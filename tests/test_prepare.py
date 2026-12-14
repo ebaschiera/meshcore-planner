@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from mcplan import candidates, dem, files, osm, osm_local, prepare
+from mcplan import candidates, dem, files, osm, osm_local, prepare, tilestore
 
 
 def _store(tmp_path, monkeypatch, area):
@@ -80,3 +80,19 @@ def test_fine_terrain_gap_is_remembered_in_a_new_cache(monkeypatch, tmp_path):
         dem._fine_tile(13, 4, 4)
     assert [p.name for p in (tmp_path / "dem_fine").iterdir()] == ["13_4_4.missing"]
     dem._fine_tile.cache_clear()
+
+
+def test_ready_tiles_are_the_ones_a_calculation_finds(monkeypatch, tmp_path):
+    monkeypatch.setattr(osm, "ROOT", tmp_path)
+    assert tilestore.ready_tiles(tmp_path) == {}                   # no folder yet
+    monkeypatch.setattr(candidates, "_build_tile", lambda *a: {"sites": [], "tx": []})
+    tiles = [(46.25, 12.25, 46.5, 12.5), (41.0, -8.5, 41.25, -8.25)]
+    for t in tiles:
+        candidates.tile_sites(t)
+    candidates.tile_sites(tiles[0], "hiking")
+    folder = candidates._cache_path(tiles[0], "hiking").parent
+    (folder / "46.50_12.25_hiking.json.1a2b3c4d.part").touch()      # being written
+    assert tilestore.ready_tiles(tmp_path) == {"mountain_hiking": ["41.00_-8.50", "46.25_12.25"], "hiking": ["46.25_12.25"]}
+    old = time.time() - (candidates.SITES_MAX_AGE_DAYS + 1) * 86400
+    os.utime(candidates._cache_path(tiles[0], "hiking"), (old, old))
+    assert "hiking" not in tilestore.ready_tiles(tmp_path)         # expired: prepared again when asked

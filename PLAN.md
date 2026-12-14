@@ -1155,3 +1155,65 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
   vale un giorno solo.
 - `max_tasks_per_child` di `ProcessPoolExecutor` blocca il pool in Python 3.12.3 quando i processi
   arrivano al limite: la prima preparazione si è fermata così dopo 120 riquadri. Non usarlo.
+
+### 2026-12-13: calcoli privati e condivisi nella web app
+
+- Per aprire la web app ad altri su Google Cloud (guida in `infra/README.md`, tappa 3) ogni calcolo ha un
+  proprietario, nasce privato e si può condividere con gli altri utenti invitati. Un calcolo privato di un
+  altro risponde 404, come uno inesistente. Limiti: 1 alla volta e 10 al giorno per persona, 3 in tutto.
+- L'identità viene dal token firmato di IAP, verificato dall'app. In casa l'utente resta uno solo, senza
+  limiti, e vede anche i calcoli già fatti.
+- I nomi scritti da altri compaiono nei report: prova con 59 nomi contenenti codice, nessuno eseguito. In più
+  il report è servito isolato (`Content-Security-Policy: sandbox`), così non può usare la sessione di chi lo apre.
+- Motore invariato (5.2): nessuna modifica alla ricerca. Non ancora in servizio, né in casa né su Google Cloud.
+
+### 2026-12-13: il calcolo della web app in un processo separato
+
+- Il calcolo non gira più dentro la web app ma in un comando, `python -m mcplan.jobs ID`, avviato come processo in
+  casa e come Cloud Run Job nel cloud. Il planner non cambia (motore 5.2).
+- Santa Fosca con l'immagine nuova, stessi dati e nessuna rete: report identico byte per byte a quello precedente.
+- La web app non carica più il planner in memoria: 52 MB all'avvio. Se il calcolo finisce la memoria, la web app
+  resta in piedi e lo segna come errore.
+- Fermando il servizio, il calcolo in corso si chiude con un errore chiaro e non restano processi.
+- Nel cloud: Santa Fosca in 67 s (117 s dalla richiesta alla fine), report identico byte per byte a quello di casa.
+  L'avvio dalla web app verso Cloud Run è provato solo con risposte simulate: si prova col passo 3.4.
+
+### 2026-12-13: la web app su Google Cloud, su invito
+
+- La web app è in servizio su Cloud Run dietro IAP, per ora con un solo account invitato. Primo calcolo avviato
+  dalla pagina: 11 s dalla richiesta all'avvio, 137 s di calcolo, report aperto dal browser. La firma di Google è
+  verificata con un accesso vero; il secondo calcolo contemporaneo viene rifiutato.
+- L'elenco dei repeater (60 MB) si legge una volta e resta in memoria ridotto: 8 ms a richiesta invece di 0,9 s, e
+  picco di 0,3 GB invece di 0,6. Stessi repeater in tutta Europa. Vale anche in casa.
+- Corretti dopo la prova e in servizio (immagine `tappa34b`): l'elenco dei calcoli leggeva i file uno alla volta (da 0,91
+  a 0,23 s di mediana) e la zona guardata sulla mappa finiva nei log con i bordi esatti (ora riquadri di 0,25 gradi).
+  L'avvio di un calcolo resta lento: 3,3 s contro 3,8 s.
+- Visto nei log di un calcolo: due punti con le stesse coordinate danno una tratta lunga zero e un margine non valido
+  (NaN). La tratta viene scartata e il report non contiene valori non validi. Difetto precedente, annotato in `ROADMAP.md`.
+- Nel cloud ci sono solo i dati della zona di Santa Fosca (passo 3.5). Motore invariato (5.2).
+
+### 2026-12-14: i dati delle altre zone nel cloud
+
+- Caricati 19,6 GiB in 23.762 file con `scripts/upload_cloud_cache.sh`: 566 riquadri pronti, gran parte dell'Italia
+  continentale. Costo dello spazio 0,36 € al mese, IVA esclusa. Mancano Sicilia, Sardegna, Valle d'Aosta e tratti di costa.
+- Santa Fosca nel cloud dà lo stesso risultato di prima del caricamento; tempi 167 s contro 140 (due misure).
+- La pagina avvisa quando attorno all'arrivo i dati non sono pronti, con una stima del tempo in più, e a richiesta mostra
+  sulla mappa dove lo sono. Vale anche in casa. Motore invariato (5.2).
+- Madonna di Campiglio nel cloud: stessa catena e stesso margine (17,0 dB) di casa, 111 s contro 72.
+- L'elenco dei riquadri pronti impiegava 16 s su un server appena avviato: caricava le librerie geografiche. Ora sta in
+  `tilestore.py`, senza librerie, con le versioni dei riquadri (`SITES_VERSION`, `CACHE_VERSION`). In servizio con la
+  prossima immagine.
+
+### 2026-12-14: cancellazione automatica dei calcoli nel cloud
+
+- Un calcolo dura 120 giorni, condiviso o no: regola del bucket più controllo nell'app, con lo stesso numero
+  (`keep_days`). In casa non scade niente. La condivisione sta ora in `sharing.json`, perché riscrivere lo stato ne
+  allungava la vita. In servizio su Google Cloud con l'immagine `tappa36`; la prima cancellazione vera sarà dal
+  2027-04-12. Motore invariato (5.2).
+- La stessa regola vale per `solar/` nella cache: i nomi dei file contengono coordinate esatte, anche di un arrivo fisso.
+- Informativa in servizio (`/privacy`), testo approvato. Il contatto sta in `terraform.tfvars`, fuori dal repository.
+- Primo invitato, e condivisione provata tra due account: funziona, e un calcolo reso di nuovo privato non si apre più
+  nemmeno dal link. La tappa 3 è finita.
+- L'elenco dei riquadri pronti, su un server appena avviato, impiega ora 0,6-0,8 s nel cloud (erano 16).
+- Il dominio proprio è rimandato: il collegamento diretto a Cloud Run è in anteprima e Google non dice se funziona con
+  IAP; il bilanciatore costa circa 16,60 € al mese. Meglio un dominio dedicato al planner.

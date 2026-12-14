@@ -5,3 +5,9 @@ billing_account = "012345-6789AB-CDEF01"
 # Optional, with their defaults:
 # region        = "europe-west1"
 # budget_amount = 5
+
+# People allowed to use the web app. Nobody by default:
+# invited_users = ["someone@example.com", "someone.else@example.com"]
+
+# Shown in the privacy notice: fill it in before inviting anybody:
+# privacy_contact = "someone@example.com"

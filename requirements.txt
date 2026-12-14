@@ -6,3 +6,5 @@ shapely==2.2.0
 pillow==13.0.0
 fastapi==0.165.0
 uvicorn==0.54.0
+pyjwt[crypto]==2.15.1
+cryptography==51.0.1

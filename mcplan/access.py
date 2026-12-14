@@ -24,7 +24,6 @@ from scipy.spatial import cKDTree
 from . import dem, osm
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE_VERSION = 3  # bump whenever road eligibility or path-cost semantics change
 SAC_ORDER = ["hiking", "mountain_hiking", "demanding_mountain_hiking",
              "alpine_hiking", "demanding_alpine_hiking", "difficult_alpine_hiking"]
 CAR_HW = {"trunk", "primary", "secondary", "tertiary", "unclassified", "residential",

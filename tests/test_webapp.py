@@ -131,21 +131,22 @@ def test_page_and_reports_show_the_engine_version(tmp_path):
 def test_job_list_keeps_the_departure_name(tmp_path, monkeypatch):
     import json
 
-    from mcplan import webapp
+    from mcplan import jobs, webapp
+    from mcplan.auth import LOCAL
 
-    monkeypatch.setattr(webapp, "JOBS", tmp_path)
-    monkeypatch.setattr(webapp._q, "put", lambda jid: None)
+    monkeypatch.setattr(jobs, "JOBS", tmp_path)
+    monkeypatch.setattr(webapp.launcher, "start", lambda jid: None)
     jid = webapp.create_job(JobParams(name="Arrivo", lat=46.0, lon=12.0, source={
-        "name": "Casa", "lat": 45.8, "lon": 11.8}))["id"]
-    assert webapp.job(jid)["source"] == "Casa"
+        "name": "Casa", "lat": 45.8, "lon": 11.8}), LOCAL)["id"]
+    assert webapp.job(jid, LOCAL)["source"] == "Casa"
     # jobs saved before the departure was stored: recovered from params.json
     st = tmp_path / jid / "state.json"
     old = json.loads(st.read_text())
     del old["source"]
     st.write_text(json.dumps(old))
-    assert [j["source"] for j in webapp.list_jobs()] == ["Casa"]
-    jid = webapp.create_job(JobParams(name="Solo", lat=46.0, lon=12.0))["id"]
-    assert webapp.job(jid)["source"] is None
+    assert [j["source"] for j in webapp.list_jobs(LOCAL)] == ["Casa"]
+    jid = webapp.create_job(JobParams(name="Solo", lat=46.0, lon=12.0), LOCAL)["id"]
+    assert webapp.job(jid, LOCAL)["source"] is None
 
 
 def test_verified_network_has_no_regional_list_and_europe_is_accepted():
@@ -181,3 +182,48 @@ def test_new_repeater_height_is_a_parameter():
     cfg = make_cfg(JobParams(lat=46.0, lon=12.0, repeater_h_agl=2.5))
     assert cfg["hardware"]["p1pro"]["h_agl"] == 2.5
     assert cfg["hardware"]["existing"]["h_agl"] == 3.0      # the repeaters of the map do not move
+
+
+def test_repeater_index_matches_the_map_and_follows_the_file(tmp_path, monkeypatch):
+    import json
+    import os
+
+    from mcplan import nodes
+
+    now = "2026-12-13T10:00:00Z"
+    rep = {"type": 2, "adv_lat": 46.0, "adv_lon": 12.0, "updated_date": now, "last_advert": now, "params": {"freq": 869.6}, "link": "x"}
+    data = [{**rep, "public_key": "aa", "adv_name": "R1"}, {**rep, "public_key": "bb", "adv_name": "C", "type": 1},
+            {**rep, "public_key": "cc", "adv_name": "no position", "adv_lat": None},
+            {**rep, "public_key": "dd", "adv_name": "R2", "adv_lon": 12.5}]
+    monkeypatch.setattr(nodes, "CACHE", tmp_path / "nodes.json")
+    monkeypatch.setattr(nodes, "_index", None)
+    nodes.CACHE.write_text(json.dumps(data))
+    box = (45, 11, 47, 13)
+    full, light = nodes.repeaters(box), nodes.repeaters(box, nodes=nodes.repeater_index())
+    assert [n["adv_name"] for n in light] == ["R1", "R2"]
+    assert [{k: n[k] for k in light[0]} for n in full] == light
+    assert nodes.repeater_index() is nodes.repeater_index()      # read once
+    nodes.CACHE.write_text(json.dumps(data[:1]))
+    os.utime(nodes.CACHE, (os.stat(nodes.CACHE).st_mtime - 60,) * 2)
+    assert len(nodes.repeater_index()) == 1                      # a new file is noticed
+
+
+def test_ready_areas_do_not_ask_for_a_place(monkeypatch):
+    import math
+    from mcplan import tilestore, webapp
+    calls = []
+    monkeypatch.setattr(webapp, "_ready", (-math.inf, {}))
+    monkeypatch.setattr(tilestore, "ready_tiles", lambda: calls.append(1) or {"mountain_hiking": ["46.25_12.00"]})
+    first = webapp.ready()
+    assert first["tile"] == 0.25 and first["tiles"] == {"mountain_hiking": ["46.25_12.00"]}
+    assert webapp.ready() == first and len(calls) == 1      # listed once a minute, not at every page
+
+
+def test_the_web_app_does_not_load_the_geographic_libraries():
+    """They took 15 s on a cloud server just started: the calculation needs them, the page does not."""
+    import subprocess
+    import sys
+    code = ("import sys, mcplan.webapp as w; w.ready(); "
+            "print([m for m in ('shapely', 'scipy', 'rasterio') if m in sys.modules])")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "[]"

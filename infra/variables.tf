@@ -35,10 +35,42 @@ variable "budget_amount" {
 variable "image_digest" {
   description = "Digest of the planner image to run, printed at the end of `docker push`."
   type        = string
-  default     = "sha256:ef9b4cc7c2086cd308ce5af388f056cf9be6a95eec8d46f011c2f0ccfb8d450f" # tappa2
+  default     = "sha256:952b6cd288c2e12ca04e3b7f92f1895a6e8f08095c8449ef92eb9ed518b37e8b" # tappa36
 
   validation {
     condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
     error_message = "The digest must be sha256: followed by 64 hexadecimal digits (not a tag, not the local image ID)."
   }
+}
+
+# A set, not a list: no duplicates and no order, as for_each wants. Personal data: the addresses go in
+# terraform.tfvars, never here. They do appear in the plan and in the state
+variable "invited_users" {
+  description = "Google accounts allowed to use the web app, as lower-case email addresses."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for u in var.invited_users : can(regex("^[^@\\sA-Z]+@[^@\\sA-Z]+\\.[^@\\sA-Z]+$", u))])
+    error_message = "Every invited user must be a lower-case email address, without \"user:\"."
+  }
+}
+
+variable "keep_days" {
+  description = "Days after which a calculation, shared or not, is deleted. The profile of a user goes the same time after their last calculation."
+  type        = number
+  default     = 120
+
+  # A small number typed by mistake would delete nearly everything within a day
+  validation {
+    condition     = var.keep_days >= 30 && floor(var.keep_days) == var.keep_days
+    error_message = "keep_days must be a whole number of days, at least 30."
+  }
+}
+
+# Personal data: in terraform.tfvars, never here
+variable "privacy_contact" {
+  description = "Who answers for the data of the users and how to reach them, shown in the privacy notice."
+  type        = string
+  default     = ""
 }

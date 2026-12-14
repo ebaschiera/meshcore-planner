@@ -178,6 +178,9 @@ corrispondono a prestazioni misurate.
   parità vince l'aggancio verificato. Soglia da rivedere con la taratura della Fase 2.
 - [x] Scegliere il percorso verso la rete verificata con meno salti deboli, non con meno salti
   (2026-12-07, motore 2.2: Dijkstra su tutti i link del backbone).
+- [ ] Due punti con le stesse coordinate (visto il 2026-12-13): `link.analyze` divide per zero e dà margine NaN. La
+  tratta viene scartata, salvo che il bot l'abbia osservata: in quel caso il NaN entra nell'ordinamento. Va deciso come
+  trattarla, con una prova dedicata e una nuova versione del motore.
 - [ ] Leggere gli archi del bot su un riquadro più ampio (oggi 10,5–14,2 E): i ponti via Emilia e Lombardia
   restano invisibili.
 - [x] Verificare i repeater lontano dal bot con l'analyzer MeshCore Italia (2026-12-10, motore 3.3):
@@ -216,6 +219,9 @@ strutturale fisso a due relay.
 - [ ] Generalizzare testi, sorgente, target, orientamento e hardware nel report.
 - [ ] Coda persistente con recupero, cancellazione e limiti di concorrenza/risorse.
 - [ ] Autenticazione, autorizzazione, quote e protezione da input HTML/JavaScript.
+  Pronto nel codice (2026-12-13): account Google su invito, calcoli privati o condivisi, limiti per persona,
+  report isolati dall'app. In servizio su Google Cloud per un solo account: prima degli inviti mancano i passi
+  3.5 e 3.6 di `infra/README.md`.
 - [ ] Versionare cache, dataset e parametri del modello per rendere riproducibile ogni risultato.
   Fatto in parte (2026-12-06): versione del motore (`ENGINE_VERSION`) nei report, nella web app e in
   ogni job. Mancano versioni o date dei dati (OSM, DEM, nodi, `transmitters.toml`).

@@ -25,6 +25,7 @@
   --ok: #5cc48a; --warn: #e0a643; --bad: #ff7b6e; --tile-filter: brightness(.7) contrast(1.05) saturate(.75);
   color-scheme: dark } }
 * { box-sizing: border-box }
+[hidden] { display: none !important }   /* wins over display: grid of forms and sections */
 html, body { height: 100% }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--f-body) }
 .app { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); height: 100% }
@@ -186,6 +187,7 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         <span>Escludi i siti vicini a trasmettitori potenti o sconosciuti (altrimenti sono solo penalizzati)</span></label>
       <label class="check"><input id="rx_filter" name="rx_filter" type="checkbox">
         <span>I nuovi repeater avranno un filtro passa-banda a 869 MHz (riduce la distanza di rischio)</span></label>
+      <p class="hint" id="area-msg" role="status" style="margin:0" hidden></p>
       <button class="primary" id="go" type="submit">Calcola collegamento</button>
       <span class="hint" id="formmsg"></span>
     </form>
@@ -193,9 +195,21 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
     <div id="current" hidden></div>
 
     <div style="display:grid;gap:10px">
-      <h2>Calcoli precedenti</h2>
+      <h2 id="jobs-title">Calcoli precedenti</h2>
+      <p class="hint" id="quota" style="margin:0" hidden></p>
       <div class="jobs" id="jobs"><p class="muted" style="margin:0">Nessun calcolo ancora.</p></div>
     </div>
+    <div id="others" style="display:grid;gap:10px" hidden>
+      <h2>Condivisi dagli altri</h2>
+      <div class="jobs" id="shared-jobs"></div>
+    </div>
+    <form id="me" hidden>
+      <label>Il tuo nome, visto dagli altri nei calcoli che condividi
+        <input id="me-name" maxlength="40" placeholder="per esempio il tuo nominativo" autocomplete="off"></label>
+      <button type="submit">Salva il nome</button>
+      <span class="hint" id="me-msg" role="status"></span>
+      <a class="hint" href="/privacy">Informativa sulla privacy</a>
+    </form>
   </aside>
   <div class="mapwrap">
     <div id="map" style="position:absolute;inset:0"></div>
@@ -203,6 +217,8 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
       <span><i style="background:var(--exist)"></i>repeater attivo</span>
       <span><i style="background:var(--dorm)"></i>dormiente</span>
       <span><i style="background:var(--accent)"></i>partenza / arrivo</span>
+      <label class="check" style="font-size:12px"><input id="show-ready" type="checkbox">
+        <span>mostra in viola dove i dati sono pronti</span></label>
     </div>
   </div>
 </div>
@@ -231,14 +247,20 @@ L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {maxZoom: 16, su
 
 // existing repeaters in view
 const reps = L.layerGroup().addTo(map);
-let repTimer;
+let repTimer, repBox = "", repAsked = 0;        // repBox: the area drawn now
 async function loadRepeaters() {
-  if (map.getZoom() < 8) { reps.clearLayers(); return; }
-  const b = map.getBounds();
+  const asked = ++repAsked;
+  const b = map.getBounds(), [s, w, n, e] = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()];
+  if (map.getZoom() < 8 || (n - s) * (e - w) > 9) { reps.clearLayers(); repBox = ""; return; }
+  // Addresses end up in the server logs: ask for whole cells of 0.25 degrees (20-28 km), or whoever zooms
+  // on their own house would leave its position there
+  const lo = v => Math.floor(v * 4) / 4, hi = v => Math.ceil(v * 4) / 4;
+  const box = `s=${lo(s)}&w=${lo(w)}&n=${hi(n)}&e=${hi(e)}`;
+  if (box === repBox) return;                    // already on the map
   try {
-    const r = await fetch(`/api/repeaters?s=${b.getSouth()}&w=${b.getWest()}&n=${b.getNorth()}&e=${b.getEast()}`);
-    const list = await r.json();
-    reps.clearLayers();
+    const list = await api(`/api/repeaters?${box}`);
+    if (asked !== repAsked) return;              // the map moved on: a later request draws
+    reps.clearLayers(); repBox = box;
     for (const n of list) {
       const c = n.freshness === "active" ? css("--exist") : css("--dorm");
       L.circleMarker([n.lat, n.lon], {radius: 5, color: c, weight: 1.5, fillColor: c, fillOpacity: .85,
@@ -338,6 +360,7 @@ function drawArea() {
   const rkm = +$("#radius_km").value || 30;
   if (ring) ring.remove();
   ring = L.circle([lat, lng], {radius: rkm * 1000, color: css("--accent"), weight: 1, dashArray: "5 6", fill: false}).addTo(map);
+  showReadiness();
   if (wedge) wedge.remove();
   const a = +$("#sector_from").value, b = +$("#sector_to").value;
   if (((b - a) % 360 + 360) % 360 !== 0) {
@@ -346,6 +369,52 @@ function drawArea() {
     wedge = L.polygon(pts, {color: css("--accent"), weight: 1, fillOpacity: .12}).addTo(map);
   }
 }
+// areas with the sites for new repeaters already prepared. The whole list comes down and is compared here,
+// so the chosen place does not end up in the server logs
+let READY = null, readyFor = "";       // readyFor: the trail difficulty drawn now
+const readyLayer = L.layerGroup(), readyCanvas = L.canvas();
+async function loadReady() {
+  try { READY = await api("/api/ready"); } catch (e) { return; }      // the form works without it
+  showReadiness(); drawReady();
+}
+const readySet = () => new Set(READY?.tiles[$("#max_sac").value] || []);
+const tileName = (la, lo) => `${la.toFixed(2)}_${lo.toFixed(2)}`;
+function tilesAround(lat, lon, km) {
+  const t = READY.tile, kx = 111.32 * Math.cos(lat * Math.PI / 180), ky = 110.574, out = [];
+  for (let i = Math.floor((lat - km / ky) / t); i <= Math.floor((lat + km / ky) / t); i++)
+    for (let j = Math.floor((lon - km / kx) / t); j <= Math.floor((lon + km / kx) / t); j++) {
+      const la = Math.min(Math.max(lat, i * t), (i + 1) * t), lo = Math.min(Math.max(lon, j * t), (j + 1) * t);
+      if (Math.hypot((la - lat) * ky, (lo - lon) * kx) <= km) out.push(tileName(i * t, j * t));
+    }
+  return out;
+}
+function showReadiness() {
+  if (readyFor !== $("#max_sac").value) drawReady();       // also when a calculation's parameters are reused
+  const el = $("#area-msg");
+  if (!READY || !target) { el.hidden = true; return; }
+  const {lat, lng} = target.getLatLng(), have = readySet();
+  const tiles = tilesAround(lat, lng, +$("#radius_km").value || 30), missing = tiles.filter(x => !have.has(x)).length;
+  el.hidden = !missing;
+  if (!missing) return;
+  const min = Math.max(1, Math.round(missing * READY.seconds / 60));
+  el.innerHTML = `<b class="warn">${missing === tiles.length ? "Attorno all’arrivo i dati non sono pronti"
+    : `Attorno all’arrivo i dati sono pronti solo in parte: mancano ${missing} riquadri su ${tiles.length}`}.</b>
+    Se servono repeater nuovi il calcolo li prepara da solo: fino a circa ${min} ${min === 1 ? "minuto" : "minuti"} in più, e se OpenStreetMap non risponde si ferma con un errore.`;
+}
+function drawReady() {
+  readyLayer.clearLayers(); readyFor = $("#max_sac").value;
+  if (!READY || !$("#show-ready").checked) { readyLayer.remove(); return; }
+  const c = "#9b1fb0";                 // a colour the relief map does not use
+  for (const name of readySet()) {
+    const [la, lo] = name.split("_").map(Number);
+    L.rectangle([[la, lo], [la + READY.tile, lo + READY.tile]], {renderer: readyCanvas, interactive: false,
+      stroke: false, fillColor: c, fillOpacity: .3}).addTo(readyLayer);
+  }
+  readyLayer.addTo(map);
+}
+$("#show-ready").addEventListener("change", drawReady);
+$("#max_sac").addEventListener("change", showReadiness);
+
 map.on("click", e => {
   const {lat, lng} = e.latlng;
   if (pickingSource && $("#origin").value === "repeater") return;     // waiting for a repeater
@@ -379,9 +448,11 @@ for (const id of ["lat", "lon"]) $("#" + id).addEventListener("change", () => {
 
 // jobs
 let polling = null;
-async function api(path, opt) {
-  const r = await fetch(path, opt);
-  if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = j.detail?.[0]?.msg || j.detail || m; } catch {} throw new Error(m); }
+async function api(path, opt = {}) {
+  // with this header Google's access control answers 401 to an expired session, not a login page
+  const r = await fetch(path, {...opt, headers: {...opt.headers, "X-Requested-With": "XMLHttpRequest"}});
+  if (r.status === 401) throw new Error("sessione scaduta: ricarica la pagina");
+  if (!r.ok) { let m = r.statusText; try { const j = await r.json(); m = j.detail?.[0]?.msg || j.detail || m; } catch {} throw new Error(String(m).replace(/^Value error, /, "")); }
   return r.json();
 }
 const MAX_ENDPOINT_KM = 300;   // same as webapp.MAX_ENDPOINT_KM
@@ -426,9 +497,11 @@ $("#f").addEventListener("submit", async ev => {
 });
 function follow(id) {
   clearInterval(polling);
+  let failed = 0;
   const tick = async () => {
     try {
       const j = await api(`/api/jobs/${id}`);
+      failed = 0;
       const [cls, lab] = STATUS[j.status] || ["neutral", j.status];
       const el = $("#current"); el.hidden = false;
       el.innerHTML = `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline">
@@ -438,30 +511,69 @@ function follow(id) {
         ${j.status === "queued" && j.queue_len > 1 ? `<p class="muted" style="margin:0">Davanti in coda: ${j.queue_len - 1}</p>` : ""}
         <pre class="log">${esc(j.log.join("\n")) || "in attesa..."}</pre></div>`;
       const log = el.querySelector(".log"); log.scrollTop = log.scrollHeight;
-      if (!["queued", "running"].includes(j.status)) { clearInterval(polling); loadJobs(); }
-    } catch (e) { clearInterval(polling); }
+      if (!["queued", "running"].includes(j.status)) { clearInterval(polling); loadJobs(); loadReady(); }
+    } catch (e) {
+      if (++failed < 5) return;                  // a short interruption: the calculation goes on
+      clearInterval(polling);
+      $("#current").hidden = false;
+      $("#current").innerHTML = `<p class="bad" style="margin:0">Non riesco più a seguire il calcolo: ${esc(e.message)}.</p>`;
+    }
   };
   tick(); polling = setInterval(tick, 2000);
 }
+// with many users: own and shared calculations, sharing, name and daily limit. Nothing of it at home
+let ME = {multi: false};
+async function loadMe() {
+  try { ME = await api("/api/me"); } catch { return; }
+  if (!ME.multi) return;
+  $("#jobs-title").textContent = "I miei calcoli";
+  $("#quota").hidden = false;
+  $("#quota").textContent = `Oggi: ${ME.used_today} di ${ME.max_per_day} calcoli. Li vedi solo tu, finché non li condividi.`;
+  $("#me").hidden = false;
+  if (document.activeElement !== $("#me-name")) $("#me-name").value = ME.name;
+}
+$("#me").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    ME.name = (await api("/api/me", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: $("#me-name").value})})).name;
+    $("#me-name").value = ME.name; $("#me-msg").textContent = "Nome salvato.";
+  } catch (e) { $("#me-msg").textContent = "Nome non salvato: " + e.message; }
+});
 async function loadJobs() {
   let list = [];
   try { list = await api("/api/jobs"); } catch { return; }
-  if (!list.length) return;
-  $("#jobs").innerHTML = list.map(j => {
+  await loadMe();
+  const others = list.filter(j => !j.mine);
+  $("#jobs").innerHTML = list.filter(j => j.mine).map(jobCard).join("") || `<p class="muted" style="margin:0">Nessun calcolo ancora.</p>`;
+  $("#others").hidden = !others.length;
+  $("#shared-jobs").innerHTML = others.map(jobCard).join("");
+}
+function jobCard(j) {
     const [cls, lab] = STATUS[j.status] || ["neutral", j.status];
     const robust = j.summary?.robust == null ? "robustezza non calcolata" : (j.summary.robust ? "regge anche nel caso peggiore" : "nel caso peggiore non chiude");
     const cov = j.summary?.covered == null ? "" : j.summary.covered ? (j.summary.solid ? "già collegati · " : "collegati solo con salti deboli · ") : "non collegati dalla rete esistente · ";
     const sum = j.summary ? `<span class="route">${cov}${esc(j.summary.new)} nodi nuovi · peggiore ${j.summary.worst} dB (${VERD[j.summary.verdict] || ""}) · ${robust}</span>` : "";
+    const busy = ["queued", "running"].includes(j.status);
+    const own = !j.mine ? "" : busy ? `<button type="button" data-follow="${j.id}">Segui</button>`
+      : (ME.multi && (j.shared || j.status === "done") ? `<button type="button" data-share="${j.id}" data-on="${j.shared ? 1 : 0}">${j.shared ? "Rendi privato" : "Condividi"}</button>` : "")
+        + `<button type="button" data-del="${j.id}">Elimina</button>`;
     return `<div class="job"><div class="top"><b>${esc(jobTitle(j))}${j.discreet ? " · discreto" : ""}</b><span class="pill ${cls}">${lab}</span></div>
-      <span class="muted" style="font-size:.78rem">${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}${engineNote(j)}</span>${sum}
+      <span class="muted" style="font-size:.78rem">${j.mine ? (j.shared ? `<b class="warn">condiviso</b> · ` : "") : `di ${esc(j.by)} · `}${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}${engineNote(j)}${j.expires ? ` · si cancella il ${esc(j.expires)}` : ""}</span>${sum}
       <div class="acts">${j.status === "done" ? `<a class="btn" href="/r/${j.id}" target="_blank" rel="noopener">Report</a>` : ""}
         <button type="button" data-load="${j.id}">Riusa parametri</button>
-        ${["queued", "running"].includes(j.status) ? `<button type="button" data-follow="${j.id}">Segui</button>` : `<button type="button" data-del="${j.id}">Elimina</button>`}</div></div>`;
-  }).join("");
+        ${own}</div></div>`;
 }
-$("#jobs").addEventListener("click", async ev => {
+for (const box of ["#jobs", "#shared-jobs"]) $(box).addEventListener("click", async ev => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.follow) follow(b.dataset.follow);
+  if (b.dataset.share) {
+    const on = b.dataset.on !== "1";
+    if (on && !confirm("Condividere questo calcolo?\n\nTutti gli utenti invitati potranno aprire il report e vedere le coordinate esatte di partenza e arrivo. Se uno dei due punti è casa tua, vedranno dove abiti.\n\n"
+      + (ME.name ? `Comparirà con il nome “${ME.name}”.` : "Comparirà senza nome: puoi sceglierne uno in fondo alla pagina.") + " Puoi renderlo di nuovo privato quando vuoi.")) return;
+    try { await api(`/api/jobs/${b.dataset.share}/shared`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({shared: on})}); }
+    catch (e) { alert("Non riuscito: " + e.message); }
+    loadJobs();
+  }
   if (b.dataset.del) {
     if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Conferma eliminazione"; return; }
     try { await api(`/api/jobs/${b.dataset.del}`, {method: "DELETE"}); } catch {}
@@ -488,11 +600,12 @@ $("#jobs").addEventListener("click", async ev => {
     if (source) map.fitBounds([source.getLatLng(), target.getLatLng()], {padding: [24, 24], maxZoom: 13});
   }
 });
+loadReady();
 loadJobs().then(async () => {
   try {
     const l = await api("/api/jobs");
-    const r = l.find(j => ["queued", "running"].includes(j.status)); if (r) follow(r.id);
-    // start where the last calculation was, not on a fixed region
+    const r = l.find(j => j.mine && ["queued", "running"].includes(j.status)); if (r) follow(r.id);
+    // start where the user's last calculation was (or the last shared one), not on a fixed region
     if (!target && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
   } catch {}
 });

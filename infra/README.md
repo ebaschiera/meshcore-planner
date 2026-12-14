@@ -7,7 +7,7 @@ Il server di casa resta in servizio: nulla di quanto segue lo tocca.
 |---|---|---|
 | 1 | Progetto, budget, stato remoto, registro delle immagini | fatta 2026-12-13 |
 | 2 | `mcplan.report` come Cloud Run Job con il bucket montato | fatta 2026-12-13 |
-| 3 | Web app su Cloud Run che avvia i job | |
+| 3 | Web app su Cloud Run, su invito, che avvia i job | in corso |
 | 4 | Scheduler, segreti, copia del DB del bot | |
 | 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | |
 
@@ -264,7 +264,7 @@ terraform apply tappa2.tfplan
 ```bash
 gcloud storage rsync -r CACHE gs://meshcore-planner-cache
 gcloud storage rsync -r JOBS gs://meshcore-planner-jobs
-gcloud run jobs execute mcplan-report --region europe-west1 --wait
+gcloud run jobs execute mcplan-report --region europe-west1 --wait   # dal passo 3.3 vuole anche --args ID
 gcloud storage cp gs://meshcore-planner-jobs/out/scenario_santa_fosca.html .
 ```
 
@@ -286,3 +286,251 @@ Santa Fosca, immagine `tappa2`, dati letti direttamente dai bucket montati:
 - Contando 97 s a pagamento (da `startTime` a `completionTime`, stima prudente) sono 388 vCPU-secondi: circa 600
   esecuzioni al mese nella quota gratuita, poi meno di 0,01 $ l'una. Il costo vero va letto in Fatturazione.
 - Non serve copiare i dati in RAM: leggere i DEM dal bucket è più lento, ma non blocca il calcolo.
+
+# Tappa 3 — la web app, su invito
+
+Deciso il 2026-12-13: si entra solo su invito, con un account Google. Gli inviti li gestisce IAP
+(Identity-Aware Proxy), che ferma gli altri prima che raggiungano l'app.
+
+| Passo | Contenuto | Stato |
+|---|---|---|
+| 3.1 | Prova di IAP con una pagina di esempio | fatta 2026-12-13 |
+| 3.2 | App: proprietario, visibilità e limiti dei calcoli (provabile in casa) | fatta 2026-12-13, in servizio col 3.4 |
+| 3.3 | App: il calcolo diventa un comando separato, avviato in locale o come Cloud Run Job | fatta 2026-12-13 |
+| 3.4 | La web app prende il posto della pagina di esempio | fatta 2026-12-13 |
+| 3.5 | Dati delle altre zone, e messaggio chiaro dove mancano | fatta 2026-12-14 |
+| 3.6 | Informativa, cancellazione automatica, primi inviti | fatta 2026-12-14 |
+
+## 1. Prova di IAP
+
+1. A mano, una volta: attivare l'API e creare l'account con cui IAP chiama il servizio.
+
+   ```bash
+   gcloud services enable iap.googleapis.com
+   gcloud beta services identity create --service=iap.googleapis.com --project=ID_PROGETTO
+   ```
+
+2. Mettere il proprio indirizzo in `invited_users`, dentro `terraform.tfvars`.
+3. `terraform plan` e `apply`: API, service account, servizio, permesso di IAP e un invito per persona.
+4. Il client OAuth, una volta: il progetto non appartiene a un'organizzazione, quindi Terraform non può crearlo.
+   - Schermata di consenso: <https://console.cloud.google.com/auth/branding>, con pubblico **Esterno**.
+   - Client: <https://console.cloud.google.com/auth/clients>, tipo **Applicazione web**. Dopo averlo creato,
+     aggiungere l'URI `https://iap.googleapis.com/v1/oauth/clientIds/ID_CLIENT:handleRedirect`.
+   - `./set_oauth_client.sh` in un terminale: collega il client a IAP. Il secret non finisce né in git né nello
+     stato di Terraform.
+
+Verifica:
+
+- [x] Un account invitato vede la pagina di esempio (un normale account Gmail).
+- [x] Un account non invitato viene respinto, dopo il login.
+- [x] Tolto dalla lista e fatto `apply`, anche il primo viene respinto (può servire qualche minuto).
+- [x] Dopo il collegamento del client, `terraform plan` dice `No changes`.
+
+## 2. Calcoli privati e condivisi
+
+- Ogni calcolo ha un proprietario e nasce **privato**: lo vede, lo apre e lo cancella solo lui.
+- Il proprietario può renderlo **condiviso**: lo vedono e lo aprono tutti gli utenti invitati, non chiunque su
+  Internet. Può tornare privato in ogni momento.
+- Condividere mostra anche le coordinate esatte di partenza e arrivo, spesso una casa: l'app lo dice e chiede
+  conferma prima di farlo.
+- Degli altri si vede un nome scelto da loro, mai l'email.
+- A un calcolo privato di un altro l'app risponde come se non esistesse (404, non 403).
+- In casa non c'è IAP: l'utente è uno solo e tutto resta come adesso.
+
+Come l'app sa chi è l'utente (`mcplan/auth.py`): IAP mette in ogni richiesta un'intestazione firmata, e l'app ne
+verifica la firma con le chiavi pubbliche di Google. Le altre intestazioni con l'email non sono firmate, quindi
+non le legge. La verifica si accende con la variabile `MCPLAN_IAP_AUDIENCE`, da mettere nel servizio al passo 3.4:
+
+```
+/projects/NUMERO_PROGETTO/locations/REGIONE/services/mcplan-web
+```
+
+Se manca, su Cloud Run l'app non parte: altrimenti tutti sarebbero lo stesso utente e vedrebbero ogni calcolo.
+L'email sta solo in `out/users/`, accanto al nome scelto e al conteggio del giorno; nei calcoli il
+proprietario è un codice.
+
+## 3. Il calcolo come comando separato
+
+Su Cloud Run la web app ha CPU solo mentre risponde a una richiesta, e può spegnersi: il calcolo non può stare lì
+dentro. Ora è un comando, `python -m mcplan.jobs ID`, uguale in casa e nel cloud:
+
+1. la web app crea `out/jobs/ID/` con stato `queued`;
+2. avvia il comando: in casa un processo alla volta, nel cloud un'esecuzione di `mcplan-report` con l'ID come
+   argomento (`mcplan/launch.py`);
+3. il comando legge lo scenario e scrive nella stessa cartella log, report e stato finale. La web app legge.
+
+- Se il calcolo muore senza scrivere lo stato finale (memoria finita, per esempio), la web app lo chiede a Cloud
+  Run e dopo due minuti lo segna come errore: altrimenti bloccherebbe il suo proprietario per sempre.
+- Il log si scrive ogni 3 secondi: un bucket non sa aggiungere righe, ogni volta si riscrive il file intero.
+- Nei log di Cloud Run finisce solo l'ID, mai nomi o coordinate.
+
+Variabili: `MCPLAN_OUT` (cartella con `jobs/` e `users/`), `MCPLAN_LOG_EVERY_S`, e per la web app
+`MCPLAN_CLOUD_JOB` (`projects/PROGETTO/locations/REGIONE/jobs/mcplan-report`). Senza quest'ultima, su Cloud Run la
+web app non parte.
+
+### Prova nel cloud
+
+L'immagine e il comando cambiano insieme, in un solo `apply`: con l'immagine vecchia il comando nuovo non esiste.
+
+```bash
+docker push europe-west1-docker.pkg.dev/meshcore-planner/mcplan/mcplan:tappa3   # poi il digest in variables.tf
+terraform plan -out=tappa33.tfplan && terraform apply tappa33.tfplan
+gcloud storage cp -r CARTELLA_DEL_CALCOLO gs://meshcore-planner-jobs/out/jobs/
+gcloud run jobs execute mcplan-report --region europe-west1 --args ID --wait
+```
+
+- [x] `0 to add, 1 to change, 0 to destroy`: cambia solo il job.
+- [x] Il calcolo finisce e `state.json` dice `done`: 67 s di calcolo, 117 s dalla richiesta alla fine.
+- [x] Il report è identico, byte per byte, a quello di casa.
+- [x] Nei log di Cloud Run c'è solo l'ID.
+- [x] Rilanciato con lo stesso ID, il comando si rifiuta (provato in casa con la stessa immagine).
+
+### Se lo stato resta bloccato
+
+Terraform blocca lo stato mentre lavora. Se un `apply` viene interrotto di colpo (finestra chiusa, connessione
+caduta) il blocco resta, e ogni comando si ferma con `Error acquiring the state lock`. Il messaggio dice chi l'ha
+creato, quando e con quale ID.
+
+1. Controllare che quell'`apply` non sia ancora in corso, anche in un altro terminale o su un altro computer.
+2. `terraform force-unlock ID`.
+3. `terraform plan`: deve mostrare solo le modifiche attese. Se l'`apply` interrotto non ha finito di scrivere lo
+   stato, qui si vede.
+
+Usare `-lock=false` per aggirarlo va bene solo per leggere, mai per un `apply`.
+
+## 4. La web app al posto della pagina di esempio
+
+Tutto in `web.tf`:
+
+- **Stessa immagine del job.** Il servizio la prende dal job: un solo digest da aggiornare, mai due versioni diverse.
+- **Due permessi.** Leggere e scrivere oggetti nei due bucket; avviare il job scegliendo il calcolo
+  (`run.jobsExecutorWithOverrides`) e leggerne l'esito (`run.viewer`). Gli ultimi due valgono solo su quel job.
+- **Variabili.** `MCPLAN_IAP_AUDIENCE` dice a quale servizio deve essere destinata la firma di IAP.
+- **Bucket montati** come nel job, con `metadata-cache-ttl-secs=0` su `jobs`: altrimenti l'app può vedere lo stato
+  di un calcolo con un minuto di ritardo.
+- **1 GiB di memoria.** L'elenco dei repeater pesa 60 MB e leggerlo tutto a ogni spostamento della mappa ne
+  occupava 600: ora l'app lo legge una volta e tiene solo quello che serve. Picco misurato: 0,4 GB.
+
+```bash
+docker push europe-west1-docker.pkg.dev/meshcore-planner/mcplan/mcplan:tappa34   # poi il digest in variables.tf
+terraform plan -out=tappa34.tfplan
+terraform apply tappa34.tfplan
+```
+
+Se il servizio non parte perché i permessi sui bucket non sono ancora attivi, aspettare un minuto e rifare `plan` e
+`apply`.
+
+- [x] `4 to add, 2 to change, 0 to destroy`: quattro permessi, il servizio e l'immagine del job.
+- [x] Un account invitato vede la web app e la mappa con i repeater.
+- [x] Senza accesso si finisce ancora alla pagina di login di Google.
+- [x] Un calcolo avviato dalla pagina arriva al report, e il conteggio del giorno sale.
+- [x] Un secondo calcolo mentre il primo è in corso viene rifiutato, e non conta.
+- [x] Con un secondo account invitato: il calcolo privato non si vede, quello condiviso sì (2026-12-14, passo 3.6).
+- [x] `terraform plan` dice `No changes`.
+
+Per ora la cache nel cloud copre solo la zona di Santa Fosca: altrove il calcolo scarica i dati da solo, ci mette
+molto di più e può superare i 30 minuti. Se ne occupa il passo 3.5.
+
+### Correzioni dopo la prima prova
+
+La prima prova vera (2026-12-13) ha mostrato due problemi. Corretti nel codice lo stesso giorno, immagine `tappa34b`:
+
+- **L'elenco dei calcoli rallentava con il loro numero:** 0,9 s con due calcoli, 3,8 s per avviarne uno, perché
+  leggeva dal bucket un file alla volta. Ora gli stati dei calcoli finiti restano in memoria e gli altri si leggono
+  in parallelo. Chi può aprire un calcolo si decide sempre leggendo il file, mai dalla memoria.
+- **La zona guardata sulla mappa finiva nei log:** Cloud Run registra gli indirizzi delle richieste, e quello dei
+  repeater conteneva i bordi della mappa. Ora contiene solo riquadri interi di 0,25 gradi (20-28 km).
+
+- [x] Nuova immagine in servizio: `0 to add, 2 to change, 0 to destroy` (2026-12-13).
+- [x] Tempi misurati di nuovo: elenco 0,23 s di mediana su 6 richieste (0,63 s la prima), contro 0,91 s. Avvio di un
+  calcolo 3,3 s contro 3,8 s, una sola misura: migliora poco, l'elenco non era la causa principale.
+- [x] Nei log solo riquadri di 0,25 gradi, anche con la mappa molto ingrandita (32 richieste controllate). Le righe
+  vecchie restano fino alla scadenza dei log.
+
+Subito dopo l'avvio di un nuovo server la prima mappa impiega 3-5 s, poi 0,04 s: deve prima leggere l'archivio dei
+repeater (60 MB).
+
+Per l'informativa del passo 3.6: lo sfondo della mappa arriva da OpenTopoMap, che quindi vede indirizzo IP e zona
+guardata da ogni utente. Lo stesso vale per le librerie e i caratteri presi da siti esterni.
+
+## Passo 3.5: i dati delle altre zone
+
+La cache di casa ha 566 riquadri pronti di 0,25 gradi, circa 313.000 km², terreno compreso (misura del 2026-12-13):
+
+- **Pronti:** quasi tutto il Nord, il Centro e il Sud continentale, più Ticino, Slovenia occidentale, Stiria e Carinzia.
+- **Non pronti:** Sicilia, Sardegna, Valle d'Aosta, e tratti di costa e di confine (Trieste, Ancona, Reggio Calabria).
+  Lì il calcolo scarica i dati da Overpass, circa 30 secondi a riquadro quando risponde.
+
+Si carica solo ciò che un calcolo legge: 19,6 GiB in 23.700 file. Costo dal catalogo prezzi di Google (Belgio, IVA
+esclusa): 0,36 € al mese, più 0,09 € per il primo caricamento. Tutta la cache (28 GiB) costerebbe 0,51 € al mese.
+
+```bash
+scripts/upload_cloud_cache.sh gs://meshcore-planner-cache --dry-run   # elenca e basta
+scripts/upload_cloud_cache.sh gs://meshcore-planner-cache             # interrotto, riprende da dove era
+```
+
+- `osm_local/meta.json` va per ultimo: dice quale zona copre l'archivio, e un riquadro assente vale come vuoto.
+- I siti pronti scadono dopo 35 giorni: lo script va rilanciato dopo ogni aggiornamento mensile (giorno 1), finché la
+  tappa 4 non lo rende automatico.
+
+- [x] Dati caricati (2026-12-13): 23.762 file, nomi e dimensioni uguali a quelli di casa.
+- [x] Santa Fosca di nuovo, con 23.700 file nel bucket (2026-12-14): stesso risultato, 167 s di calcolo contro 140 della
+  sera prima, container avviato dopo 24 s contro 19. Sono più lenti anche i passi di solo calcolo, quindi la
+  differenza non sembra dovuta ai file, ma sono due misure sole.
+- [x] Un calcolo all'Abetone: 27 s, stesso risultato di casa. L'arrivo era già raggiunto dalla rete, quindi i siti
+  pronti non sono serviti.
+- [x] Un calcolo fuori dalla zona di Santa Fosca che cerca siti nuovi (Madonna di Campiglio, 2026-12-14): 111 s, stessa
+  catena e stesso margine di casa (72 s), 15 riquadri su 15 già pronti.
+- [x] Messaggio prima di lanciare il calcolo, dove i dati non sono pronti (immagine `tappa35`).
+- [x] Con un server appena avviato l'avviso arrivava dopo 16 s, perché l'elenco caricava anche le librerie geografiche.
+  Corretto in `mcplan/tilestore.py` (immagine `tappa36`): 0,6 e 0,8 s nei due avvii misurati il 2026-12-14.
+
+La pagina scarica l'elenco di tutti i riquadri pronti (`/api/ready`, 9 KB) e confronta da sola quelli attorno
+all'arrivo: se chiedesse di un punto, quel punto finirebbe nei log.
+
+## Passo 3.6: cancellazione automatica
+
+Deciso il 2026-12-14: un calcolo dura 120 giorni, condiviso o no. Il numero sta in un posto solo, `keep_days` in
+`variables.tf`, e lo usano in due:
+
+- **I bucket** (`lifecycle_rule` in `data.tf`) cancellano gli oggetti sotto `out/jobs/` e `out/users/`, e sotto `solar/`
+  nella cache: quei file hanno nel nome le coordinate esatte, anche di un arrivo fisso. Google li controlla
+  circa una volta al giorno e conta da quando ogni oggetto è stato scritto l'ultima volta. Per altri 7 giorni un
+  oggetto cancellato si può recuperare (soft delete).
+- **L'app** (`MCPLAN_KEEP_DAYS` in `web.tf`) smette di mostrare il calcolo il giorno giusto, così nessuno ne trova uno
+  cancellato a metà, e indica la data di scadenza. In casa la variabile manca e non scade niente.
+
+La condivisione sta in un file a parte, `sharing.json`: scritta in `state.json` ne avrebbe spostato la scadenza, e
+proprietario e coordinate sarebbero rimasti più a lungo degli altri file.
+
+Il profilo (email, nome, calcoli del giorno) si riscrive a ogni calcolo: sparisce 120 giorni dopo l'ultimo.
+
+- [x] Regole e variabile in servizio (2026-12-14, immagine `tappa36`), poi `terraform plan` dice `No changes`.
+- [x] Nella pagina ogni calcolo indica quando si cancella.
+- [x] Condividere e rendere di nuovo privato un calcolo non riscrive `state.json`: cambia solo `sharing.json`.
+- [ ] La prima cancellazione vera, dal 2027-04-12: controllare che i calcoli del 2026-12-13 spariscano dal bucket.
+
+### Informativa
+
+Pagina `/privacy` (`mcplan/web/privacy.html`), con il collegamento in fondo alla web app. La durata viene da `keep_days`.
+Gestore e contatto vanno in `privacy_contact`, dentro `terraform.tfvars` perché sono dati personali. Finché è vuoto la
+pagina dice "Da completare prima del primo invito". Anche l'informativa sta dietro il login: chi non è ancora invitato
+non la può aprire, quindi il testo va mandato insieme all'invito.
+
+Verificato il 2026-12-14, da ricontrollare se cambia qualcosa: i log delle richieste contengono indirizzo IP e browser
+e durano 30 giorni; quelli amministrativi contengono le email degli invitati e durano 400 giorni; PVGIS e Open-Meteo
+ricevono le coordinate esatte dei siti e di un arrivo "nodo fisso"; Overpass riceve solo riquadri.
+
+- [x] Testo riletto e approvato (2026-12-14).
+- [x] `privacy_contact` compilato (2026-12-14).
+- [x] Contatto in servizio, si legge nella pagina `/privacy` (2026-12-14).
+- [x] Primo invitato (2026-12-14): è entrato, ha fatto un calcolo (55 s), aperto il report e cancellato il calcolo, senza
+  errori nei log.
+- [x] Condivisione tra due account (2026-12-14): un calcolo appena condiviso compare all'altro, che ne apre il report;
+  reso di nuovo privato sparisce dall'elenco, e il link del report risponde 404.
+
+## 5. Limiti iniziali
+
+Un calcolo alla volta e 10 al giorno per persona, 3 in contemporanea in tutto. Cancellare un calcolo non lo
+restituisce. Si cambiano con `MCPLAN_MAX_ACTIVE_PER_USER`, `MCPLAN_MAX_PER_DAY` e `MCPLAN_MAX_ACTIVE`; in casa non
+valgono.
