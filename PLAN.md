@@ -1212,6 +1212,8 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
   2027-04-12. Motore invariato (5.2).
 - La stessa regola vale per `solar/` nella cache: i nomi dei file contengono coordinate esatte, anche di un arrivo fisso.
 - Informativa in servizio (`/privacy`), testo approvato. Il contatto sta in `terraform.tfvars`, fuori dal repository.
+- Primo invitato, e condivisione provata tra due account: funziona, e un calcolo reso di nuovo privato non si apre più
+  nemmeno dal link. La tappa 3 è finita.
 - L'elenco dei riquadri pronti, su un server appena avviato, impiega ora 0,6-0,8 s nel cloud (erano 16).
 - Il dominio proprio è rimandato: il collegamento diretto a Cloud Run è in anteprima e Google non dice se funziona con
   IAP; il bilanciatore costa circa 16,60 € al mese. Meglio un dominio dedicato al planner.

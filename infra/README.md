@@ -299,7 +299,7 @@ Deciso il 2026-12-13: si entra solo su invito, con un account Google. Gli inviti
 | 3.3 | App: il calcolo diventa un comando separato, avviato in locale o come Cloud Run Job | fatta 2026-12-13 |
 | 3.4 | La web app prende il posto della pagina di esempio | fatta 2026-12-13 |
 | 3.5 | Dati delle altre zone, e messaggio chiaro dove mancano | fatta 2026-12-14 |
-| 3.6 | Informativa, cancellazione automatica, primi inviti | cancellazione e informativa in servizio 2026-12-14; mancano i primi inviti |
+| 3.6 | Informativa, cancellazione automatica, primi inviti | fatta 2026-12-14 |
 
 ## 1. Prova di IAP
 
@@ -425,7 +425,7 @@ Se il servizio non parte perché i permessi sui bucket non sono ancora attivi, a
 - [x] Senza accesso si finisce ancora alla pagina di login di Google.
 - [x] Un calcolo avviato dalla pagina arriva al report, e il conteggio del giorno sale.
 - [x] Un secondo calcolo mentre il primo è in corso viene rifiutato, e non conta.
-- [ ] Con un secondo account invitato: il calcolo privato non si vede, quello condiviso sì.
+- [x] Con un secondo account invitato: il calcolo privato non si vede, quello condiviso sì (2026-12-14, passo 3.6).
 - [x] `terraform plan` dice `No changes`.
 
 Per ora la cache nel cloud copre solo la zona di Santa Fosca: altrove il calcolo scarica i dati da solo, ci mette
@@ -523,7 +523,11 @@ ricevono le coordinate esatte dei siti e di un arrivo "nodo fisso"; Overpass ric
 
 - [x] Testo riletto e approvato (2026-12-14).
 - [x] `privacy_contact` compilato (2026-12-14).
-- [ ] Contatto in servizio: `terraform apply`, poi si legge nella pagina `/privacy`.
+- [x] Contatto in servizio, si legge nella pagina `/privacy` (2026-12-14).
+- [x] Primo invitato (2026-12-14): è entrato, ha fatto un calcolo (55 s), aperto il report e cancellato il calcolo, senza
+  errori nei log.
+- [x] Condivisione tra due account (2026-12-14): un calcolo appena condiviso compare all'altro, che ne apre il report;
+  reso di nuovo privato sparisce dall'elenco, e il link del report risponde 404.
 
 ## 5. Limiti iniziali
 
