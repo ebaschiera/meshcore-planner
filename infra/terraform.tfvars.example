@@ -11,3 +11,6 @@ billing_account = "012345-6789AB-CDEF01"
 
 # Shown in the privacy notice: fill it in before inviting anybody:
 # privacy_contact = "someone@example.com"
+
+# Who may copy the monthly map data from home:
+# data_uploaders = ["someone@example.com"]

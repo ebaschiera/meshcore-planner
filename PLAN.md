@@ -1217,3 +1217,11 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 - L'elenco dei riquadri pronti, su un server appena avviato, impiega ora 0,6-0,8 s nel cloud (erano 16).
 - Il dominio proprio è rimandato: il collegamento diretto a Cloud Run è in anteprima e Google non dice se funziona con
   IAP; il bilanciatore costa circa 16,60 € al mese. Meglio un dominio dedicato al planner.
+
+### 2026-12-14: copia mensile dei dati nel cloud
+
+- Dopo l'aggiornamento del giorno 1, `scripts/update_local_data.sh` copia i dati nel bucket (`MCPLAN_CLOUD_CACHE` nella
+  riga di cron). Usa un service account senza chiavi che scrive solo nel bucket della cache.
+- `solar/` non si copia più: i nomi dei file contengono coordinate esatte, e la copia mensile avrebbe rimesso ciò che il
+  bucket cancella dopo 120 giorni.
+- Copia provata a mano con la nuova identità; il primo giro automatico è il 2027-01-01. Motore invariato (5.2).

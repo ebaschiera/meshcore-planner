@@ -7,8 +7,8 @@ Il server di casa resta in servizio: nulla di quanto segue lo tocca.
 |---|---|---|
 | 1 | Progetto, budget, stato remoto, registro delle immagini | fatta 2026-12-13 |
 | 2 | `mcplan.report` come Cloud Run Job con il bucket montato | fatta 2026-12-13 |
-| 3 | Web app su Cloud Run, su invito, che avvia i job | in corso |
-| 4 | Scheduler, segreti, copia del DB del bot | |
+| 3 | Web app su Cloud Run, su invito, che avvia i job | fatta 2026-12-14 |
+| 4 | Copia mensile dei dati, scheduler, segreti, copia del DB del bot | in corso |
 | 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | |
 
 # Tappa 1 — le basi
@@ -470,8 +470,9 @@ scripts/upload_cloud_cache.sh gs://meshcore-planner-cache             # interrot
 ```
 
 - `osm_local/meta.json` va per ultimo: dice quale zona copre l'archivio, e un riquadro assente vale come vuoto.
-- I siti pronti scadono dopo 35 giorni: lo script va rilanciato dopo ogni aggiornamento mensile (giorno 1), finché la
-  tappa 4 non lo rende automatico.
+- I siti pronti scadono dopo 35 giorni: lo script va rilanciato dopo ogni aggiornamento mensile (giorno 1). Dal passo
+  4.1 lo fa cron.
+- `solar/` era nel primo caricamento; dal 2026-12-14 non si copia più (passo 4.1).
 
 - [x] Dati caricati (2026-12-13): 23.762 file, nomi e dimensioni uguali a quelli di casa.
 - [x] Santa Fosca di nuovo, con 23.700 file nel bucket (2026-12-14): stesso risultato, 167 s di calcolo contro 140 della
@@ -534,3 +535,45 @@ ricevono le coordinate esatte dei siti e di un arrivo "nodo fisso"; Overpass ric
 Un calcolo alla volta e 10 al giorno per persona, 3 in contemporanea in tutto. Cancellare un calcolo non lo
 restituisce. Si cambiano con `MCPLAN_MAX_ACTIVE_PER_USER`, `MCPLAN_MAX_PER_DAY` e `MCPLAN_MAX_ACTIVE`; in casa non
 valgono.
+
+# Tappa 4 — quello che gira da solo
+
+| Passo | Contenuto | Stato |
+|---|---|---|
+| 4.1 | Copia mensile dei dati, da casa al bucket | pronta 2026-12-14, primo giro automatico il 2027-01-01 |
+| 4.2 | Copia del database del bot, con segreti e scheduler | |
+
+## Passo 4.1: copia mensile dei dati
+
+Deciso il 2026-12-14: i dati si preparano ancora in casa, con cron il giorno 1, e alla fine lo stesso script li copia
+nel bucket. Un job nel cloud dovrebbe scaricare ed elaborare da solo tutti gli estratti di OpenStreetMap.
+
+**L'identità** (`uploader.tf`). In casa `gcloud` è entrato con l'account del proprietario, che può fare tutto. Lo script
+non ne ha bisogno, quindi prende in prestito un service account che scrive solo nel bucket della cache:
+
+- `google_service_account.uploader`: l'identità, senza chiavi. Una chiave è un file che vale finché qualcuno non la
+  revoca; il prestito ("impersonation") dà un permesso che scade dopo un'ora.
+- `google_storage_bucket_iam_member.uploader`: cosa può fare, cioè leggere e scrivere oggetti in un bucket.
+- `google_service_account_iam_member.uploader`: chi può prenderla in prestito, cioè gli account in `data_uploaders`. È un
+  permesso *sul* service account, non *del* service account. Serve anche al proprietario: il suo ruolo non lo comprende.
+
+Protegge da un errore dello script, non da chi entra nel server di casa: lì c'è comunque l'accesso del proprietario.
+
+**`solar/` non si copia.** I nomi di quei file contengono coordinate esatte e il bucket li cancella dopo 120 giorni: una
+copia mensile li rimetterebbe ogni volta. Il cloud scarica quelli che gli servono.
+
+**Cron** (`crontab -e`). Senza le due variabili lo script si ferma ai dati di casa, come prima:
+
+```
+30 0 1 * * MCPLAN_CLOUD_CACHE=gs://BUCKET CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT=EMAIL /percorso/meshcore-planner/scripts/update_local_data.sh
+```
+
+`EMAIL` è l'output `upload_service_account`. L'esito è in `cache/update_local_data.log`. Un riquadro rifatto identico non
+si ricarica, ma la sua data viene aggiornata: conta quella per la scadenza.
+
+- [x] `apply`: 4 risorse create (2026-12-14). Il prestito è diventato attivo dopo qualche minuto: prima Google rispondeva
+  `iam.serviceAccounts.getAccessToken` negato.
+- [x] La copia funziona con l'identità in prestito, che invece non legge i bucket `jobs` e `tfstate` (2026-12-14).
+- [x] Riga di cron aggiornata (2026-12-14). Scrivere il nuovo crontab in un file, confrontarlo e poi installarlo: con
+  `sed … | crontab -` un errore di `sed` installa un crontab vuoto.
+- [ ] Primo aggiornamento automatico, il 2027-01-01: esito 0 nel log, e i riquadri pronti nella web app non calano.

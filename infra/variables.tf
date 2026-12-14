@@ -56,6 +56,17 @@ variable "invited_users" {
   }
 }
 
+variable "data_uploaders" {
+  description = "Google accounts allowed to copy the monthly map data to the cache bucket, as lower-case email addresses."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for u in var.data_uploaders : can(regex("^[^@\\sA-Z]+@[^@\\sA-Z]+\\.[^@\\sA-Z]+$", u))])
+    error_message = "Every uploader must be a lower-case email address, without \"user:\"."
+  }
+}
+
 variable "keep_days" {
   description = "Days after which a calculation, shared or not, is deleted. The profile of a user goes the same time after their last calculation."
   type        = number

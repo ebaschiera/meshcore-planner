@@ -250,6 +250,7 @@ Aggiornamento automatico, nel crontab dell'utente sull'host (non nel container):
 ```
 
 Scrive in `cache/update_local_data.log`. Se uno scaricamento fallisce resta in uso l'archivio precedente.
+Con `MCPLAN_CLOUD_CACHE` copia poi i dati nel cloud (passo 4.1 di [infra/README.md](infra/README.md)).
 
 ## Installazione
 
