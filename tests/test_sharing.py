@@ -3,6 +3,7 @@ signed like IAP does."""
 import asyncio
 import json
 import time
+from datetime import datetime, timedelta
 
 import jwt
 import pytest
@@ -235,15 +236,15 @@ def test_a_list_read_during_a_change_does_not_keep_the_old_state(cloud, monkeypa
     jid = start("ann")
     finish(jid)
     call("PUT", f"/api/jobs/{jid}/shared", "ann", {"shared": True})
-    real = jobs.load
+    real = webapp._with_sharing
 
-    def slow(j):
-        st = real(j)                                                       # still shared...
-        monkeypatch.setattr(jobs, "load", real)
+    def slow(*a):
+        st = real(*a)                                                      # still shared...
+        monkeypatch.setattr(webapp, "_with_sharing", real)
         call("PUT", f"/api/jobs/{jid}/shared", "ann", {"shared": False})   # ...while Ann takes it back
         return st
 
-    monkeypatch.setattr(jobs, "load", slow)
+    monkeypatch.setattr(webapp, "_with_sharing", slow)
     call("GET", "/api/jobs", "bob")
     assert call("GET", "/api/jobs", "bob")[1] == []
 
@@ -253,7 +254,7 @@ def test_opening_a_calculation_never_trusts_the_memory(cloud):
     finish(jid)
     call("PUT", f"/api/jobs/{jid}/shared", "ann", {"shared": True})
     call("GET", "/api/jobs", "bob")
-    jobs.save(jid, shared=False)                                           # changed by another instance
+    (jobs.JOBS / jid / "sharing.json").write_text('{"shared": false}')     # changed by another instance
     for path in (f"/api/jobs/{jid}", f"/r/{jid}", f"/api/jobs/{jid}/params"):
         assert call("GET", path, "bob")[0] == 404
 
@@ -271,3 +272,72 @@ def test_the_list_stays_fast_with_slow_files(cloud, monkeypatch):
     t = time.monotonic()
     call("GET", "/api/jobs", "ann")
     assert first < 2 and time.monotonic() - t < 0.1                        # one at a time: 4.8 s
+
+
+def test_sharing_does_not_lengthen_the_life_of_a_calculation(cloud):
+    """The bucket deletes a file KEEP_DAYS after it was last written: only sharing.json may be rewritten,
+    and it says nothing about who or where."""
+    jid = start("ann")
+    finish(jid)
+    d = jobs.JOBS / jid
+    before = {f.name: (f.stat().st_mtime_ns, f.stat().st_ino) for f in d.iterdir()}
+    for shared in (True, False, True):
+        call("PUT", f"/api/jobs/{jid}/shared", "ann", {"shared": shared})
+    after = {f.name: (f.stat().st_mtime_ns, f.stat().st_ino) for f in d.iterdir()}
+    assert after.pop("sharing.json") and after == before
+    assert json.loads((d / "sharing.json").read_text()) == {"shared": True}
+    for f in before:                                                       # the others have gone
+        (d / f).unlink()
+    assert call("GET", "/api/jobs", "bob")[1] == [] and call("GET", f"/r/{jid}", "bob")[0] == 404
+
+
+def test_shared_before_the_sharing_file_and_unreadable_ones(cloud):
+    jid = start("ann")
+    finish(jid)
+    jobs.save(jid, shared=True)
+    assert call("GET", f"/api/jobs/{jid}", "bob")[0] == 200
+    for text in ("", "[]", '{"shared": "yes"}', '{}'):                     # in doubt, private
+        (jobs.JOBS / jid / "sharing.json").write_text(text)
+        assert call("GET", f"/api/jobs/{jid}", "bob")[0] == 404
+    call("PUT", f"/api/jobs/{jid}/shared", "ann", {"shared": False})
+    assert call("GET", f"/api/jobs/{jid}", "bob")[0] == 404 and call("GET", f"/api/jobs/{jid}", "ann")[0] == 200
+
+
+def test_an_expired_calculation_is_gone_for_everybody(cloud, monkeypatch):
+    monkeypatch.setattr(webapp, "KEEP_DAYS", 120)
+    old, young = start("ann"), start("bob")
+    for jid, who in ((old, "ann"), (young, "bob")):
+        finish(jid)
+        call("PUT", f"/api/jobs/{jid}/shared", who, {"shared": True})
+    age = lambda jid, **kw: jobs.save(jid, created=(datetime.now() - timedelta(**kw)).isoformat(timespec="seconds"))
+    age(young, days=119, hours=23)
+    expires = call("GET", f"/api/jobs/{young}", "ann")[1]["expires"]
+    assert expires == (datetime.now() + timedelta(hours=1)).date().isoformat()
+    assert len(call("GET", "/api/jobs", "ann")[1]) == 2                    # both are in memory now
+    age(old, days=120, seconds=1)
+    for path in (f"/api/jobs/{old}", f"/r/{old}", f"/api/jobs/{old}/params"):
+        assert call("GET", path, "ann")[0] == 404 == call("GET", path, "bob")[0]
+    monkeypatch.setitem(webapp._finished, old, jobs.load(old))             # expired while in memory
+    for who in ("ann", "bob"):
+        assert [j["id"] for j in call("GET", "/api/jobs", who)[1]] == [young]
+
+
+def test_at_home_calculations_never_expire():
+    jid = start(None)
+    finish(jid)
+    jobs.save(jid, created="2020-01-01T00:00:00")
+    assert "expires" not in call("GET", f"/api/jobs/{jid}")[1]
+
+
+def test_privacy_notice_tells_the_real_duration_and_contact(cloud, monkeypatch):
+    monkeypatch.setattr(webapp, "KEEP_DAYS", 77)
+    page = call("GET", "/privacy", "ann")[1]
+    assert "77 giorni" in page and "Da completare" in page and "__" not in page
+    monkeypatch.setattr(webapp, "CONTACT", "Ann <ann@example.com>")
+    page = call("GET", "/privacy", "ann")[1]
+    assert "Ann &lt;ann@example.com&gt;" in page and "Da completare" not in page
+    assert call("GET", "/privacy")[0] == 401
+
+
+def test_no_privacy_notice_at_home():
+    assert call("GET", "/privacy")[0] == 404

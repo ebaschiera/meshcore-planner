@@ -2,7 +2,7 @@
 
 Run: python -m mcplan.jobs ID
 Each calculation is a folder, <MCPLAN_OUT>/jobs/<ID>/: params.json (the form), config.json (the
-scenario), state.json, log.txt, report.html. The web app creates it with status "queued" and a launcher
+scenario), state.json, log.txt, report.html and, once its owner shares it, sharing.json. The web app creates it with status "queued" and a launcher
 (launch.py) starts this command, as a process at home and as a Cloud Run job on Google Cloud. From then
 on only this command writes the state, until the calculation is over.
 """

@@ -208,6 +208,7 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         <input id="me-name" maxlength="40" placeholder="per esempio il tuo nominativo" autocomplete="off"></label>
       <button type="submit">Salva il nome</button>
       <span class="hint" id="me-msg" role="status"></span>
+      <a class="hint" href="/privacy">Informativa sulla privacy</a>
     </form>
   </aside>
   <div class="mapwrap">
@@ -557,7 +558,7 @@ function jobCard(j) {
       : (ME.multi && (j.shared || j.status === "done") ? `<button type="button" data-share="${j.id}" data-on="${j.shared ? 1 : 0}">${j.shared ? "Rendi privato" : "Condividi"}</button>` : "")
         + `<button type="button" data-del="${j.id}">Elimina</button>`;
     return `<div class="job"><div class="top"><b>${esc(jobTitle(j))}${j.discreet ? " · discreto" : ""}</b><span class="pill ${cls}">${lab}</span></div>
-      <span class="muted" style="font-size:.78rem">${j.mine ? (j.shared ? `<b class="warn">condiviso</b> · ` : "") : `di ${esc(j.by)} · `}${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}${engineNote(j)}</span>${sum}
+      <span class="muted" style="font-size:.78rem">${j.mine ? (j.shared ? `<b class="warn">condiviso</b> · ` : "") : `di ${esc(j.by)} · `}${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}${engineNote(j)}${j.expires ? ` · si cancella il ${esc(j.expires)}` : ""}</span>${sum}
       <div class="acts">${j.status === "done" ? `<a class="btn" href="/r/${j.id}" target="_blank" rel="noopener">Report</a>` : ""}
         <button type="button" data-load="${j.id}">Riusa parametri</button>
         ${own}</div></div>`;

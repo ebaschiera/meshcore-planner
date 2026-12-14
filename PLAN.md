@@ -1203,3 +1203,15 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 - L'elenco dei riquadri pronti impiegava 16 s su un server appena avviato: caricava le librerie geografiche. Ora sta in
   `tilestore.py`, senza librerie, con le versioni dei riquadri (`SITES_VERSION`, `CACHE_VERSION`). In servizio con la
   prossima immagine.
+
+### 2026-12-14: cancellazione automatica dei calcoli nel cloud
+
+- Un calcolo dura 120 giorni, condiviso o no: regola del bucket più controllo nell'app, con lo stesso numero
+  (`keep_days`). In casa non scade niente. La condivisione sta ora in `sharing.json`, perché riscrivere lo stato ne
+  allungava la vita. In servizio su Google Cloud con l'immagine `tappa36`; la prima cancellazione vera sarà dal
+  2027-04-12. Motore invariato (5.2).
+- La stessa regola vale per `solar/` nella cache: i nomi dei file contengono coordinate esatte, anche di un arrivo fisso.
+- Informativa in servizio (`/privacy`), testo approvato. Il contatto sta in `terraform.tfvars`, fuori dal repository.
+- L'elenco dei riquadri pronti, su un server appena avviato, impiega ora 0,6-0,8 s nel cloud (erano 16).
+- Il dominio proprio è rimandato: il collegamento diretto a Cloud Run è in anteprima e Google non dice se funziona con
+  IAP; il bilanciatore costa circa 16,60 € al mese. Meglio un dominio dedicato al planner.

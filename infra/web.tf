@@ -92,6 +92,8 @@ resource "google_cloud_run_v2_service" "web" {
           MCPLAN_IAP_AUDIENCE = local.iap_audience
           MCPLAN_CLOUD_JOB    = local.planner_job_id
           MCPLAN_OUT          = "${local.jobs_dir}/out" # the same folder as the job
+          MCPLAN_CONTACT      = var.privacy_contact
+          MCPLAN_KEEP_DAYS    = var.keep_days # the same number as the rule of the bucket
           TZ                  = "Europe/Rome"
         }
         content {

@@ -7,9 +7,11 @@ Cloud Run jobs on Google Cloud. Their files are in out/jobs/<id>/.
 One user at home, many behind Google's IAP (auth.py). With many users a calculation belongs to who
 started it and is private until its owner shares it with the other users: to everybody else a private
 one does not exist (404). Calculations with no owner, saved before this rule, belong to the home user.
+Where MCPLAN_KEEP_DAYS is set, a calculation that old is gone for everybody: the bucket deletes its files.
 """
 from __future__ import annotations
 
+import html
 import json
 import math
 import os
@@ -19,7 +21,7 @@ import time
 import traceback
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -29,6 +31,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from .antennas import resolve as resolve_antenna
 from . import ENGINE_VERSION
 from . import auth, jobs, launch, tilestore
+from .files import replacing
 from . import nodes as nodes_mod
 
 USERS = jobs.OUT / "users"      # <uid>.json: address, chosen name, calculations started today
@@ -37,6 +40,12 @@ USERS = jobs.OUT / "users"      # <uid>.json: address, chosen name, calculations
 MAX_ACTIVE_PER_USER = int(os.environ.get("MCPLAN_MAX_ACTIVE_PER_USER", 1))
 MAX_ACTIVE = int(os.environ.get("MCPLAN_MAX_ACTIVE", 3))
 MAX_PER_DAY = int(os.environ.get("MCPLAN_MAX_PER_DAY", 10))
+# Days a calculation lasts, 0 = for ever (home). The files are deleted by a rule of the bucket
+# (infra/data.tf, the same number), each one that long after it was last written and not at once: the app
+# only stops showing the calculation, so that nobody finds one half deleted
+KEEP_DAYS = int(os.environ.get("MCPLAN_KEEP_DAYS", 0))
+# who answers for the data of the users, shown in the privacy notice. Personal: never in the code
+CONTACT = os.environ.get("MCPLAN_CONTACT", "").strip()
 # one answer for the map: the page asks for its view enlarged to a grid (see loadRepeaters)
 MAX_MAP_DEG2 = 14
 MAX_MAP_REPEATERS = 4000
@@ -231,9 +240,42 @@ def _with_source(st: dict, d: Path) -> dict:
     return st
 
 
+def _with_sharing(st: dict, d: Path) -> dict:
+    """Whether a finished calculation is shared. In a file of its own: written in the state, it would
+    make the state, with the owner and the coordinates, outlive the other files (KEEP_DAYS)."""
+    if st.get("status") not in jobs.ACTIVE:
+        try:
+            st["shared"] = json.loads((d / "sharing.json").read_text())["shared"] is True
+        except FileNotFoundError:
+            pass                                 # never changed, or shared before this file existed
+        except (OSError, ValueError, KeyError, TypeError):
+            st["shared"] = False
+    return st
+
+
+def _expires(st: dict) -> datetime | None:
+    """When a calculation stops existing, None = never."""
+    if not KEEP_DAYS or not st.get("created"):
+        return None
+    return datetime.fromisoformat(st["created"]) + timedelta(days=KEEP_DAYS)
+
+
+def _expired(st: dict) -> bool:
+    end = _expires(st)
+    return end is not None and datetime.now() >= end
+
+
+def _load(jid: str) -> dict:
+    """State of a calculation as it is now in its files. jobs.NotFound also when it has expired."""
+    st = launcher.refresh(jobs.load(jid))
+    if _expired(st):
+        raise jobs.NotFound(jid)
+    return _with_sharing(_with_source(st, jobs.folder(jid)), jobs.folder(jid))
+
+
 def _state(jid: str) -> dict:
     try:
-        return _with_source(launcher.refresh(jobs.load(jid)), jobs.folder(jid))
+        return _load(jid)
     except jobs.NotFound:
         raise HTTPException(404, "calcolo non trovato") from None
 
@@ -264,6 +306,8 @@ def _view(st: dict, user: auth.User, names: dict | None = None) -> dict:
     out = {k: v for k, v in st.items() if k != "owner"}
     out["mine"] = _owner(st) == user.uid
     out["shared"] = bool(st.get("shared"))
+    if end := _expires(st):
+        out["expires"] = end.date().isoformat()
     if not out["mine"]:
         names, uid = {} if names is None else names, _owner(st)
         if uid not in names:
@@ -292,7 +336,7 @@ def _all_states() -> list[dict]:
     only those not finished yet, or never seen, are read, and many at a time."""
     def read(jid: str) -> dict | None:
         try:
-            return _with_source(launcher.refresh(jobs.load(jid)), jobs.folder(jid))
+            return _load(jid)
         except (OSError, ValueError, jobs.NotFound):
             return None                                      # deleted, being written, or not a calculation
 
@@ -301,6 +345,7 @@ def _all_states() -> list[dict]:
         before = _changes
         out = [st for jid, st in _finished.items() if jid in ids]
     missing = sorted(ids - {st["id"] for st in out})
+    out = [st for st in out if not _expired(st)]
     if missing:
         with ThreadPoolExecutor(min(16, len(missing))) as ex:
             new = [st for st in ex.map(read, missing) if st and "id" in st]
@@ -376,6 +421,15 @@ def _analyzer_refresher():
 @app.get("/", response_class=HTMLResponse)
 def index():
     return (WEB / "index.html").read_text().replace("__ENGINE__", ENGINE_VERSION)
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy():
+    """What is kept of the users and for how long. Only where there are users: not at home."""
+    if not auth.multi_user() or not KEEP_DAYS:
+        raise HTTPException(404)
+    contact = html.escape(CONTACT) or "<b>[Da completare prima del primo invito: nome del gestore e contatto.]</b>"
+    return (WEB / "privacy.html").read_text().replace("__DAYS__", str(KEEP_DAYS)).replace("__CONTACT__", contact)
 
 
 @app.get("/api/repeaters")
@@ -489,7 +543,9 @@ def share_job(jid: str, p: Sharing, user: auth.User = Depends(auth.current_user)
     st = _owned(jid, user)
     if p.shared and st.get("status") != "done":
         raise HTTPException(409, "si può condividere solo un calcolo riuscito")
-    st = jobs.save(jid, shared=p.shared)
+    with replacing(jobs.folder(jid) / "sharing.json") as tmp:
+        tmp.write_text(json.dumps({"shared": p.shared}))
+    st["shared"] = p.shared
     _changed(jid)
     return _view(st, user)
 

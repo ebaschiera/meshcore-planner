@@ -35,7 +35,7 @@ variable "budget_amount" {
 variable "image_digest" {
   description = "Digest of the planner image to run, printed at the end of `docker push`."
   type        = string
-  default     = "sha256:dabc21372156415fc55c1113058c7c31cdeb6894f7a84dddb7af42412849aa07" # tappa35
+  default     = "sha256:952b6cd288c2e12ca04e3b7f92f1895a6e8f08095c8449ef92eb9ed518b37e8b" # tappa36
 
   validation {
     condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
@@ -54,4 +54,23 @@ variable "invited_users" {
     condition     = alltrue([for u in var.invited_users : can(regex("^[^@\\sA-Z]+@[^@\\sA-Z]+\\.[^@\\sA-Z]+$", u))])
     error_message = "Every invited user must be a lower-case email address, without \"user:\"."
   }
+}
+
+variable "keep_days" {
+  description = "Days after which a calculation, shared or not, is deleted. The profile of a user goes the same time after their last calculation."
+  type        = number
+  default     = 120
+
+  # A small number typed by mistake would delete nearly everything within a day
+  validation {
+    condition     = var.keep_days >= 30 && floor(var.keep_days) == var.keep_days
+    error_message = "keep_days must be a whole number of days, at least 30."
+  }
+}
+
+# Personal data: in terraform.tfvars, never here
+variable "privacy_contact" {
+  description = "Who answers for the data of the users and how to reach them, shown in the privacy notice."
+  type        = string
+  default     = ""
 }

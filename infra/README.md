@@ -299,7 +299,7 @@ Deciso il 2026-12-13: si entra solo su invito, con un account Google. Gli inviti
 | 3.3 | App: il calcolo diventa un comando separato, avviato in locale o come Cloud Run Job | fatta 2026-12-13 |
 | 3.4 | La web app prende il posto della pagina di esempio | fatta 2026-12-13 |
 | 3.5 | Dati delle altre zone, e messaggio chiaro dove mancano | fatta 2026-12-14 |
-| 3.6 | Informativa, cancellazione automatica, primi inviti | |
+| 3.6 | Informativa, cancellazione automatica, primi inviti | cancellazione e informativa in servizio 2026-12-14; mancano i primi inviti |
 
 ## 1. Prova di IAP
 
@@ -482,11 +482,48 @@ scripts/upload_cloud_cache.sh gs://meshcore-planner-cache             # interrot
 - [x] Un calcolo fuori dalla zona di Santa Fosca che cerca siti nuovi (Madonna di Campiglio, 2026-12-14): 111 s, stessa
   catena e stesso margine di casa (72 s), 15 riquadri su 15 già pronti.
 - [x] Messaggio prima di lanciare il calcolo, dove i dati non sono pronti (immagine `tappa35`).
-- [ ] Con un server appena avviato l'avviso arrivava dopo 16 s, perché l'elenco caricava anche le librerie geografiche.
-  Corretto nel codice (`mcplan/tilestore.py`), in servizio con la prossima immagine.
+- [x] Con un server appena avviato l'avviso arrivava dopo 16 s, perché l'elenco caricava anche le librerie geografiche.
+  Corretto in `mcplan/tilestore.py` (immagine `tappa36`): 0,6 e 0,8 s nei due avvii misurati il 2026-12-14.
 
 La pagina scarica l'elenco di tutti i riquadri pronti (`/api/ready`, 9 KB) e confronta da sola quelli attorno
 all'arrivo: se chiedesse di un punto, quel punto finirebbe nei log.
+
+## Passo 3.6: cancellazione automatica
+
+Deciso il 2026-12-14: un calcolo dura 120 giorni, condiviso o no. Il numero sta in un posto solo, `keep_days` in
+`variables.tf`, e lo usano in due:
+
+- **I bucket** (`lifecycle_rule` in `data.tf`) cancellano gli oggetti sotto `out/jobs/` e `out/users/`, e sotto `solar/`
+  nella cache: quei file hanno nel nome le coordinate esatte, anche di un arrivo fisso. Google li controlla
+  circa una volta al giorno e conta da quando ogni oggetto è stato scritto l'ultima volta. Per altri 7 giorni un
+  oggetto cancellato si può recuperare (soft delete).
+- **L'app** (`MCPLAN_KEEP_DAYS` in `web.tf`) smette di mostrare il calcolo il giorno giusto, così nessuno ne trova uno
+  cancellato a metà, e indica la data di scadenza. In casa la variabile manca e non scade niente.
+
+La condivisione sta in un file a parte, `sharing.json`: scritta in `state.json` ne avrebbe spostato la scadenza, e
+proprietario e coordinate sarebbero rimasti più a lungo degli altri file.
+
+Il profilo (email, nome, calcoli del giorno) si riscrive a ogni calcolo: sparisce 120 giorni dopo l'ultimo.
+
+- [x] Regole e variabile in servizio (2026-12-14, immagine `tappa36`), poi `terraform plan` dice `No changes`.
+- [x] Nella pagina ogni calcolo indica quando si cancella.
+- [x] Condividere e rendere di nuovo privato un calcolo non riscrive `state.json`: cambia solo `sharing.json`.
+- [ ] La prima cancellazione vera, dal 2027-04-12: controllare che i calcoli del 2026-12-13 spariscano dal bucket.
+
+### Informativa
+
+Pagina `/privacy` (`mcplan/web/privacy.html`), con il collegamento in fondo alla web app. La durata viene da `keep_days`.
+Gestore e contatto vanno in `privacy_contact`, dentro `terraform.tfvars` perché sono dati personali. Finché è vuoto la
+pagina dice "Da completare prima del primo invito". Anche l'informativa sta dietro il login: chi non è ancora invitato
+non la può aprire, quindi il testo va mandato insieme all'invito.
+
+Verificato il 2026-12-14, da ricontrollare se cambia qualcosa: i log delle richieste contengono indirizzo IP e browser
+e durano 30 giorni; quelli amministrativi contengono le email degli invitati e durano 400 giorni; PVGIS e Open-Meteo
+ricevono le coordinate esatte dei siti e di un arrivo "nodo fisso"; Overpass riceve solo riquadri.
+
+- [x] Testo riletto e approvato (2026-12-14).
+- [x] `privacy_contact` compilato (2026-12-14).
+- [ ] Contatto in servizio: `terraform apply`, poi si legge nella pagina `/privacy`.
 
 ## 5. Limiti iniziali
 
