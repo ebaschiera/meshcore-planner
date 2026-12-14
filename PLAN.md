@@ -1233,3 +1233,10 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 - Santa Fosca, i due scenari: report identici con il database intero e con l'estratto.
 - Nuovo avviso nel log e nel report quando il bot non registra nulla da più di 2 giorni: prima i dati vecchi cambiavano le
   catene senza dirlo. Motore invariato (5.2): la ricerca è la stessa.
+
+### 2026-12-14: lettura giornaliera dell'analyzer nel cloud
+
+- Nel cloud l'elenco dell'analyzer si leggeva solo con un calcolo, e si perdevano giorni: del 2026-12-13 risultavano 713
+  repeater sentiti, in casa 797. Ora c'è un job avviato ogni giorno da Cloud Scheduler (`infra/analyzer.tf`).
+- Un errore nel leggere lo storico non passa più per uno storico vuoto: il salvataggio successivo avrebbe cancellato i
+  giorni raccolti. Motore invariato (5.2).

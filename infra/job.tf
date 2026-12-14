@@ -56,7 +56,7 @@ resource "google_cloud_run_v2_job" "planner" {
         }
         env {
           name  = "MCPLAN_ANALYZER_HISTORY"
-          value = "${local.jobs_dir}/analyzer/history.json"
+          value = local.analyzer_history
         }
         env {
           name  = "MCPLAN_MEM_LIMIT_MB" # the planner stops by itself before running out of memory

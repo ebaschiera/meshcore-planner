@@ -543,7 +543,7 @@ valgono.
 |---|---|---|
 | 4.1 | Copia mensile dei dati, da casa al bucket | pronta 2026-12-14, primo giro automatico il 2027-01-01 |
 | 4.2 | Estratto del database del bot, ogni giorno da casa | in servizio 2026-12-14 |
-| 4.3 | Lettura giornaliera dell'analyzer, con Cloud Scheduler | |
+| 4.3 | Lettura giornaliera dell'analyzer, con Cloud Scheduler | in servizio 2026-12-14 |
 
 ## Passo 4.1: copia mensile dei dati
 
@@ -606,4 +606,30 @@ cui nome comincia con `bot/`.
 - [x] `mcplan-upload` scrive `bot/observed.db`; su `out/`, `analyzer/` e `config/` riceve 403 (2026-12-14).
 - [x] Riga di cron aggiunta, e primo invio a mano riuscito (2026-12-14).
 - [ ] Primo invio automatico: esito 0 nel log del 2026-12-15.
-- [ ] Avviso sui dati vecchi in servizio, con la prossima immagine.
+- [x] Avviso sui dati vecchi in servizio, con l'immagine `tappa43` (2026-12-14).
+
+## Passo 4.3: lettura giornaliera dell'analyzer
+
+Lontano dal bot un repeater conta come verificato se l'analyzer MeshCore Italia l'ha sentito in 3 giorni su 7. L'elenco
+dice solo quando è stato sentito l'ultima volta, quindi i giorni si conoscono solo leggendolo ogni giorno. In casa lo fa
+la web app; nel cloud avveniva solo con un calcolo: del 2026-12-13 risultavano 713 repeater sentiti, in casa 797.
+
+In `analyzer.tf`:
+
+- `google_cloud_run_v2_job.analyzer`: un job piccolo (1 vCPU, 512 MiB) con la stessa immagine. Esce con errore se non ha
+  salvato dati nuovi, così Cloud Run lo ripete, al massimo due volte.
+- `google_cloud_scheduler_job.analyzer`: il cron di Google. Chiama l'API di Cloud Run ogni giorno alle 23:30 UTC: a fine
+  giornata chi è stato sentito oggi ha ancora oggi come ultima data. Leggendo al mattino si perderebbe il giorno prima
+  per chi è già stato risentito.
+- `google_service_account.scheduler`: l'identità con cui chiama. Può solo avviare quel job, senza cambiarne gli argomenti.
+
+Se la lettura cade insieme a un calcolo nessuno dei due file si rovina, e i due hanno letto lo stesso elenco.
+
+**Costo:** i primi 3 job di Cloud Scheduler sono gratuiti per account di fatturazione, poi 0,10 $ al mese l'uno. Anche
+contando un minuto a esecuzione, il job usa 1.800 vCPU-secondi al mese, sotto l'1% della quota gratuita.
+
+- [x] `apply`: 5 risorse create (API, job, identità, permesso, pianificazione) e 2 modificate (immagine `tappa43`), poi
+  `No changes` (2026-12-14).
+- [x] Avvio a mano dallo scheduler: esecuzione riuscita in 18 s, storico aggiornato; 919 repeater sentiti in almeno 3
+  giorni su 7, in casa 921 (2026-12-14).
+- [ ] Primo avvio automatico, il 2026-12-14 alle 23:30 UTC.
