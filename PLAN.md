@@ -1269,8 +1269,8 @@ della mappa dei nodi 5 s, rilievo ombreggiato 2,9 s, ricerca per prefisso 1,2 s.
 | Memoria massima di `search`, processi dei link compresi (RssAnon) | 590 MB | 542 MB |
 
 Nel job web la verifica solare passa da 18 a 6 s, la ricerca delle catene da 38 a 27 s. Testo, GeoJSON e HTML dei
-due scenari e il report del job sono identici byte per byte: motore invariato (5.2). Nel cloud il guadagno non è
-ancora misurato: arriva con la prossima immagine.
+due scenari e il report del job sono identici byte per byte: motore invariato (5.2). Misura nel cloud più sotto
+(immagine `veloce1`).
 
 
 ### 2026-12-15: il codice Terraform diventa due moduli (tappa 5.1)
@@ -1299,3 +1299,25 @@ ancora misurato: arriva con la prossima immagine.
   versionato. Ora è in `mcplan/web/`, identico; report invariati, motore invariato (5.2).
 - Sulla PR #5 test e `plan` di prod e dev passano, con `No changes`, al secondo giro: al ruolo di sola lettura mancava un
   permesso del pool di identità. Nessun indirizzo di persona nel log.
+
+### 2026-12-15: i calcoli più veloci nel cloud (immagine `veloce1`)
+
+Santa Fosca da Mirano nel cloud, con l'immagine dei calcoli più veloci: **108 s** di calcolo invece di 140-167 (due misure
+del 2026-12-14), 19 s di attesa prima che Cloud Run avvii il job. Stessa catena del job di prova in casa dello stesso
+giorno: IT-VEN-BL-Meano-L → Col Mat → Monte Pore → Santa Fosca, 2 nodi nuovi, 16,6 dB. L'immagine costruita poi da
+GitHub Actions (`ad03989`) cambia solo da dove il report legge il CSS di Leaflet: la misura vale anche per lei.
+
+| Fase | Casa | Cloud |
+|---|---|---|
+| Mappa dei nodi | 1 s | 2 s |
+| Primi link (rete di partenza 2290, verso l'arrivo 6) | circa 1 s | 32 s |
+| Siti nuovi (7 riquadri su 17 da costruire) | 0 s | 4 s |
+| Link verso i siti nuovi (27 mila) | 6 s | 10 s |
+| Espansione a 3 relay (96 mila link) | 16 s | 24 s |
+| Verifica solare | 6 s | 10 s |
+| Rilievo ombreggiato e report | 4 s | circa 15 s |
+
+- I primi link sono pochi ma nel cloud costano 32 s. Probabilmente è la prima lettura dei file del terreno, che passano
+  da gcsfuse (da verificare). Con il rilievo ombreggiato, che rilegge il terreno su tutta la zona, fanno circa 40 s dei 108.
+- Le fasi di solo calcolo sono circa 1,5 volte più lente che in casa: CPU più lente.
+

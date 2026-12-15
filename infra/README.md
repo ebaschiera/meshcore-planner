@@ -747,6 +747,9 @@ terraform plan                          # No changes
   `project`). Cambia solo il testo dell'output `run_job`, che ora dice anche `--project`.
 - [x] `apply`, poi `terraform plan` dice `No changes` (2026-12-15).
 - [x] La web app risponde come prima: IAP rimanda al login di Google.
+- [x] Immagine `veloce1` (calcoli più veloci, PR #4) in prod: `0 to add, 3 to change, 0 to destroy`, solo l'immagine dei
+  due job e della web app; lo stesso `apply` ha spostato l'avviso `daily` della tappa 5.2 (2026-12-15). Santa Fosca da
+  Mirano: 108 s di calcolo invece di 140-167, 19 s di attesa prima dell'avvio. Dettagli in `PLAN.md`.
 
 ## Passo 5.2: il progetto dev
 
