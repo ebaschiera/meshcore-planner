@@ -1,10 +1,26 @@
 locals {
-  job_memory_mb = 4096
+  job_memory_mb = 4096 # what the planner may use: it stops by itself before going past it
   jobs_dir      = "/app/jobs"
 
   # Cloud Run mounts the buckets with gcsfuse. The image runs as user 1000, not root: without these
   # options it might not be allowed to write
   mount_options = ["uid=1000", "gid=1000", "implicit-dirs"]
+
+  # The calculation reads the terrain tiles (.npy, 50 MB each) in small pieces, through a memory map:
+  # through gcsfuse every piece is a request to the bucket (the first links of Santa Fosca took 32 s in
+  # the cloud, about 1 s at home).
+  # With this cache a file read in part is downloaded whole, in parallel, into a volume in memory, and
+  # read from there. A calculation reads about 0.8 GB (Santa Fosca, 2026-12-15); past the size the
+  # least recently used files are dropped. The volume is a little larger than the cache, and the
+  # container gets the memory of both on top of the planner's
+  file_cache_mb    = 2048
+  file_cache_disk  = "fuse-cache"
+  file_cache_limit = local.file_cache_mb + 256
+  job_cache_mount_options = concat(local.mount_options, [
+    "cache-dir=cr-volume:${local.file_cache_disk}",
+    "file-cache-max-size-mb=${local.file_cache_mb}",
+    "file-cache-cache-file-for-range-read=true",
+  ])
 }
 
 # A job runs to completion and stops: nothing is paid between one execution and the next
@@ -34,7 +50,7 @@ resource "google_cloud_run_v2_job" "planner" {
         resources {
           limits = {
             cpu    = "4" # the planner uses 4 worker processes
-            memory = "${local.job_memory_mb}Mi"
+            memory = "${local.job_memory_mb + local.file_cache_limit}Mi"
           }
         }
 
@@ -71,6 +87,10 @@ resource "google_cloud_run_v2_job" "planner" {
           name       = "jobs"
           mount_path = local.jobs_dir
         }
+        volume_mounts {
+          name       = local.file_cache_disk # used by gcsfuse; mounted as the documentation shows it
+          mount_path = "/tmp/fuse-cache"
+        }
       }
 
       # One volume per data bucket
@@ -79,10 +99,19 @@ resource "google_cloud_run_v2_job" "planner" {
         content {
           name = volumes.key
           gcs {
-            bucket        = volumes.value.name
-            read_only     = false # the cache too: the planner refreshes the repeater map every 24 h
-            mount_options = local.mount_options
+            bucket    = volumes.value.name
+            read_only = false # the cache too: the planner refreshes the repeater map every 24 h
+            # the calculations are written and read by the web app at the same time: no file cache there
+            mount_options = volumes.key == "cache" ? local.job_cache_mount_options : local.mount_options
           }
+        }
+      }
+
+      volumes {
+        name = local.file_cache_disk
+        empty_dir {
+          medium     = "MEMORY"
+          size_limit = "${local.file_cache_limit}Mi"
         }
       }
     }
