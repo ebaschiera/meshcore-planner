@@ -38,7 +38,7 @@ variable "registry_repository" {
 variable "image_digest" {
   description = "Digest of the planner image to run, printed at the end of `docker push`."
   type        = string
-  default     = "sha256:0710e049233c2f143cc16abf69fd0bf307902c6ef5f2ee0b6633c39b4df17d8b" # veloce1
+  default     = "sha256:6578225854083aa7c1cd69c39e8eed8394ca6dd8a8a6f440bb24f92f531f15af" # ad03989, first built by image.yml
 
   validation {
     condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))

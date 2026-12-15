@@ -9,7 +9,7 @@ Il server di casa resta in servizio: nulla di quanto segue lo tocca.
 | 2 | `mcplan.report` come Cloud Run Job con il bucket montato | fatta 2026-12-13 |
 | 3 | Web app su Cloud Run, su invito, che avvia i job | fatta 2026-12-14 |
 | 4 | Copia mensile dei dati, scheduler, segreti, copia del DB del bot | in corso |
-| 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | in corso |
+| 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | fatta 2026-12-15 |
 
 Dal passo 5.1 (2026-12-15) i comandi `terraform` si lanciano in `infra/envs/prod`, e i file citati nelle tappe 1-4 sono
 in `infra/modules/` o in `infra/envs/prod/` (struttura nella tappa 5).
@@ -683,7 +683,7 @@ Decisioni del 2026-12-15:
 |---|---|---|
 | 5.1 | Il codice diventa due moduli; prod li usa, senza ricreare nulla | fatta 2026-12-15 |
 | 5.2 | Il progetto dev, con gli stessi moduli e le immagini di prod | in servizio 2026-12-15 |
-| 5.3 | GitHub Actions senza chiavi (Workload Identity Federation) | in servizio 2026-12-15, immagine dopo il merge |
+| 5.3 | GitHub Actions senza chiavi (Workload Identity Federation) | fatta 2026-12-15 |
 
 ## Passo 5.1: i moduli
 
@@ -849,7 +849,10 @@ Per sapere se è rimasto qualcosa: `gcloud storage du -s gs://ID_DEV-cache gs://
 - [x] Progetto dev creato, `apply` di dev (34 risorse), poi `No changes` anche dopo il client OAuth (2026-12-15).
 - [x] La web app di dev si apre con il proprio account (2026-12-15).
 - [x] Bucket di dev vuoti e con `retentionDurationSeconds=0` (2026-12-15).
-- [ ] Con i dati copiati, un calcolo arriva al report; cancellati i dati, `du` dice 0.
+- [x] Con i dati copiati, un calcolo arriva al report; cancellati i dati, `du` dice 0 e non resta nulla in soft delete
+  (2026-12-15). Copia: 20,0 GB in pochi minuti. Il calcolo di prova (uno di casa del 2026-12-13, rimesso in coda) ha
+  impiegato 146 s: stessi siti nuovi e stesso margine (16,6 dB) di casa, ma il repeater di partenza è diverso perché i dati
+  della rete sono di due giorni dopo.
 - [x] Lo scheduler di dev risulta in pausa; quello di prod no (2026-12-15).
 - [ ] Dopo un mese, la fattura del progetto dev è di pochi centesimi.
 
@@ -940,5 +943,8 @@ nemmeno, senza dire perché: prima si risolve il conflitto.
   era fallito sul `plan` di prod: mancava `iam.workloadIdentityPools.getAttestationRules`, che il provider legge insieme
   al pool. Aggiunto al ruolo, applicato, poi tutto verde.
 - [x] Nel log del `plan` nessun indirizzo di persona: restano solo quelli dei service account (2026-12-15).
-- [ ] Dopo il merge `image.yml` carica un'immagine; il digest va in dev, poi in prod.
-- [ ] Una pull request non riesce a prendere `mcplan-ci-image` (provare da un ramo con `workflow_dispatch` su `image.yml`).
+- [x] Dopo il merge `image.yml` carica un'immagine (`ad03989`, 2026-12-15); il digest è andato in dev, poi in prod.
+  In dev la copia del CSS di Leaflet in `cache/web/` era stata tolta prima del calcolo: il report l'ha preso
+  dall'immagine.
+- [x] Da un ramo diverso da `main` non si prende `mcplan-ci-image` (2026-12-15): `image.yml` avviato a mano da
+  `infra-image-ci` si ferma al login con `iam.serviceAccounts.getAccessToken` negato, e nel registro non arriva nulla.
