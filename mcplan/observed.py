@@ -41,13 +41,14 @@ def edges(db: Path = BOT_DB, min_prefix_hex: int = 4, max_km: float = 150.0):
     con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     rows = con.execute("select from_prefix,to_prefix,observation_count,first_seen,last_seen "
                        "from mesh_connections").fetchall()
+    lookup = nodes_mod.PrefixIndex(reps)
     merged: dict[tuple, dict] = {}
     skipped = {"short_hash": 0, "ambiguous": 0, "too_far": 0}
     for f, t, cnt, fs, ls in rows:
         if len(f) < min_prefix_hex or len(t) < min_prefix_hex:
             skipped["short_hash"] += 1
             continue
-        a, b = nodes_mod.by_prefix(reps, f), nodes_mod.by_prefix(reps, t)
+        a, b = lookup(f), lookup(t)
         if len(a) != 1 or len(b) != 1 or a[0]["public_key"] == b[0]["public_key"]:
             skipped["ambiguous"] += 1
             continue

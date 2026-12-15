@@ -1245,3 +1245,30 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 
 - Ogni sera il job dell'analyzer controlla anche l'età dell'estratto del bot e dei siti pronti (`mcplan/watch.py`). Se sono
   vecchi scrive un errore nel log, e Google Cloud manda un'email. Motore invariato (5.2).
+### 2026-12-15: calcoli più veloci, stessi risultati
+
+Profilo dello scenario Santa Fosca (report 34 s in locale): verifica solare 14,5 s, calcolo dei link 7,8 s, lettura
+della mappa dei nodi 5 s, rilievo ombreggiato 2,9 s, ricerca per prefisso 1,2 s. Tre interventi:
+
+- La mappa dei nodi (58 MB) si decodificava per intero cinque volte a calcolo: ora `nodes.repeaters()` usa l'elenco
+  ridotto che già serviva alla web app, letto una volta. Gli hash dei percorsi del bot si cercano con un indice per
+  prefisso (`nodes.PrefixIndex`) invece di 4.356 scansioni dell'elenco.
+- Verifica solare: le quattro varianti di un sito rileggevano gli stessi file PVGIS e Open-Meteo. Ora i dati del sito
+  si preparano una volta (`solar.site_series`), e il ciclo orario lavora su numeri Python invece che su valori numpy.
+- I processi del calcolo dei link si avviano una volta per calcolo invece che a ogni gruppo di link (6-8 volte,
+  circa 0,8 s ciascuna, e ogni volta con le cache del terreno vuote). `search.run` li chiude alla fine; dopo un
+  errore si chiudono subito scartando il lavoro in coda.
+
+| Misura (in locale, cache calda) | Prima | Dopo |
+|---|---|---|
+| `search` Santa Fosca | 14,8 s | 6,1 s |
+| `search` Santa Fosca discreto | 11,0 s | 3,3 s |
+| `report` Santa Fosca | 29,0 s | 12,3 s |
+| `report` Santa Fosca discreto | 23,8 s | 9,4 s |
+| Job web Mirano → Santa Fosca (configurazione del 2026-12-13) | 60 s | 37 s |
+| Memoria massima di `search`, processi dei link compresi (RssAnon) | 590 MB | 542 MB |
+
+Nel job web la verifica solare passa da 18 a 6 s, la ricerca delle catene da 38 a 27 s. Testo, GeoJSON e HTML dei
+due scenari e il report del job sono identici byte per byte: motore invariato (5.2). Nel cloud il guadagno non è
+ancora misurato: arriva con la prossima immagine.
+
