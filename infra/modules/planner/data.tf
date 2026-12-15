@@ -27,6 +27,14 @@ resource "google_storage_bucket" "data" {
 
   # What tells about people goes away by itself. Google checks each object about once a day and counts from
   # when it was last written; a deleted object can be recovered for 7 more days (soft delete)
+  # Absent: Google's default, 7 days. The days of soft delete are paid like the others
+  dynamic "soft_delete_policy" {
+    for_each = var.soft_delete_days == null ? [] : [var.soft_delete_days]
+    content {
+      retention_duration_seconds = soft_delete_policy.value * 86400
+    }
+  }
+
   lifecycle_rule {
     condition {
       age            = var.keep_days

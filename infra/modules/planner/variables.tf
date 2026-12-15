@@ -77,3 +77,14 @@ variable "schedule_paused" {
   type        = bool
   default     = false
 }
+
+variable "soft_delete_days" {
+  description = "Days a deleted object can still be recovered, and is still paid for. Null keeps the default of Google (7); 0 turns it off."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.soft_delete_days == null || var.soft_delete_days == 0 || (var.soft_delete_days >= 7 && var.soft_delete_days <= 90)
+    error_message = "soft_delete_days must be 0 or between 7 and 90, as Google accepts."
+  }
+}

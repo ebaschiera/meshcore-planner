@@ -24,6 +24,9 @@ module "planner" {
   privacy_contact = var.privacy_contact
   schedule_paused = true
 
+  # The data are copied before a test and deleted after: kept 7 more days, they would be paid for
+  soft_delete_days = 0
+
   # Nobody copies data from home to dev and nobody gets an email: data_uploaders and alert_email stay empty
 
   # The job and the service cannot start before Cloud Run may read the image. Here a depends_on on the

@@ -765,10 +765,21 @@ terraform plan                          # No changes
 - **Niente avviso e niente copie da casa**: `alert_email` e `data_uploaders` restano vuoti. L'avviso ora esiste solo se c'è
   un indirizzo (per questo in prod è diventato `daily[0]`, con un altro blocco `moved`).
 - **I calcoli durano 30 giorni**, il minimo ammesso, e il budget è di 2 €.
+- **Niente soft delete** nei bucket di dev (`soft_delete_days = 0`): un oggetto cancellato sparisce subito. Con i 7 giorni
+  predefiniti di Google i dati cancellati dopo una prova si pagherebbero per un'altra settimana. In prod resta com'è.
 
-Prima pensavo di caricare in dev solo la zona di Santa Fosca. Non va: per `osm_local` un riquadro assente vale come vuoto,
-e un calcolo fuori zona non vedrebbe nessuna strada, senza un errore. Si copia quindi tutto, da bucket a bucket: la copia
-avviene dentro Google e non passa da casa. Costo: circa 0,36 € al mese.
+**Costo quasi zero**, deciso il 2026-12-15. Fermo, dev non costa nulla: Cloud Run va a zero istanze, i bucket sono vuoti,
+budget e permessi sono gratuiti. Lo scheduler, anche in pausa, conta come job, ma i primi 3 per account di fatturazione
+sono gratuiti e prod ne usa uno solo. I calcoli di prova stanno nella quota gratuita di Cloud Run, che vale anch'essa per
+account di fatturazione, insieme a prod.
+
+I dati costerebbero circa 0,36 € al mese, quindi non restano in dev: si copiano prima di provare un calcolo e si cancellano
+dopo. Ogni copia costa circa 0,12 € (23.700 operazioni di scrittura), più un centesimo al giorno finché i dati restano lì.
+Per provare un'immagine o il codice Terraform non servono: la web app parte anche senza.
+
+Prima pensavo di copiare in dev solo la zona di Santa Fosca. Non va: per `osm_local` un riquadro assente vale come vuoto, e
+un calcolo fuori zona non vedrebbe nessuna strada, senza un errore. Si copia quindi tutto, da bucket a bucket: la copia
+avviene dentro Google e non passa da casa.
 
 ### A mano, una volta
 
@@ -786,7 +797,7 @@ avviene dentro Google e non passa da casa. Costo: circa 0,36 € al mese.
 
 ### Applicare
 
-Prima prod, che sposta l'avviso (`daily` diventa `daily[0]`), poi dev:
+Prima prod, che sposta l'avviso (`daily` diventa `daily[0]`) e non cambia con `soft_delete_days`, poi dev:
 
 ```bash
 cd infra/envs/prod
@@ -802,26 +813,37 @@ terraform apply dev.tfplan
 Se il permesso sul registro fallisce perché il service agent di Cloud Run non esiste ancora, aspettare un minuto e rifare
 `plan` e `apply`: l'account compare poco dopo l'attivazione dell'API.
 
-Poi, sempre una volta:
+Poi, una volta: il client OAuth nella console del progetto dev, come al passo 3.1, e `./set_oauth_client.sh ID_DEV`.
 
-- Il client OAuth nella console del progetto dev, come al passo 3.1, e `./set_oauth_client.sh ID_DEV`.
-- I dati, copiati da prod. Si salta `solar/`, i cui nomi contengono le coordinate degli arrivi degli utenti, e di `jobs`
-  si prendono solo i dati del bot, dell'analyzer e gli scenari: mai `out/`, che contiene i calcoli delle persone invitate.
+### Per provare un calcolo
 
-  ```bash
-  gcloud storage rsync -r --exclude='^solar/' gs://meshcore-planner-cache gs://ID_DEV-cache
-  for d in bot analyzer config; do
-      gcloud storage rsync -r gs://meshcore-planner-jobs/$d gs://ID_DEV-jobs/$d
-  done
-  ```
+I dati, copiati da prod. Si salta `solar/`, i cui nomi contengono le coordinate degli arrivi degli utenti, e di `jobs` si
+prendono solo i dati del bot, dell'analyzer e gli scenari: mai `out/`, che contiene i calcoli delle persone invitate.
 
-  I dati di dev non si aggiornano da soli: l'estratto del bot invecchia, e dopo 7 giorni in dev nessun repeater conta più
-  come verificato dal bot. Per provare un risultato si ricopiano; per provare un'immagine non serve.
+```bash
+gcloud storage rsync -r --exclude='^solar/' gs://meshcore-planner-cache gs://ID_DEV-cache
+for d in bot analyzer config; do
+    gcloud storage rsync -r gs://meshcore-planner-jobs/$d gs://ID_DEV-jobs/$d
+done
+```
+
+Finita la prova, si cancella tutto tranne la cartella `out/`, che il job vuole trovare (Terraform la ricrea comunque al
+prossimo `apply`). Cancellare non si paga.
+
+```bash
+gcloud storage rm -r 'gs://ID_DEV-cache/**'
+gcloud storage rm -r gs://ID_DEV-jobs/bot gs://ID_DEV-jobs/analyzer gs://ID_DEV-jobs/config gs://ID_DEV-jobs/out/jobs gs://ID_DEV-jobs/out/users
+```
+
+Per sapere se è rimasto qualcosa: `gcloud storage du -s gs://ID_DEV-cache gs://ID_DEV-jobs`.
 
 - [x] `validate` di dev, e `plan` di prod con il modulo cambiato: solo lo spostamento dell'avviso (2026-12-15).
-- [ ] Progetto dev creato, `apply` di prod e di dev, poi `No changes` in tutti e due.
-- [ ] La web app di dev si apre con il proprio account, e un calcolo arriva al report.
+- [x] `apply` di prod: l'avviso è a `daily[0]`, poi `No changes` (2026-12-15).
+- [ ] Progetto dev creato, `apply` di dev, poi `No changes`.
+- [ ] La web app di dev si apre con il proprio account.
+- [ ] Con i dati copiati, un calcolo arriva al report; cancellati i dati, `du` dice 0.
 - [ ] Lo scheduler di dev risulta in pausa; quello di prod no.
+- [ ] Dopo un mese, la fattura del progetto dev è di pochi centesimi.
 
 ## Passo 5.3: GitHub Actions senza chiavi (da fare)
 
