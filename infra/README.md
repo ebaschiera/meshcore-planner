@@ -682,7 +682,7 @@ Decisioni del 2026-12-15:
 | Passo | Contenuto | Stato |
 |---|---|---|
 | 5.1 | Il codice diventa due moduli; prod li usa, senza ricreare nulla | fatta 2026-12-15 |
-| 5.2 | Il progetto dev, con gli stessi moduli e le immagini di prod | codice pronto 2026-12-15 |
+| 5.2 | Il progetto dev, con gli stessi moduli e le immagini di prod | in servizio 2026-12-15 |
 | 5.3 | GitHub Actions senza chiavi (Workload Identity Federation) | |
 
 ## Passo 5.1: i moduli
@@ -787,10 +787,17 @@ avviene dentro Google e non passa da casa.
 
    ```bash
    gcloud projects create ID_DEV
-   gcloud billing projects link ID_DEV --billing-account=ID_FATTURAZIONE
+   gcloud billing projects link ID_DEV --billing-account=ID_FATTURAZIONE   # vedi sotto se fallisce
    gcloud services enable serviceusage.googleapis.com cloudresourcemanager.googleapis.com iap.googleapis.com --project=ID_DEV
    gcloud beta services identity create --service=iap.googleapis.com --project=ID_DEV
    ```
+
+   Il collegamento può fallire con `Cloud billing quota exceeded`: un account di fatturazione personale accetta pochi
+   progetti collegati, 5 nel nostro caso (2026-12-15). Si libera un posto scollegando un progetto non più usato
+   (`gcloud billing projects unlink ID`: i suoi servizi a pagamento si fermano), oppure si chiede di più a Google con il
+   modulo indicato nell'errore, che risponde in qualche giorno.
+
+   Senza il client OAuth (sotto) la web app risponde 502, "Empty Google Account OAuth client ID(s)/secret(s)".
 
 2. `cp terraform.tfvars.example terraform.tfvars` in `envs/dev/`, con l'ID, l'account di fatturazione, se stessi in
    `invited_users` e `privacy_contact`.
@@ -839,10 +846,11 @@ Per sapere se è rimasto qualcosa: `gcloud storage du -s gs://ID_DEV-cache gs://
 
 - [x] `validate` di dev, e `plan` di prod con il modulo cambiato: solo lo spostamento dell'avviso (2026-12-15).
 - [x] `apply` di prod: l'avviso è a `daily[0]`, poi `No changes` (2026-12-15).
-- [ ] Progetto dev creato, `apply` di dev, poi `No changes`.
-- [ ] La web app di dev si apre con il proprio account.
+- [x] Progetto dev creato, `apply` di dev (34 risorse), poi `No changes` anche dopo il client OAuth (2026-12-15).
+- [x] La web app di dev si apre con il proprio account (2026-12-15).
+- [x] Bucket di dev vuoti e con `retentionDurationSeconds=0` (2026-12-15).
 - [ ] Con i dati copiati, un calcolo arriva al report; cancellati i dati, `du` dice 0.
-- [ ] Lo scheduler di dev risulta in pausa; quello di prod no.
+- [x] Lo scheduler di dev risulta in pausa; quello di prod no (2026-12-15).
 - [ ] Dopo un mese, la fattura del progetto dev è di pochi centesimi.
 
 ## Passo 5.3: GitHub Actions senza chiavi (da fare)

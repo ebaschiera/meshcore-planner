@@ -1254,3 +1254,10 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 - Lo spostamento non ricrea nulla: con i blocchi `moved` il `plan` dice 0 da aggiungere, cambiare e distruggere, 38 risorse
   spostate nello stato. Motore invariato (5.2).
 
+### 2026-12-15: ambiente dev in un progetto separato (tappa 5.2)
+
+- `meshcore-planner-dev` usa gli stessi moduli di prod, le immagini del registro di prod e lo stesso bucket per lo stato.
+  Fermo non costa nulla: niente dati (si copiano da prod solo per provare un calcolo), niente soft delete, la lettura
+  serale dell'analyzer in pausa, nessun avviso. Web app aperta con il proprio account.
+- L'account di fatturazione accettava 5 progetti: per collegare dev ne è stato scollegato uno non più usato.
+
