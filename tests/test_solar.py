@@ -27,3 +27,16 @@ def test_frozen_site_blocks_charging(monkeypatch):
     assert min(r.blocked_frac_by_month) == 1.0 and sum(r.downtime_h_by_month) > 1000
     r2 = solar.simulate("x", 46, 12, solar.SolarSystem(charge_min_c=-20), elev=1000)
     assert sum(r2.downtime_h_by_month) == 0
+
+
+def test_shared_series_gives_the_same_result(monkeypatch):
+    import dataclasses
+    import pytest
+    _fake(monkeypatch, 2.0)
+    base = solar.SolarSystem()
+    series = solar.site_series(46, 12, base, elev=1000)
+    for k in ("A", "C"):        # the default box, and a battery that charges in the cold
+        sysp = solar.SolarSystem(**next(v for name, v in solar.VARIANTS.items() if name.startswith(k)))
+        assert solar.simulate("x", 46, 12, sysp, series=series) == solar.simulate("x", 46, 12, sysp, elev=1000)
+    with pytest.raises(ValueError):
+        solar.simulate("x", 46, 12, dataclasses.replace(base, tilt_deg=90.0), series=series)

@@ -188,6 +188,13 @@ corrispondono a prestazioni misurate.
 - [ ] Raccoglitore continuo degli archi dall'analyzer (hash ≥ 2 byte univoci, solo coppie aggregate in
   SQLite), da concordare con MeshCore Italia: 4 654 archi in 48 ore contro 543 del bot.
 - [ ] Usare come nodi anche i repeater presenti solo sull'analyzer (112 il 2026-12-10, 74 al Sud).
+- [x] Tempi di calcolo senza cambiare i risultati (2026-12-15): mappa dei nodi letta una volta, verifica solare
+  con i dati di un sito letti una volta per le quattro varianti, processi dei link avviati una volta per calcolo.
+  Job web Santa Fosca da 60 a 37 s, report identico byte per byte.
+- [ ] Salvare su disco i link già calcolati: oggi la voce più lunga di un calcolo (espansione a 3 relay: 16 s su
+  37) rifà ogni volta le stesse coppie di siti. Da decidere come invalidarli (modello, DEM, parametri delle stazioni).
+- [ ] Misurare nel cloud il peso delle letture da gcsfuse (cloud 1,2-1,5 volte più lento di casa) e, se serve,
+  usare la cache di gcsfuse o copiare in locale i file più letti.
 
 **Gate:** il risultato è il minimo rispetto all'insieme di candidati e vincoli dichiarati, senza un limite
 strutturale fisso a due relay.

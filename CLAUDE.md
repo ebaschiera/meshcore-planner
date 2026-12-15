@@ -5,10 +5,10 @@ storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.
 
 ## Comandi
 
-- Test: `.venv/bin/python -m pytest -q tests` (~2 s, nessun accesso di rete). Lanciarli dopo ogni modifica.
-- Scenari: `.venv/bin/python -m mcplan.search config/<scenario>.toml` (testo + GeoJSON, ~30 s) e
-  `.venv/bin/python -m mcplan.report config/<scenario>.toml` (HTML, ~70 s). `report` non riscrive
-  `out/*.txt`: per aggiornare entrambi lanciare tutti e due.
+- Test: `.venv/bin/python -m pytest -q tests` (~13 s, nessun accesso di rete). Lanciarli dopo ogni modifica.
+- Scenari: `.venv/bin/python -m mcplan.search config/<scenario>.toml` (testo + GeoJSON, ~6 s) e
+  `.venv/bin/python -m mcplan.report config/<scenario>.toml` (HTML, ~12 s; +6 s se la mappa dei nodi va
+  riscaricata). `report` non riscrive `out/*.txt`: per aggiornare entrambi lanciare tutti e due.
 - Usare sempre il venv `.venv/bin/python`; niente `pip install` globali né sudo.
 
 ## Convenzioni

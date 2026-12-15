@@ -129,12 +129,13 @@ def repeaters(bbox=(43.5, 10.5, 47.2, 14.2), *,
               include_freshness: set[str] | frozenset[str] | None = None,
               now: datetime | None = None, nodes: list[dict] | None = None) -> list[dict]:
     """Repeaters inside bbox, optionally filtered by relative freshness class. ``nodes``: where to look,
-    the whole map by default."""
+    the repeaters of the whole map by default (``repeater_index``: the file is parsed once, not at
+    every call)."""
     la0, lo0, la1, lo1 = bbox
     window = window if isinstance(window, FreshnessWindow) else FreshnessWindow.from_mapping(window)
     now = now or datetime.now(timezone.utc)
     out = []
-    for n in fetch() if nodes is None else nodes:
+    for n in repeater_index() if nodes is None else nodes:
         if n.get("type") != REPEATER or not n.get("adv_lat"):
             continue
         if not (la0 < n["adv_lat"] < la1 and lo0 < n["adv_lon"] < lo1):
@@ -151,3 +152,21 @@ def repeaters(bbox=(43.5, 10.5, 47.2, 14.2), *,
 def by_prefix(nodes: list[dict], prefix: str) -> list[dict]:
     p = prefix.lower()
     return [n for n in nodes if n["public_key"].lower().startswith(p)]
+
+
+class PrefixIndex:
+    """``by_prefix`` over the same nodes many times (thousands of path hashes): one dict per prefix
+    length, built at the first lookup of that length. Same results, in the same order."""
+
+    def __init__(self, nodes: list[dict]):
+        self._nodes = nodes
+        self._by_len: dict[int, dict[str, list[dict]]] = {}
+
+    def __call__(self, prefix: str) -> list[dict]:
+        p = prefix.lower()
+        table = self._by_len.get(len(p))
+        if table is None:
+            table = self._by_len[len(p)] = {}
+            for n in self._nodes:
+                table.setdefault(n["public_key"].lower()[:len(p)], []).append(n)
+        return list(table.get(p, ()))

@@ -803,6 +803,31 @@ def chain_score(ch, L, backbone_by_key, prefer_discreet: bool = True,
                       tuple(-m for m in margins[1:])), hops
 
 
+_pool: tuple[int, ProcessPoolExecutor] | None = None
+
+
+def _link_pool(workers: int) -> ProcessPoolExecutor:
+    """The link workers, started once and kept for the later calls of the same calculation: starting
+    them costs about a second each time (spawn imports numpy and rasterio again) and their DEM and
+    terrain caches would start cold. ``run`` closes them when it ends."""
+    import multiprocessing as mp
+    global _pool
+    if _pool is not None and _pool[0] != workers:
+        close_link_pool()
+    if _pool is None:
+        # spawn: safe when called from a web server thread (fork + threads can deadlock)
+        _pool = workers, ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn"))
+    return _pool[1]
+
+
+def close_link_pool(cancel: bool = False) -> None:
+    """Stop the link workers, if any. ``cancel``: drop the pairs still queued (after an error)."""
+    global _pool
+    if _pool is not None:
+        pool, _pool = _pool[1], None
+        pool.shutdown(wait=True, cancel_futures=cancel)
+
+
 def compute_links(pairs, workers=4, full: bool = False, reject_below: float | None = None):
     """Links of ``pairs`` in both directions: compact Link records (one object per pair), or with
     ``full`` the complete LinkResult of each direction (for the chains shown in the report).
@@ -810,14 +835,13 @@ def compute_links(pairs, workers=4, full: bool = False, reject_below: float | No
     ``reject_below``: the margin the caller requires. A link the quick check (COARSE_STRIDE) puts
     below it is kept with ``coarse`` set and its upper-bound margin, without the full profile: every
     comparison with ``reject_below`` (or a lower threshold) comes out as with the full margin."""
-    import multiprocessing as mp
     out = {}
     if not pairs:
         return out
     check_memory("calcolo dei link")
     work = ((a, b) for a, b in pairs) if full else ((a, b, reject_below) for a, b in pairs)
-    # spawn: safe when called from a web server thread (fork + threads can deadlock)
-    with ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn")) as ex:
+    ex = _link_pool(workers)
+    try:
         for i, (ka, kb, r) in enumerate(ex.map(_analyze_pair_full if full else _analyze_pair, work,
                                                chunksize=16)):
             if i % 2048 == 2047:
@@ -835,6 +859,11 @@ def compute_links(pairs, workers=4, full: bool = False, reject_below: float | No
                 prx_ab_dbm=r.prx_ba_dbm, prx_ba_dbm=r.prx_ab_dbm,
                 snr_ab_db=r.snr_ba_db, snr_ba_db=r.snr_ab_db,
             )
+    except BaseException:
+        # a broken pool (a worker killed) cannot be used again, and after a MemoryLimit the queued
+        # pairs must not keep running
+        close_link_pool(cancel=True)
+        raise
     return out
 
 
@@ -1398,6 +1427,13 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     ``[coverage].search_if_covered``); the chains are then the existing ones only. Its
     ``warnings`` say which bot or analyzer data was missing.
     """
+    try:
+        return _run(cfg_path, top, workers, log)
+    finally:
+        close_link_pool()       # the workers' memory is not needed after the search
+
+
+def _run(cfg_path, top: int, workers: int, log):
     cfg = load_cfg(cfg_path)
     print = log  # noqa: A001 - progress goes to the caller's logger
     c = cfg["constraints"]
