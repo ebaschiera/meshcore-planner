@@ -1,5 +1,6 @@
-# Docker images of the planner
+# Docker images of the planner. Only here: dev runs the same images, by the same digest
 resource "google_artifact_registry_repository" "images" {
+  project       = module.project.project_id
   repository_id = "mcplan"
   description   = "MeshCore planner images"
   format        = "DOCKER"
@@ -25,6 +26,4 @@ resource "google_artifact_registry_repository" "images" {
       keep_count = 3
     }
   }
-
-  depends_on = [google_project_service.enabled]
 }

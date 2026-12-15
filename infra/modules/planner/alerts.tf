@@ -7,14 +7,14 @@
 resource "google_monitoring_notification_channel" "email" {
   count = var.alert_email == "" ? 0 : 1
 
+  project      = var.project_id
   display_name = "MeshCore planner alerts"
   type         = "email"
   labels       = { email_address = var.alert_email }
-
-  depends_on = [google_project_service.enabled]
 }
 
 resource "google_monitoring_alert_policy" "daily" {
+  project      = var.project_id
   display_name = "MeshCore planner: daily data"
   combiner     = "OR"
 
@@ -55,6 +55,4 @@ resource "google_monitoring_alert_policy" "daily" {
       Intanto i calcoli funzionano, ma con dati vecchi.
     EOT
   }
-
-  depends_on = [google_project_service.enabled]
 }

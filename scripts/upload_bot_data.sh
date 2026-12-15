@@ -5,7 +5,7 @@
 #   scripts/upload_bot_data.sh gs://BUCKET
 #
 # gcloud uses the account logged in on the host, or the service account named in
-# CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT, which can write under bot/ only (infra/uploader.tf).
+# CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT, which can write under bot/ only (infra/modules/planner/uploader.tf).
 set -uo pipefail
 
 BUCKET="${1:-}"

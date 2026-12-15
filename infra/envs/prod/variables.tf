@@ -4,7 +4,7 @@ variable "project_id" {
 }
 
 variable "region" {
-  description = "Region of every regional resource: bucket, image registry and, later, Cloud Run."
+  description = "Region of every regional resource: buckets, image registry, Cloud Run, schedule."
   type        = string
   default     = "europe-west1"
 }
@@ -12,26 +12,17 @@ variable "region" {
 variable "billing_account" {
   description = "ID of the billing account the budget watches, as XXXXXX-XXXXXX-XXXXXX."
   type        = string
-  sensitive   = true # hidden in plan and apply output, but still in clear text in the state
-
-  validation {
-    condition     = can(regex("^[0-9A-F]{6}-[0-9A-F]{6}-[0-9A-F]{6}$", var.billing_account))
-    error_message = "The billing account must look like 012345-6789AB-CDEF01, without \"billingAccounts/\"."
-  }
+  sensitive   = true # checked in modules/project
 }
 
 variable "budget_amount" {
   description = "Monthly spend that triggers the alerts, in whole units of the billing account's currency (EUR)."
   type        = number
   default     = 5
-
-  validation {
-    condition     = var.budget_amount >= 1 && floor(var.budget_amount) == var.budget_amount
-    error_message = "The budget must be a whole number, at least 1."
-  }
 }
 
 # The default is versioned on purpose: the git history says which image ran, and since when
+# The cleanup policy of registry.tf may delete an old image still named here: move to a newer one first
 variable "image_digest" {
   description = "Digest of the planner image to run, printed at the end of `docker push`."
   type        = string
@@ -43,40 +34,24 @@ variable "image_digest" {
   }
 }
 
-# A set, not a list: no duplicates and no order, as for_each wants. Personal data: the addresses go in
-# terraform.tfvars, never here. They do appear in the plan and in the state
+# Personal data: the addresses go in terraform.tfvars, never here. They do appear in the plan and in the
+# state. The checks of the values are in the modules
 variable "invited_users" {
   description = "Google accounts allowed to use the web app, as lower-case email addresses."
   type        = set(string)
   default     = []
-
-  validation {
-    condition     = alltrue([for u in var.invited_users : can(regex("^[^@\\sA-Z]+@[^@\\sA-Z]+\\.[^@\\sA-Z]+$", u))])
-    error_message = "Every invited user must be a lower-case email address, without \"user:\"."
-  }
 }
 
 variable "data_uploaders" {
   description = "Google accounts allowed to copy the monthly map data to the cache bucket, as lower-case email addresses."
   type        = set(string)
   default     = []
-
-  validation {
-    condition     = alltrue([for u in var.data_uploaders : can(regex("^[^@\\sA-Z]+@[^@\\sA-Z]+\\.[^@\\sA-Z]+$", u))])
-    error_message = "Every uploader must be a lower-case email address, without \"user:\"."
-  }
 }
 
 variable "keep_days" {
   description = "Days after which a calculation, shared or not, is deleted. The profile of a user goes the same time after their last calculation."
   type        = number
   default     = 120
-
-  # A small number typed by mistake would delete nearly everything within a day
-  validation {
-    condition     = var.keep_days >= 30 && floor(var.keep_days) == var.keep_days
-    error_message = "keep_days must be a whole number of days, at least 30."
-  }
 }
 
 # Personal data: in terraform.tfvars, never here

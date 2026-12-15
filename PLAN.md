@@ -1245,3 +1245,12 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 
 - Ogni sera il job dell'analyzer controlla anche l'età dell'estratto del bot e dei siti pronti (`mcplan/watch.py`). Se sono
   vecchi scrive un errore nel log, e Google Cloud manda un'email. Motore invariato (5.2).
+
+### 2026-12-15: il codice Terraform diventa due moduli (tappa 5.1)
+
+- Per avere dev e prod con lo stesso codice, `infra/` ora ha due moduli (`project`, `planner`) e una cartella per
+  ambiente; per ora c'è solo `envs/prod`. Dev sarà un progetto GCP separato; GitHub Actions arriverà fino al `plan`, gli
+  `apply` restano a mano.
+- Lo spostamento non ricrea nulla: con i blocchi `moved` il `plan` dice 0 da aggiungere, cambiare e distruggere, 38 risorse
+  spostate nello stato. Motore invariato (5.2).
+

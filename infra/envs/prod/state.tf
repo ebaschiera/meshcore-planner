@@ -1,5 +1,7 @@
-# Bucket of the Terraform state itself. Created with a local state, which is then moved here.
+# Bucket of the Terraform state itself, of every environment (one prefix each). Created with a local state,
+# which is then moved here.
 resource "google_storage_bucket" "tfstate" {
+  project  = module.project.project_id
   name     = "${var.project_id}-tfstate" # unique across all of Google Cloud
   location = var.region
 
@@ -27,6 +29,4 @@ resource "google_storage_bucket" "tfstate" {
   lifecycle {
     prevent_destroy = true
   }
-
-  depends_on = [google_project_service.enabled]
 }

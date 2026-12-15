@@ -9,6 +9,7 @@ locals {
 
 # A job runs to completion and stops: nothing is paid between one execution and the next
 resource "google_cloud_run_v2_job" "planner" {
+  project  = var.project_id
   name     = "mcplan-report"
   location = var.region
 
@@ -23,9 +24,8 @@ resource "google_cloud_run_v2_job" "planner" {
       max_retries = 0
 
       containers {
-        # By digest, not by tag: a new push does not change what runs. The cleanup policy of
-        # registry.tf may delete an old image still named here: move to a newer one first
-        image = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/mcplan@${var.image_digest}"
+        # By digest, not by tag: a new push does not change what runs (variables.tf)
+        image = var.image
 
         # Replaces the CMD of the Dockerfile, which starts the web app. The calculation to run is the only
         # argument and every execution gives its own (`--args ID`): without one the command fails
@@ -89,5 +89,5 @@ resource "google_cloud_run_v2_job" "planner" {
   }
 
   # The job must not start before it can read the buckets
-  depends_on = [google_project_service.enabled, google_storage_bucket_iam_member.planner]
+  depends_on = [google_storage_bucket_iam_member.planner]
 }

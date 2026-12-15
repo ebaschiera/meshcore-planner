@@ -5,7 +5,7 @@ terraform {
   # Where the state lives. Variables are not allowed here: Terraform reads this block before them
   backend "gcs" {
     bucket = "meshcore-planner-tfstate" # created by state.tf
-    prefix = "base"                     # one folder per configuration sharing the bucket
+    prefix = "base"                     # one folder per environment; "base" is prod, from before the modules
   }
 
   required_providers {

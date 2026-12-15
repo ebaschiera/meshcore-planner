@@ -1,10 +1,9 @@
 # The identity of the job. Without one Cloud Run uses the project's default service account, which may
 # have far wider permissions
 resource "google_service_account" "planner" {
+  project      = var.project_id
   account_id   = "mcplan-job"
   display_name = "MeshCore planner job"
-
-  depends_on = [google_project_service.enabled]
 }
 
 # Read and write objects in the two data buckets, and nothing else: no access to the state bucket, no

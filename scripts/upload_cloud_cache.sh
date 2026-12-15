@@ -11,7 +11,7 @@
 # monthly copy would bring back what the bucket deletes. Nothing is deleted from the bucket.
 #
 # gcloud uses the account logged in on the host, or the service account named in
-# CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT, which can write to this bucket only (infra/uploader.tf).
+# CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT, which can write to this bucket only (infra/modules/planner/uploader.tf).
 set -euo pipefail
 
 BUCKET="${1:-}"

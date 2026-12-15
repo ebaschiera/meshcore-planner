@@ -10,20 +10,20 @@ output "state_bucket" {
 
 output "data_buckets" {
   description = "Buckets mounted by the planner job."
-  value       = { for name, bucket in google_storage_bucket.data : name => bucket.name }
+  value       = module.planner.data_buckets
 }
 
 output "run_job" {
   description = "Command that runs a queued calculation (replace ID) and waits for it."
-  value       = "gcloud run jobs execute ${google_cloud_run_v2_job.planner.name} --region ${var.region} --args ID --wait"
+  value       = module.planner.run_job
 }
 
 output "web_url" {
   description = "Address of the web app."
-  value       = google_cloud_run_v2_service.web.uri
+  value       = module.planner.web_url
 }
 
 output "upload_service_account" {
-  description = "Identity the home server borrows to copy the monthly map data."
-  value       = google_service_account.uploader.email
+  description = "Identity the home server borrows to copy the monthly map data and the bot extract."
+  value       = module.planner.upload_service_account
 }

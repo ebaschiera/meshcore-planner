@@ -14,6 +14,7 @@ locals {
 resource "google_storage_bucket" "data" {
   for_each = toset(["cache", "jobs"])
 
+  project  = var.project_id
   name     = "${var.project_id}-${each.key}"
   location = var.region # same region as the job: reads are faster and free of transfer charges
 
@@ -35,8 +36,6 @@ resource "google_storage_bucket" "data" {
       type = "Delete"
     }
   }
-
-  depends_on = [google_project_service.enabled]
 }
 
 # A bucket has no real folders: without an object named "out/" the mounted folder would not exist,
