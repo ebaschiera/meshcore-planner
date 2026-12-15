@@ -1598,3 +1598,45 @@ def test_run_puts_bot_warnings_in_the_log_and_in_the_coverage(monkeypatch):
     _, _, (*_, coverage), _ = search.run(_two_point_cfg(), log=log.append)
     assert coverage["warnings"] == [search.BOT_NO_ACTIVITY]
     assert sum("ATTENZIONE" in str(m) and "gone" in str(m) for m in log) == 1
+
+
+def test_link_workers_start_once_per_calculation(monkeypatch):
+    from types import SimpleNamespace
+
+    import pytest
+
+    from mcplan import search
+    pools = []
+
+    class FakePool:
+        def __init__(self, workers, mp_context=None):
+            self.closed, self.cancelled = False, False
+            pools.append(self)
+
+        def map(self, fn, work, chunksize=1):
+            return map(fn, work)
+
+        def shutdown(self, wait=True, cancel_futures=False):
+            self.closed, self.cancelled = True, cancel_futures
+
+    def fake_pair(args):
+        a, b, _ = args
+        if a.key == "boom":
+            raise RuntimeError("worker failed")
+        return a.key, b.key, search.Link(20.0, 1.0, 1.0)
+
+    monkeypatch.setattr(search, "ProcessPoolExecutor", FakePool)
+    monkeypatch.setattr(search, "_analyze_pair", fake_pair)
+    monkeypatch.setattr(search, "_pool", None)
+    n = {k: SimpleNamespace(key=k) for k in ("a", "b", "c", "boom")}
+    search.compute_links([(n["a"], n["b"])])
+    search.compute_links([(n["a"], n["c"])])
+    assert len(pools) == 1 and not pools[0].closed           # the second call reuses the workers
+    search.close_link_pool()
+    assert pools[0].closed and search._pool is None
+    with pytest.raises(RuntimeError):
+        search.compute_links([(n["boom"], n["a"])])
+    assert len(pools) == 2 and pools[1].cancelled and search._pool is None
+    monkeypatch.setattr(search, "_run", lambda *a: search.compute_links([(n["a"], n["b"])]))
+    search.run({})
+    assert len(pools) == 3 and pools[2].closed               # run closes them when it ends

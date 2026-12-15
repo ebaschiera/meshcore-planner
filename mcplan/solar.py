@@ -108,7 +108,20 @@ class SolarResult:
     notes: list = field(default_factory=list)
 
 
-def simulate(name, lat, lon, sysp: SolarSystem, elev: float | None = None) -> SolarResult:
+@dataclass(frozen=True, eq=False)
+class SiteSeries:
+    """Hourly inputs of one site and panel orientation: the same for every variant of a check, so
+    they are read and aligned once (``site_series``) and passed to ``simulate``."""
+    elev: float
+    orient: tuple                        # (tilt_deg, aspect_deg, pv_loss_pct) of the PVGIS series
+    p_kw: np.ndarray                     # PV output per kWp, W
+    g: np.ndarray                        # plane-of-array irradiance, W/m²
+    t_air: np.ndarray                    # °C, gaps interpolated
+    month: np.ndarray
+    day: np.ndarray                      # 'YYYYmmdd'
+
+
+def site_series(lat, lon, sysp: SolarSystem, elev: float | None = None) -> SiteSeries:
     elev = float(dem.elevation(lat, lon)[0]) if elev is None else elev
     kp, p_kw, g, _ = pvgis_hourly(lat, lon, sysp.tilt_deg, sysp.aspect_deg, sysp.pv_loss_pct)
     kt, temp = openmeteo_temp(lat, lon, elev)
@@ -119,33 +132,50 @@ def simulate(name, lat, lon, sysp: SolarSystem, elev: float | None = None) -> So
         idx = np.arange(len(t_air))
         ok = ~np.isnan(t_air)
         t_air = np.interp(idx, idx[ok], t_air[ok])
+    return SiteSeries(elev, (sysp.tilt_deg, sysp.aspect_deg, sysp.pv_loss_pct), p_kw, g, t_air,
+                      np.array([int(k[4:6]) for k in kp]), np.array([k[:8] for k in kp]))
+
+
+def simulate(name, lat, lon, sysp: SolarSystem, elev: float | None = None,
+             series: SiteSeries | None = None) -> SolarResult:
+    """Hourly battery simulation over YEARS. ``series``: the site's inputs from ``site_series``, to
+    share between the variants of one site (it must have the orientation of ``sysp``)."""
+    if series is None:
+        series = site_series(lat, lon, sysp, elev)
+    elif series.orient != (sysp.tilt_deg, sysp.aspect_deg, sysp.pv_loss_pct):
+        raise ValueError("serie solare con un orientamento diverso da quello del sistema")
+    elev, p_kw, g, t_air, month, day = (series.elev, series.p_kw, series.g, series.t_air,
+                                        series.month, series.day)
     pv_wh = p_kw * sysp.panel_wp / 1000.0 * sysp.charge_eff      # Wh per hour into battery
     load_h = sysp.load_wh_day / 24.0
     a = 1 - math.exp(-1 / sysp.tau_h)
     cap_nom = sysp.battery_wh * sysp.usable_frac
     soc = cap_nom                                                   # Wh, start full (Jan 1)
-    tb = t_air[0]
-    n = len(kp)
-    month = np.array([int(k[4:6]) for k in kp])
-    day = np.array([k[:8] for k in kp])
-    empty = np.zeros(n, bool)
-    blocked = np.zeros(n)
-    socs = np.zeros(n)
+    n = len(pv_wh)
+    # plain Python floats in the hourly loop: same IEEE arithmetic as numpy scalars, twice as fast
+    t_l, g_l, pv_l = t_air.tolist(), g.tolist(), pv_wh.tolist()
+    tb = t_l[0]
+    empty_l = [False] * n
+    blocked_l = [0.0] * n
+    socs_l = [0.0] * n
+    k_sun, cold, cmin, cmax = sysp.k_sun, sysp.cold_cap_frac, sysp.charge_min_c, sysp.charge_max_c
     for i in range(n):
-        target = t_air[i] + sysp.k_sun * g[i] / 1000.0
+        target = t_l[i] + k_sun * g_l[i] / 1000.0
         tb += a * (target - tb)
-        capf = 1.0 if tb >= 20 else max(sysp.cold_cap_frac,
-                                         sysp.cold_cap_frac + (1 - sysp.cold_cap_frac) * (tb + 20) / 40)
+        capf = 1.0 if tb >= 20 else max(cold, cold + (1 - cold) * (tb + 20) / 40)
         cap = cap_nom * capf
-        charge = pv_wh[i]
-        if not (sysp.charge_min_c <= tb <= sysp.charge_max_c):
-            blocked[i] = charge
+        charge = pv_l[i]
+        if not (cmin <= tb <= cmax):
+            blocked_l[i] = charge
             charge = 0.0
         soc = min(soc + charge, cap) - load_h
         if soc <= 0:
             soc = 0.0
-            empty[i] = True
-        socs[i] = soc / cap_nom
+            empty_l[i] = True
+        socs_l[i] = soc / cap_nom
+    empty = np.array(empty_l, bool)
+    blocked = np.array(blocked_l)
+    socs = np.array(socs_l)
     nyears = YEARS[1] - YEARS[0] + 1
     dt_h, dt_d, bl, pvd, tm = [], [], [], [], []
     for m in range(1, 13):
@@ -158,7 +188,7 @@ def simulate(name, lat, lon, sysp: SolarSystem, elev: float | None = None) -> So
         tm.append(round(float(t_air[mm].mean()), 1))
     # longest outage
     worst, cur = 0, 0
-    for e in empty:
+    for e in empty_l:
         cur = cur + 1 if e else 0
         worst = max(worst, cur)
     winter = np.isin(month, [11, 12, 1, 2])
@@ -215,9 +245,10 @@ def compare(sites: list[tuple], base: dict | None = None) -> str:
            f"{'blackout max h':>14s} {'PV dic Wh/g':>11s}"]
     details = []
     for name, lat, lon, ov in sites:
+        series = site_series(lat, lon, SolarSystem(**{**(base or {}), **ov}))
         for vname, v in VARIANTS.items():
             sysp = SolarSystem(**{**(base or {}), **ov, **v})
-            r = simulate(name, lat, lon, sysp)
+            r = simulate(name, lat, lon, sysp, series=series)
             out.append(f"{name[:34]:34s} {vname:38s} {sum(r.downtime_h_by_month):12.0f} "
                        f"{sum(r.downtime_days_by_month):15.1f} {r.worst_outage_h:14.0f} "
                        f"{r.pv_wh_day_by_month[11]:11.1f}")

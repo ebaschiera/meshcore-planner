@@ -33,7 +33,7 @@ def test_repeaters_filters_by_class_not_calendar_cutoff(monkeypatch):
         {"type": 2, "adv_lat": 46.1, "adv_lon": 12.1, "last_advert": "2026-09-01T00:00:00Z"},
         {"type": 2, "adv_lat": 46.2, "adv_lon": 12.2, "last_advert": "2020-01-01T00:00:00Z"},
     ]
-    monkeypatch.setattr(nodes, "fetch", lambda: raw)
+    monkeypatch.setattr(nodes, "repeater_index", lambda: raw)
     got = nodes.repeaters((45, 11, 47, 13), now=NOW,
                           include_freshness={"active", "dormant"})
     assert [n["freshness"] for n in got] == ["active", "dormant"]
@@ -57,7 +57,15 @@ def test_repeaters_classify_stuck_rtc_by_map_reception(monkeypatch):
         {"type": 2, "adv_lat": 46.2, "adv_lon": 12.2, "last_advert": "2026-11-23T00:00:00Z",
          "updated_date": "2025-01-01T00:00:00Z"},
     ]
-    monkeypatch.setattr(nodes, "fetch", lambda: raw)
+    monkeypatch.setattr(nodes, "repeater_index", lambda: raw)
     got = nodes.repeaters((45, 11, 47, 13), now=NOW)
     assert [n["freshness"] for n in got] == ["active", "dormant", "dead"]
     assert got[0]["last_heard"] == "2026-11-22T00:00:00Z"
+
+
+def test_prefix_index_matches_by_prefix():
+    reps = [{"public_key": k} for k in ("AB12ff", "ab12cd", "ab34", "cd56", "ab1")]
+    lookup = nodes.PrefixIndex(reps)
+    for p in ("ab12", "AB12", "ab", "ab12ff", "ab12ffee", "ef", "", "c"):
+        assert lookup(p) == nodes.by_prefix(reps, p)
+    assert lookup("ab12") is not lookup("ab12")       # callers may change the list they get

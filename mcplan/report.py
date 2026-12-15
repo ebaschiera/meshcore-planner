@@ -387,8 +387,11 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
         west = k == "target" and bool(cfg["target"].get("solar_west_wall", False))
         ov = {"tilt_deg": 90.0, "aspect_deg": 90.0} if west else {}
         res = {}
+        # the variants change the battery and the box, not the panel: one series for all of them
+        series = solar_mod.site_series(st["lat"], st["lon"], solar_mod.SolarSystem(**ov))
         for vname, v in solar_mod.VARIANTS.items():
-            r = solar_mod.simulate(st["name"], st["lat"], st["lon"], solar_mod.SolarSystem(**{**ov, **v}))
+            r = solar_mod.simulate(st["name"], st["lat"], st["lon"], solar_mod.SolarSystem(**{**ov, **v}),
+                                   series=series)
             res[vname[0]] = {"label": vname[2:], "off_h": r.downtime_h_by_month,
                              "off_total": round(sum(r.downtime_h_by_month)),
                              "worst": r.worst_outage_h, "blocked": r.blocked_frac_by_month,
