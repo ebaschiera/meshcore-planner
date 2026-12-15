@@ -64,3 +64,10 @@ variable "privacy_contact" {
   type        = string
   default     = ""
 }
+
+variable "ci_plan_service_account" {
+  description = "Identity with which GitHub Actions runs the plan (output github_service_accounts of prod)."
+  type        = string
+  default     = "mcplan-ci-plan@meshcore-planner.iam.gserviceaccount.com"
+}
+

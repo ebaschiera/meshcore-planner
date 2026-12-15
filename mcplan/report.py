@@ -460,7 +460,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
 
 
 def render(data: dict, out: Path):
-    css = (ROOT / "cache/web/leaflet-1.9.4.css").read_text()
+    css = TEMPLATE.with_name("web").joinpath("leaflet-1.9.4.css").read_text()  # versioned, in the image
     html = TEMPLATE.read_text()
     html = html.replace("/*__LEAFLET_CSS__*/", css)
     title = data.get("title") or "MeshCore Planner"

@@ -66,3 +66,20 @@ variable "alert_email" {
   type        = string
   default     = ""
 }
+
+# In terraform.tfvars: who the repository belongs to is not a business of the code
+variable "github_repository" {
+  description = "Repository whose workflows may run the plan and push the image, as OWNER/NAME."
+  type        = string
+}
+
+variable "github_repository_id" {
+  description = "Number of that repository: gh api repos/OWNER/NAME -q .id"
+  type        = string
+}
+
+variable "github_owner_id" {
+  description = "Number of its owner: gh api repos/OWNER/NAME -q .owner.id"
+  type        = string
+}
+

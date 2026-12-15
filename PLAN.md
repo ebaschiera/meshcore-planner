@@ -1261,3 +1261,13 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
   serale dell'analyzer in pausa, nessun avviso. Web app aperta con il proprio account.
 - L'account di fatturazione accettava 5 progetti: per collegare dev ne è stato scollegato uno non più usato.
 
+### 2026-12-15: GitHub Actions senza chiavi (tappa 5.3, codice pronto)
+
+- Test e `plan` di prod e dev su ogni pull request, immagine nel registro dopo il merge; gli `apply` restano a mano. Le
+  identità si prendono con Workload Identity Federation, solo da questo repository; quella dell'immagine solo da `main`.
+- Il `plan` non usa il ruolo Viewer: dà la lettura di tutti gli oggetti dei bucket, quindi dei calcoli degli utenti. Al suo
+  posto un ruolo con i soli permessi di lettura delle risorse. I valori di `terraform.tfvars` stanno in Secret Manager, e
+  nel log gli indirizzi delle persone sono mascherati.
+- Su una copia pulita del repository due test fallivano: il report leggeva il CSS di Leaflet da `cache/web/`, mai
+  versionato. Ora è in `mcplan/web/`, identico; report invariati, motore invariato (5.2).
+

@@ -1,0 +1,84 @@
+# Tests and Terraform plan on every pull request, and again on main after a merge. Never an apply: that
+# stays by hand (infra/README.md, stage 5).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # Not secrets: names, which say nothing without the permissions of infra/envs/prod/github.tf
+  WORKLOAD_IDENTITY_PROVIDER: projects/1084416234415/locations/global/workloadIdentityPools/github/providers/actions
+  PLAN_SERVICE_ACCOUNT: mcplan-ci-plan@meshcore-planner.iam.gserviceaccount.com
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12" # as in the Dockerfile
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-osm.txt pytest==9.2.0
+      - run: python -m pytest -q tests
+
+  terraform:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write # the token of GitHub that Google exchanges for one of its own
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [prod, dev]
+    defaults:
+      run:
+        shell: bash
+        working-directory: infra/envs/${{ matrix.env }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false # the wrapper would print the whole output again, unmasked
+      - name: Format
+        run: terraform fmt -check -recursive -diff ../..
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.PLAN_SERVICE_ACCOUNT }}
+      - name: Values
+        run: |
+          umask 077
+          gcloud secrets versions access latest --secret="tfvars-${{ matrix.env }}" --project=meshcore-planner > terraform.tfvars
+      - name: Init
+        run: terraform init -input=false -lockfile=readonly
+      - name: Validate
+        run: terraform validate -no-color
+      - name: Plan
+        run: |
+          # Without the lock: the identity only reads, and an apply by hand meanwhile is not disturbed
+          set +e
+          terraform plan -input=false -no-color -lock=false -detailed-exitcode > plan.raw 2>&1
+          code=$?
+          set -e
+          # The plan names the invited people: every address that is not a service account is masked
+          perl -pe 's/[\w.%+-]+@(?![\w.-]*gserviceaccount\.com)[\w.-]+\.[a-z]{2,}/[email]/gi' plan.raw > plan.txt
+          rm plan.raw terraform.tfvars
+          cat plan.txt
+          {
+            echo "### ${{ matrix.env }}"
+            grep -E '^(Plan:|No changes\.|Error:)' plan.txt || echo "Vedere il log."
+          } >> "$GITHUB_STEP_SUMMARY"
+          # 0 nothing to do, 2 changes to apply, 1 error
+          [[ $code -ne 1 ]]

@@ -683,7 +683,7 @@ Decisioni del 2026-12-15:
 |---|---|---|
 | 5.1 | Il codice diventa due moduli; prod li usa, senza ricreare nulla | fatta 2026-12-15 |
 | 5.2 | Il progetto dev, con gli stessi moduli e le immagini di prod | in servizio 2026-12-15 |
-| 5.3 | GitHub Actions senza chiavi (Workload Identity Federation) | |
+| 5.3 | GitHub Actions senza chiavi (Workload Identity Federation) | codice pronto 2026-12-15 |
 
 ## Passo 5.1: i moduli
 
@@ -853,12 +853,87 @@ Per sapere se è rimasto qualcosa: `gcloud storage du -s gs://ID_DEV-cache gs://
 - [x] Lo scheduler di dev risulta in pausa; quello di prod no (2026-12-15).
 - [ ] Dopo un mese, la fattura del progetto dev è di pochi centesimi.
 
-## Passo 5.3: GitHub Actions senza chiavi (da fare)
+## Passo 5.3: GitHub Actions senza chiavi
 
-- Workload Identity Federation: Google si fida dei token che GitHub dà a ogni esecuzione, ma solo a quelli di questo
-  repository. Nessuna chiave da conservare tra i segreti di GitHub.
-- Su ogni PR: `pytest`, `terraform fmt -check`, `validate`, e `plan` di dev e prod con un'identità che legge e basta.
-- Su `main`: costruzione e caricamento dell'immagine nel registro.
-- Il `plan` mostra gli indirizzi degli invitati: i valori di `terraform.tfvars` vanno tra i segreti di GitHub, e il log
-  di un repository privato lo vede solo chi ha accesso al repository.
+Due workflow in `.github/workflows/`:
 
+- **`ci.yml`**, su ogni pull request e dopo ogni merge su `main`: `pytest`, poi per prod e per dev `terraform fmt -check`,
+  `validate` e `plan`. Il riepilogo (`Plan: …` o `No changes.`) compare nella pagina dell'esecuzione. Il `plan` esce con
+  errore solo se Terraform fallisce; se ci sono modifiche da applicare, le mostra e basta.
+- **`image.yml`**, dopo un merge su `main` che tocca quello che finisce nell'immagine: costruisce l'immagine e la carica
+  nel registro, con il commit come tag. Il digest compare nella pagina dell'esecuzione: va in `envs/dev/variables.tf`,
+  poi, se funziona, in `envs/prod/variables.tf`, ognuno con il suo `plan` e `apply` a mano. Si può avviare anche a mano,
+  dalla scheda Actions.
+
+### Senza chiavi: Workload Identity Federation
+
+A ogni esecuzione GitHub dà al workflow un token firmato, che dice da quale repository, ramo ed evento viene. Google ne
+controlla la firma e in cambio dà un token di uno dei suoi service account, valido un'ora. Non c'è nessuna chiave da
+conservare, quindi nessuna da rubare tra i segreti del repository. Tutto in `envs/prod/github.tf`:
+
+- **Pool e provider**: il pool raccoglie le identità esterne, il provider dice di chi fidarsi (`token.actions.githubusercontent.com`)
+  e quali dati del token diventano attributi. La condizione accetta solo questo repository, **per numero**: un nome può
+  passare a qualcun altro dopo un cambio di nome o una cancellazione. Numeri e nome stanno in `terraform.tfvars`.
+- **`mcplan-ci-plan`**: la può prendere ogni esecuzione del repository, da qualunque ramo o pull request, perché legge
+  e basta.
+- **`mcplan-ci-image`**: solo le esecuzioni su `main` (`attribute.ref/refs/heads/main`). Una pull request, anche di
+  questo repository, non può caricare un'immagine. Può scrivere solo nel registro.
+
+### Cosa può leggere il `plan`
+
+Non il ruolo Viewer del progetto: Google dà a chi ha quel ruolo la lettura di **tutti gli oggetti** dei bucket
+(`legacyObjectReader` per `projectViewer`), e nel bucket `jobs` ci sono i calcoli degli utenti. Verificato il 2026-12-15
+sulla policy del bucket. Al suo posto, nel modulo `plan_reader`:
+
+- un ruolo personalizzato con i soli permessi di lettura delle risorse e dei loro permessi, uno per riga. Se un `plan` su
+  GitHub fallisce con `Permission denied`, il messaggio nomina il permesso che manca: si aggiunge lì;
+- la lettura di un solo oggetto per nome (`out/`), con una condizione: Terraform l'ha creato e lo rilegge a ogni `plan`.
+
+E in `github.tf`: la lettura del bucket dello stato (il `plan` gira con `-lock=false`, quindi non scrive nemmeno il
+blocco) e **Billing Account Viewer** sull'account di fatturazione. I budget stanno lì, non in un progetto, e nessun ruolo
+legge solo quelli: questo mostra anche i costi degli altri progetti dell'account.
+
+Il ruolo vale per prod; `envs/dev/ci_access.tf` dà lo stesso ruolo nel progetto dev. Per questo va applicato prima prod.
+
+### I valori di `terraform.tfvars`
+
+Il `plan` ne ha bisogno, e contengono gli indirizzi delle persone invitate. Stanno in **Secret Manager**, nel progetto
+prod, e non tra i segreti di GitHub: restano da Google, come già nello stato. Terraform crea i due segreti vuoti; i
+valori li carica a mano `./push_tfvars.sh prod` (o `dev`), che distrugge le versioni vecchie. Va rilanciato **dopo ogni
+modifica di un `terraform.tfvars`**, altrimenti il `plan` su GitHub lavora con i valori vecchi.
+
+Il log del `plan` però finisce su GitHub, e lì gli indirizzi compaiono nei nomi delle risorse (gli inviti). Il workflow
+sostituisce ogni indirizzo che non è di un service account con `[email]` prima di stamparlo. Il wrapper di
+`setup-terraform` è spento, perché ristamperebbe tutto senza maschera.
+
+**Costo:** Secret Manager regala 6 versioni attive e 10.000 letture al mese per account di fatturazione: qui 2 versioni e
+qualche lettura per pull request. Federazione e service account sono gratuiti. Su GitHub i repository privati hanno 2.000
+minuti di Actions al mese; un giro di `ci.yml` ne usa pochi. Per l'immagine la cache di buildx riusa gli strati che non
+cambiano: nel registro si aggiunge solo quello del codice.
+
+Le Actions sono fissate per SHA, con la versione accanto: un tag si può spostare, uno SHA no.
+
+### Applicare
+
+```bash
+cd infra/envs/prod
+terraform plan -out=tappa53.tfplan     # 18 to add: 2 API, federazione, 2 identità, ruolo, permessi, 2 segreti
+terraform apply tappa53.tfplan
+cd ../dev
+terraform plan -out=dev53.tfplan       # 5 to add: 2 API, ruolo e due permessi
+terraform apply dev53.tfplan
+cd ../..
+./push_tfvars.sh prod
+./push_tfvars.sh dev
+```
+
+Poi aprire la pull request del ramo: `ci.yml` parte da solo.
+
+- [x] `plan` di prod (18 da aggiungere) e di dev (5), `validate` di tutti e due (2026-12-15).
+- [x] Test su una copia pulita del repository, senza `cache/`: passano dopo aver messo nel repository il CSS di Leaflet
+  (`mcplan/web/`), che il report leggeva da `cache/web/` (2026-12-15).
+- [ ] `apply` di prod e dev, segreti caricati.
+- [ ] Sulla pull request `ci.yml` passa: test, e `plan` di prod e dev con `No changes`.
+- [ ] Nel log del `plan` nessun indirizzo di persona.
+- [ ] Dopo il merge `image.yml` carica un'immagine; il digest va in dev, poi in prod.
+- [ ] Una pull request non riesce a prendere `mcplan-ci-image` (provare da un ramo con `workflow_dispatch` su `image.yml`).

@@ -27,3 +27,17 @@ output "upload_service_account" {
   description = "Identity the home server borrows to copy the monthly map data and the bot extract."
   value       = module.planner.upload_service_account
 }
+
+output "github_workload_identity_provider" {
+  description = "Value of workload_identity_provider in the workflows."
+  value       = google_iam_workload_identity_pool_provider.actions.name
+}
+
+output "github_service_accounts" {
+  description = "Identities the workflows borrow."
+  value = {
+    plan  = google_service_account.ci_plan.email
+    image = google_service_account.ci_image.email
+  }
+}
+
