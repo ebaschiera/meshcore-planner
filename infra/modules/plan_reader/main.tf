@@ -22,6 +22,7 @@ locals {
     "iam.serviceAccounts.get",
     "iam.serviceAccounts.getIamPolicy",
     "iam.workloadIdentityPools.get",
+    "iam.workloadIdentityPools.getAttestationRules", # read by the provider together with the pool
     "iam.workloadIdentityPoolProviders.get",
     "run.jobs.get",
     "run.jobs.getIamPolicy",
