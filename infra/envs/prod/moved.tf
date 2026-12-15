@@ -119,3 +119,10 @@ moved {
   from = google_monitoring_alert_policy.daily
   to   = module.planner.google_monitoring_alert_policy.daily
 }
+
+# 5.2: the alert exists only with an alert_email, so it became a list of zero or one. A chain of moves
+# (the one above, then this) is allowed; two moves to the same address are not
+moved {
+  from = module.planner.google_monitoring_alert_policy.daily
+  to   = module.planner.google_monitoring_alert_policy.daily[0]
+}

@@ -13,7 +13,10 @@ resource "google_monitoring_notification_channel" "email" {
   labels       = { email_address = var.alert_email }
 }
 
+# Only with somebody to tell: an alert nobody reads would still be paid
 resource "google_monitoring_alert_policy" "daily" {
+  count = var.alert_email == "" ? 0 : 1
+
   project      = var.project_id
   display_name = "MeshCore planner: daily data"
   combiner     = "OR"
@@ -39,7 +42,7 @@ resource "google_monitoring_alert_policy" "daily" {
     auto_close = "172800s"
   }
 
-  notification_channels = google_monitoring_notification_channel.email[*].id
+  notification_channels = [google_monitoring_notification_channel.email[0].id]
 
   # The text of the email, for whoever set it up and forgot about it: in Italian like the messages of the job
   documentation {

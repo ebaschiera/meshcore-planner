@@ -681,8 +681,8 @@ Decisioni del 2026-12-15:
 
 | Passo | Contenuto | Stato |
 |---|---|---|
-| 5.1 | Il codice diventa due moduli; prod li usa, senza ricreare nulla | `plan` verificato 2026-12-15, da applicare |
-| 5.2 | Il progetto dev, con gli stessi moduli e le immagini di prod | |
+| 5.1 | Il codice diventa due moduli; prod li usa, senza ricreare nulla | fatta 2026-12-15 |
+| 5.2 | Il progetto dev, con gli stessi moduli e le immagini di prod | codice pronto 2026-12-15 |
 | 5.3 | GitHub Actions senza chiavi (Workload Identity Federation) | |
 
 ## Passo 5.1: i moduli
@@ -745,17 +745,83 @@ terraform plan                          # No changes
 
 - [x] `plan` (2026-12-15): `0 to add, 0 to change, 0 to destroy`, 38 risorse spostate (27 nel modulo `planner`, 11 in
   `project`). Cambia solo il testo dell'output `run_job`, che ora dice anche `--project`.
-- [ ] `apply`, poi `terraform plan` dice `No changes`.
-- [ ] La web app risponde come prima (nessuna risorsa è stata toccata, quindi deve essere così).
+- [x] `apply`, poi `terraform plan` dice `No changes` (2026-12-15).
+- [x] La web app risponde come prima: IAP rimanda al login di Google.
 
-## Passo 5.2: il progetto dev (da fare)
+## Passo 5.2: il progetto dev
 
-- Progetto creato a mano, come nella tappa 1, e collegato allo stesso account di fatturazione.
-- `envs/dev/` usa gli stessi due moduli. Lo stato va nello stesso bucket, con il prefisso `dev`.
-- Niente registro in dev: usa le immagini di prod, con lo stesso digest. Così in prod arriva esattamente l'immagine
-  provata in dev. Serve un permesso di lettura sul registro di prod per l'account di Cloud Run di dev.
-- Cache solo per la zona di Santa Fosca, nessun invitato oltre al proprietario, nessuna pianificazione delle copie da casa.
-- Il client OAuth di IAP va rifatto a mano anche lì.
+`envs/dev/` usa gli stessi due moduli. Cosa cambia rispetto a prod:
+
+- **Lo stato** va nello stesso bucket di prod, con il prefisso `dev`. Un bucket per lo stato di dev andrebbe creato prima
+  che dev esista: la cosa si complica, e non serve.
+- **Le immagini** vengono dal registro di prod (`registry_access.tf`). Cloud Run le legge con un account che Google crea in
+  ogni progetto quando si attiva l'API (il "service agent"), non con le identità del job e del servizio: è quello di dev che
+  può leggere il registro di prod, e nient'altro di prod. Il digest è una variabile a sé: un'immagine nuova va prima in dev
+  e poi, se funziona, in prod. In prod arriva così esattamente l'immagine provata.
+- **`depends_on` sul modulo intero**, questa volta: il job e il servizio non partono finché Cloud Run non può leggere
+  l'immagine. Qui non fa danni, perché il modulo `planner` non ha data source da rimandare.
+- **La lettura serale dell'analyzer è in pausa** (`schedule_paused`): nessuno manda a dev i dati del bot, quindi il
+  controllo fallirebbe ogni sera. Il job si avvia a mano.
+- **Niente avviso e niente copie da casa**: `alert_email` e `data_uploaders` restano vuoti. L'avviso ora esiste solo se c'è
+  un indirizzo (per questo in prod è diventato `daily[0]`, con un altro blocco `moved`).
+- **I calcoli durano 30 giorni**, il minimo ammesso, e il budget è di 2 €.
+
+Prima pensavo di caricare in dev solo la zona di Santa Fosca. Non va: per `osm_local` un riquadro assente vale come vuoto,
+e un calcolo fuori zona non vedrebbe nessuna strada, senza un errore. Si copia quindi tutto, da bucket a bucket: la copia
+avviene dentro Google e non passa da casa. Costo: circa 0,36 € al mese.
+
+### A mano, una volta
+
+1. Il progetto, come nella tappa 1. L'ID è unico in tutta Google Cloud: per esempio `meshcore-planner-dev`.
+
+   ```bash
+   gcloud projects create ID_DEV
+   gcloud billing projects link ID_DEV --billing-account=ID_FATTURAZIONE
+   gcloud services enable serviceusage.googleapis.com cloudresourcemanager.googleapis.com iap.googleapis.com --project=ID_DEV
+   gcloud beta services identity create --service=iap.googleapis.com --project=ID_DEV
+   ```
+
+2. `cp terraform.tfvars.example terraform.tfvars` in `envs/dev/`, con l'ID, l'account di fatturazione, se stessi in
+   `invited_users` e `privacy_contact`.
+
+### Applicare
+
+Prima prod, che sposta l'avviso (`daily` diventa `daily[0]`), poi dev:
+
+```bash
+cd infra/envs/prod
+terraform plan -out=tappa52.tfplan      # 0 to add, 0 to change, 0 to destroy, 1 spostata
+terraform apply tappa52.tfplan
+
+cd ../dev
+terraform init                          # stato nuovo, vuoto, nel prefisso dev
+terraform plan -out=dev.tfplan          # 34 to add con un invitato
+terraform apply dev.tfplan
+```
+
+Se il permesso sul registro fallisce perché il service agent di Cloud Run non esiste ancora, aspettare un minuto e rifare
+`plan` e `apply`: l'account compare poco dopo l'attivazione dell'API.
+
+Poi, sempre una volta:
+
+- Il client OAuth nella console del progetto dev, come al passo 3.1, e `./set_oauth_client.sh ID_DEV`.
+- I dati, copiati da prod. Si salta `solar/`, i cui nomi contengono le coordinate degli arrivi degli utenti, e di `jobs`
+  si prendono solo i dati del bot, dell'analyzer e gli scenari: mai `out/`, che contiene i calcoli delle persone invitate.
+
+  ```bash
+  gcloud storage rsync -r --exclude='^solar/' gs://meshcore-planner-cache gs://ID_DEV-cache
+  for d in bot analyzer config; do
+      gcloud storage rsync -r gs://meshcore-planner-jobs/$d gs://ID_DEV-jobs/$d
+  done
+  ```
+
+  I dati di dev non si aggiornano da soli: l'estratto del bot invecchia, e dopo 7 giorni in dev nessun repeater conta più
+  come verificato dal bot. Per provare un risultato si ricopiano; per provare un'immagine non serve.
+
+- [x] `validate` di dev, e `plan` di prod con il modulo cambiato: solo lo spostamento dell'avviso (2026-12-15).
+- [ ] Progetto dev creato, `apply` di prod e di dev, poi `No changes` in tutti e due.
+- [ ] La web app di dev si apre con il proprio account, e un calcolo arriva al report.
+- [ ] Lo scheduler di dev risulta in pausa; quello di prod no.
 
 ## Passo 5.3: GitHub Actions senza chiavi (da fare)
 

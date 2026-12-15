@@ -71,3 +71,9 @@ variable "alert_email" {
   type        = string
   default     = ""
 }
+
+variable "schedule_paused" {
+  description = "Keep the daily reading of the analyzer paused: the job is there, but only runs when started by hand."
+  type        = bool
+  default     = false
+}

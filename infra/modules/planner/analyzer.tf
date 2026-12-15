@@ -110,6 +110,9 @@ resource "google_cloud_scheduler_job" "analyzer" {
     }
   }
 
+  # In dev the job is started by hand: nobody sends it the bot data, it would fail every evening
+  paused = var.schedule_paused
+
   # This repeats the start of the job when the call fails, max_retries above the reading itself
   retry_config {
     retry_count = 3
