@@ -26,7 +26,7 @@ variable "budget_amount" {
 variable "image_digest" {
   description = "Digest of the planner image to run, printed at the end of `docker push`."
   type        = string
-  default     = "sha256:082690a4e61a134620f21ad6f973c1f15809c419c6605956a08e7d5b81b3a723" # tappa44
+  default     = "sha256:0710e049233c2f143cc16abf69fd0bf307902c6ef5f2ee0b6633c39b4df17d8b" # veloce1
 
   validation {
     condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
