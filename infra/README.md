@@ -606,7 +606,7 @@ cui nome comincia con `bot/`.
 - [x] `apply`: un permesso creato (2026-12-14).
 - [x] `mcplan-upload` scrive `bot/observed.db`; su `out/`, `analyzer/` e `config/` riceve 403 (2026-12-14).
 - [x] Riga di cron aggiunta, e primo invio a mano riuscito (2026-12-14).
-- [ ] Primo invio automatico: esito 0 nel log del 2026-12-15.
+- [x] Primo invio automatico: esito 0 nel log, alle 04:15 UTC del 2026-12-15.
 - [x] Avviso sui dati vecchi in servizio, con l'immagine `tappa43` (2026-12-14).
 
 ## Passo 4.3: lettura giornaliera dell'analyzer
@@ -633,7 +633,7 @@ contando un minuto a esecuzione, il job usa 1.800 vCPU-secondi al mese, sotto l'
   `No changes` (2026-12-14).
 - [x] Avvio a mano dallo scheduler: esecuzione riuscita in 18 s, storico aggiornato; 919 repeater sentiti in almeno 3
   giorni su 7, in casa 921 (2026-12-14).
-- [ ] Primo avvio automatico, il 2026-12-14 alle 23:30 UTC.
+- [x] Primo avvio automatico, il 2026-12-14 alle 23:30 UTC: riuscito al primo tentativo, "dati di casa aggiornati".
 
 ## Passo 4.4: avviso per email
 
