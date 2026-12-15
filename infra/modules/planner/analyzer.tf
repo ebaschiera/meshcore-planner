@@ -12,6 +12,7 @@ locals {
 }
 
 resource "google_cloud_run_v2_job" "analyzer" {
+  project  = var.project_id
   name     = "mcplan-analyzer"
   location = var.region
 
@@ -68,20 +69,20 @@ resource "google_cloud_run_v2_job" "analyzer" {
     }
   }
 
-  depends_on = [google_project_service.enabled, google_storage_bucket_iam_member.planner]
+  depends_on = [google_storage_bucket_iam_member.planner]
 }
 
 # The schedule starts the job with a call to the Cloud Run API, so it needs an identity of its own
 resource "google_service_account" "scheduler" {
+  project      = var.project_id
   account_id   = "mcplan-scheduler"
   display_name = "MeshCore planner schedules"
-
-  depends_on = [google_project_service.enabled]
 }
 
 # On this job only. "invoker" starts it as it is: unlike the role of the web app ("with overrides") it
 # cannot change the command or the arguments
 resource "google_cloud_run_v2_job_iam_member" "scheduler" {
+  project  = var.project_id
   name     = google_cloud_run_v2_job.analyzer.name
   location = google_cloud_run_v2_job.analyzer.location
   role     = "roles/run.invoker"
@@ -89,6 +90,7 @@ resource "google_cloud_run_v2_job_iam_member" "scheduler" {
 }
 
 resource "google_cloud_scheduler_job" "analyzer" {
+  project     = var.project_id
   name        = "mcplan-analyzer-daily"
   description = "Daily reading of the MeshCore Italia analyzer"
   region      = var.region
@@ -108,10 +110,13 @@ resource "google_cloud_scheduler_job" "analyzer" {
     }
   }
 
+  # In dev the job is started by hand: nobody sends it the bot data, it would fail every evening
+  paused = var.schedule_paused
+
   # This repeats the start of the job when the call fails, max_retries above the reading itself
   retry_config {
     retry_count = 3
   }
 
-  depends_on = [google_project_service.enabled, google_cloud_run_v2_job_iam_member.scheduler]
+  depends_on = [google_cloud_run_v2_job_iam_member.scheduler]
 }

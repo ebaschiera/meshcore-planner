@@ -9,7 +9,10 @@ Il server di casa resta in servizio: nulla di quanto segue lo tocca.
 | 2 | `mcplan.report` come Cloud Run Job con il bucket montato | fatta 2026-12-13 |
 | 3 | Web app su Cloud Run, su invito, che avvia i job | fatta 2026-12-14 |
 | 4 | Copia mensile dei dati, scheduler, segreti, copia del DB del bot | in corso |
-| 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | |
+| 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | in corso |
+
+Dal passo 5.1 (2026-12-15) i comandi `terraform` si lanciano in `infra/envs/prod`, e i file citati nelle tappe 1-4 sono
+in `infra/modules/` o in `infra/envs/prod/` (struttura nella tappa 5).
 
 # Tappa 1 — le basi
 
@@ -52,6 +55,8 @@ Terraform ha bisogno di un progetto e di credenziali che esistano già: questa p
 Non creare chiavi JSON di service account: non servono, e sono la causa più comune di credenziali perse.
 
 ## 2. Struttura della cartella
+
+Com'era alla tappa 1. Dalla tappa 5 è diversa: vedi il passo 5.1.
 
 ```
 infra/
@@ -663,3 +668,277 @@ Per ripetere la prova (l'impostazione vale solo per quella esecuzione):
 ```bash
 gcloud run jobs execute mcplan-analyzer --region europe-west1 --update-env-vars MCPLAN_BOT_DB=/app/jobs/bot/prova.db --wait
 ```
+
+# Tappa 5 — moduli, dev e prod, GitHub Actions
+
+Decisioni del 2026-12-15:
+
+- **dev in un progetto separato**, con lo stesso account di fatturazione. Permessi e dati non si toccano: un errore in dev
+  non può arrivare a prod.
+- **GitHub Actions arriva fino al `plan`**: test, controlli di Terraform e `plan` di dev e prod su ogni PR, poi
+  l'immagine su `main`. Gli `apply` restano a mano. Nei repository privati del piano gratuito gli environment non hanno
+  l'approvazione manuale, quindi un `apply` automatico su prod non avrebbe un freno.
+
+| Passo | Contenuto | Stato |
+|---|---|---|
+| 5.1 | Il codice diventa due moduli; prod li usa, senza ricreare nulla | fatta 2026-12-15 |
+| 5.2 | Il progetto dev, con gli stessi moduli e le immagini di prod | in servizio 2026-12-15 |
+| 5.3 | GitHub Actions senza chiavi (Workload Identity Federation) | in servizio 2026-12-15, immagine dopo il merge |
+
+## Passo 5.1: i moduli
+
+Un modulo è una cartella di file `.tf` che un'altra configurazione usa con un blocco `module`, passandogli dei valori
+come a una funzione. Lo stesso codice serve così a prod e a dev; cambiano solo i valori.
+
+```
+infra/
+├── modules/
+│   ├── project/        API e budget: quello che serve a ogni progetto
+│   └── planner/        bucket, identità, job, web app, analyzer, scheduler, avviso
+├── envs/
+│   └── prod/           i valori di prod, più quello che esiste una volta sola:
+│       ├── main.tf         i due blocchi module
+│       ├── moved.tf        dove stavano le risorse prima dei moduli
+│       ├── state.tf        bucket dello stato, anche per dev
+│       ├── registry.tf     registro delle immagini, anche per dev
+│       ├── versions.tf     backend: stesso bucket e stesso prefisso "base" di prima
+│       ├── providers.tf, variables.tf, outputs.tf
+│       └── terraform.tfvars, .terraform.lock.hcl
+├── README.md
+└── set_oauth_client.sh
+```
+
+Le regole seguite:
+
+- **Il provider si configura solo in `envs/`.** Un modulo dice di quale provider ha bisogno (`versions.tf`), mai con
+  quale progetto o credenziali: così lo stesso modulo va bene per due progetti.
+- **Ogni risorsa del modulo dice il suo `project`.** Prima lo prendeva dal provider; scritto, si vede sempre dove va una
+  risorsa. Per Terraform non è una modifica: il valore è lo stesso.
+- **Le API prima di tutto, senza `depends_on` sul modulo.** `module.project` restituisce `project_id` con un
+  `depends_on` sulle API, e il modulo `planner` lo riceve da lì. Ogni risorsa che lo usa aspetta quindi le API da sola.
+  L'alternativa, `depends_on = [module.project]` nel blocco del modulo, rimanda a dopo l'`apply` la lettura dei data
+  source del modulo ogni volta che una API cambia, e il `plan` si riempie di valori "known after apply".
+- **Le verifiche dei valori stanno nei moduli**, vicino a chi li usa; `envs/prod/variables.tf` tiene solo quella del
+  digest, che il modulo non vede (riceve il nome intero dell'immagine).
+
+**`moved`.** Per Terraform una risorsa è il suo indirizzo: `google_storage_bucket.data` e
+`module.planner.google_storage_bucket.data` sono due cose diverse. Senza `moved.tf` il `plan` direbbe di distruggere la
+prima e creare la seconda, bucket compresi (lì si fermerebbe con un errore, grazie a `deletion_policy`). Un blocco
+`moved` dice che è la stessa risorsa con un altro nome: l'`apply` cambia solo l'indirizzo nello stato, nel cloud non
+succede nulla. I blocchi restano nel codice anche dopo: non costano nulla.
+
+I data source (`data.google_project.this`) non si spostano: non hanno nulla da conservare e si rileggono a ogni `plan`.
+
+### Applicare
+
+`terraform.tfvars` è già stato spostato in `envs/prod/`. La vecchia cartella `infra/.terraform/` e i vecchi `.tfplan`
+in `infra/` non servono più: si possono cancellare (non sono versionati). Un `.tfplan` vecchio non si potrebbe comunque
+applicare: Terraform lo rifiuta se lo stato è cambiato dopo.
+
+```bash
+cd infra/envs/prod
+terraform init                          # stesso backend: trova lo stato di prima
+terraform plan -out=tappa51.tfplan      # deve dire solo "has moved to"
+terraform apply tappa51.tfplan
+terraform plan                          # No changes
+```
+
+- [x] `plan` (2026-12-15): `0 to add, 0 to change, 0 to destroy`, 38 risorse spostate (27 nel modulo `planner`, 11 in
+  `project`). Cambia solo il testo dell'output `run_job`, che ora dice anche `--project`.
+- [x] `apply`, poi `terraform plan` dice `No changes` (2026-12-15).
+- [x] La web app risponde come prima: IAP rimanda al login di Google.
+
+## Passo 5.2: il progetto dev
+
+`envs/dev/` usa gli stessi due moduli. Cosa cambia rispetto a prod:
+
+- **Lo stato** va nello stesso bucket di prod, con il prefisso `dev`. Un bucket per lo stato di dev andrebbe creato prima
+  che dev esista: la cosa si complica, e non serve.
+- **Le immagini** vengono dal registro di prod (`registry_access.tf`). Cloud Run le legge con un account che Google crea in
+  ogni progetto quando si attiva l'API (il "service agent"), non con le identità del job e del servizio: è quello di dev che
+  può leggere il registro di prod, e nient'altro di prod. Il digest è una variabile a sé: un'immagine nuova va prima in dev
+  e poi, se funziona, in prod. In prod arriva così esattamente l'immagine provata.
+- **`depends_on` sul modulo intero**, questa volta: il job e il servizio non partono finché Cloud Run non può leggere
+  l'immagine. Qui non fa danni, perché il modulo `planner` non ha data source da rimandare.
+- **La lettura serale dell'analyzer è in pausa** (`schedule_paused`): nessuno manda a dev i dati del bot, quindi il
+  controllo fallirebbe ogni sera. Il job si avvia a mano.
+- **Niente avviso e niente copie da casa**: `alert_email` e `data_uploaders` restano vuoti. L'avviso ora esiste solo se c'è
+  un indirizzo (per questo in prod è diventato `daily[0]`, con un altro blocco `moved`).
+- **I calcoli durano 30 giorni**, il minimo ammesso, e il budget è di 2 €.
+- **Niente soft delete** nei bucket di dev (`soft_delete_days = 0`): un oggetto cancellato sparisce subito. Con i 7 giorni
+  predefiniti di Google i dati cancellati dopo una prova si pagherebbero per un'altra settimana. In prod resta com'è.
+
+**Costo quasi zero**, deciso il 2026-12-15. Fermo, dev non costa nulla: Cloud Run va a zero istanze, i bucket sono vuoti,
+budget e permessi sono gratuiti. Lo scheduler, anche in pausa, conta come job, ma i primi 3 per account di fatturazione
+sono gratuiti e prod ne usa uno solo. I calcoli di prova stanno nella quota gratuita di Cloud Run, che vale anch'essa per
+account di fatturazione, insieme a prod.
+
+I dati costerebbero circa 0,36 € al mese, quindi non restano in dev: si copiano prima di provare un calcolo e si cancellano
+dopo. Ogni copia costa circa 0,12 € (23.700 operazioni di scrittura), più un centesimo al giorno finché i dati restano lì.
+Per provare un'immagine o il codice Terraform non servono: la web app parte anche senza.
+
+Prima pensavo di copiare in dev solo la zona di Santa Fosca. Non va: per `osm_local` un riquadro assente vale come vuoto, e
+un calcolo fuori zona non vedrebbe nessuna strada, senza un errore. Si copia quindi tutto, da bucket a bucket: la copia
+avviene dentro Google e non passa da casa.
+
+### A mano, una volta
+
+1. Il progetto, come nella tappa 1. L'ID è unico in tutta Google Cloud: per esempio `meshcore-planner-dev`.
+
+   ```bash
+   gcloud projects create ID_DEV
+   gcloud billing projects link ID_DEV --billing-account=ID_FATTURAZIONE   # vedi sotto se fallisce
+   gcloud services enable serviceusage.googleapis.com cloudresourcemanager.googleapis.com iap.googleapis.com --project=ID_DEV
+   gcloud beta services identity create --service=iap.googleapis.com --project=ID_DEV
+   ```
+
+   Il collegamento può fallire con `Cloud billing quota exceeded`: un account di fatturazione personale accetta pochi
+   progetti collegati, 5 nel nostro caso (2026-12-15). Si libera un posto scollegando un progetto non più usato
+   (`gcloud billing projects unlink ID`: i suoi servizi a pagamento si fermano), oppure si chiede di più a Google con il
+   modulo indicato nell'errore, che risponde in qualche giorno.
+
+   Senza il client OAuth (sotto) la web app risponde 502, "Empty Google Account OAuth client ID(s)/secret(s)".
+
+2. `cp terraform.tfvars.example terraform.tfvars` in `envs/dev/`, con l'ID, l'account di fatturazione, se stessi in
+   `invited_users` e `privacy_contact`.
+
+### Applicare
+
+Prima prod, che sposta l'avviso (`daily` diventa `daily[0]`) e non cambia con `soft_delete_days`, poi dev:
+
+```bash
+cd infra/envs/prod
+terraform plan -out=tappa52.tfplan      # 0 to add, 0 to change, 0 to destroy, 1 spostata
+terraform apply tappa52.tfplan
+
+cd ../dev
+terraform init                          # stato nuovo, vuoto, nel prefisso dev
+terraform plan -out=dev.tfplan          # 34 to add con un invitato
+terraform apply dev.tfplan
+```
+
+Se il permesso sul registro fallisce perché il service agent di Cloud Run non esiste ancora, aspettare un minuto e rifare
+`plan` e `apply`: l'account compare poco dopo l'attivazione dell'API.
+
+Poi, una volta: il client OAuth nella console del progetto dev, come al passo 3.1, e `./set_oauth_client.sh ID_DEV`.
+
+### Per provare un calcolo
+
+I dati, copiati da prod. Si salta `solar/`, i cui nomi contengono le coordinate degli arrivi degli utenti, e di `jobs` si
+prendono solo i dati del bot, dell'analyzer e gli scenari: mai `out/`, che contiene i calcoli delle persone invitate.
+
+```bash
+gcloud storage rsync -r --exclude='^solar/' gs://meshcore-planner-cache gs://ID_DEV-cache
+for d in bot analyzer config; do
+    gcloud storage rsync -r gs://meshcore-planner-jobs/$d gs://ID_DEV-jobs/$d
+done
+```
+
+Finita la prova, si cancella tutto tranne la cartella `out/`, che il job vuole trovare (Terraform la ricrea comunque al
+prossimo `apply`). Cancellare non si paga.
+
+```bash
+gcloud storage rm -r 'gs://ID_DEV-cache/**'
+gcloud storage rm -r gs://ID_DEV-jobs/bot gs://ID_DEV-jobs/analyzer gs://ID_DEV-jobs/config gs://ID_DEV-jobs/out/jobs gs://ID_DEV-jobs/out/users
+```
+
+Per sapere se è rimasto qualcosa: `gcloud storage du -s gs://ID_DEV-cache gs://ID_DEV-jobs`.
+
+- [x] `validate` di dev, e `plan` di prod con il modulo cambiato: solo lo spostamento dell'avviso (2026-12-15).
+- [x] `apply` di prod: l'avviso è a `daily[0]`, poi `No changes` (2026-12-15).
+- [x] Progetto dev creato, `apply` di dev (34 risorse), poi `No changes` anche dopo il client OAuth (2026-12-15).
+- [x] La web app di dev si apre con il proprio account (2026-12-15).
+- [x] Bucket di dev vuoti e con `retentionDurationSeconds=0` (2026-12-15).
+- [ ] Con i dati copiati, un calcolo arriva al report; cancellati i dati, `du` dice 0.
+- [x] Lo scheduler di dev risulta in pausa; quello di prod no (2026-12-15).
+- [ ] Dopo un mese, la fattura del progetto dev è di pochi centesimi.
+
+## Passo 5.3: GitHub Actions senza chiavi
+
+Due workflow in `.github/workflows/`:
+
+- **`ci.yml`**, su ogni pull request e dopo ogni merge su `main`: `pytest`, poi per prod e per dev `terraform fmt -check`,
+  `validate` e `plan`. Il riepilogo (`Plan: …` o `No changes.`) compare nella pagina dell'esecuzione. Il `plan` esce con
+  errore solo se Terraform fallisce; se ci sono modifiche da applicare, le mostra e basta.
+- **`image.yml`**, dopo un merge su `main` che tocca quello che finisce nell'immagine: costruisce l'immagine e la carica
+  nel registro, con il commit come tag. Il digest compare nella pagina dell'esecuzione: va in `envs/dev/variables.tf`,
+  poi, se funziona, in `envs/prod/variables.tf`, ognuno con il suo `plan` e `apply` a mano. Si può avviare anche a mano,
+  dalla scheda Actions.
+
+### Senza chiavi: Workload Identity Federation
+
+A ogni esecuzione GitHub dà al workflow un token firmato, che dice da quale repository, ramo ed evento viene. Google ne
+controlla la firma e in cambio dà un token di uno dei suoi service account, valido un'ora. Non c'è nessuna chiave da
+conservare, quindi nessuna da rubare tra i segreti del repository. Tutto in `envs/prod/github.tf`:
+
+- **Pool e provider**: il pool raccoglie le identità esterne, il provider dice di chi fidarsi (`token.actions.githubusercontent.com`)
+  e quali dati del token diventano attributi. La condizione accetta solo questo repository, **per numero**: un nome può
+  passare a qualcun altro dopo un cambio di nome o una cancellazione. Numeri e nome stanno in `terraform.tfvars`.
+- **`mcplan-ci-plan`**: la può prendere ogni esecuzione del repository, da qualunque ramo o pull request, perché legge
+  e basta.
+- **`mcplan-ci-image`**: solo le esecuzioni su `main` (`attribute.ref/refs/heads/main`). Una pull request, anche di
+  questo repository, non può caricare un'immagine. Può scrivere solo nel registro.
+
+### Cosa può leggere il `plan`
+
+Non il ruolo Viewer del progetto: Google dà a chi ha quel ruolo la lettura di **tutti gli oggetti** dei bucket
+(`legacyObjectReader` per `projectViewer`), e nel bucket `jobs` ci sono i calcoli degli utenti. Verificato il 2026-12-15
+sulla policy del bucket. Al suo posto, nel modulo `plan_reader`:
+
+- un ruolo personalizzato con i soli permessi di lettura delle risorse e dei loro permessi, uno per riga. Se un `plan` su
+  GitHub fallisce con `Permission denied`, il messaggio nomina il permesso che manca: si aggiunge lì;
+- la lettura di un solo oggetto per nome (`out/`), con una condizione: Terraform l'ha creato e lo rilegge a ogni `plan`.
+
+E in `github.tf`: la lettura del bucket dello stato (il `plan` gira con `-lock=false`, quindi non scrive nemmeno il
+blocco) e **Billing Account Viewer** sull'account di fatturazione. I budget stanno lì, non in un progetto, e nessun ruolo
+legge solo quelli: questo mostra anche i costi degli altri progetti dell'account.
+
+Il ruolo vale per prod; `envs/dev/ci_access.tf` dà lo stesso ruolo nel progetto dev. Per questo va applicato prima prod.
+
+### I valori di `terraform.tfvars`
+
+Il `plan` ne ha bisogno, e contengono gli indirizzi delle persone invitate. Stanno in **Secret Manager**, nel progetto
+prod, e non tra i segreti di GitHub: restano da Google, come già nello stato. Terraform crea i due segreti vuoti; i
+valori li carica a mano `./push_tfvars.sh prod` (o `dev`), che distrugge le versioni vecchie. Va rilanciato **dopo ogni
+modifica di un `terraform.tfvars`**, altrimenti il `plan` su GitHub lavora con i valori vecchi.
+
+Il log del `plan` però finisce su GitHub, e lì gli indirizzi compaiono nei nomi delle risorse (gli inviti). Il workflow
+sostituisce ogni indirizzo che non è di un service account con `[email]` prima di stamparlo. Il wrapper di
+`setup-terraform` è spento, perché ristamperebbe tutto senza maschera.
+
+**Costo:** Secret Manager regala 6 versioni attive e 10.000 letture al mese per account di fatturazione: qui 2 versioni e
+qualche lettura per pull request. Federazione e service account sono gratuiti. Su GitHub i repository privati hanno 2.000
+minuti di Actions al mese; un giro di `ci.yml` ne usa pochi. Per l'immagine la cache di buildx riusa gli strati che non
+cambiano: nel registro si aggiunge solo quello del codice.
+
+Le Actions sono fissate per SHA, con la versione accanto: un tag si può spostare, uno SHA no.
+
+### Applicare
+
+```bash
+cd infra/envs/prod
+terraform plan -out=tappa53.tfplan     # 18 to add: 2 API, federazione, 2 identità, ruolo, permessi, 2 segreti
+terraform apply tappa53.tfplan
+cd ../dev
+terraform plan -out=dev53.tfplan       # 5 to add: 2 API, ruolo e due permessi
+terraform apply dev53.tfplan
+cd ../..
+./push_tfvars.sh prod
+./push_tfvars.sh dev
+```
+
+Poi aprire la pull request del ramo: `ci.yml` parte da solo.
+
+Se la pull request è in conflitto con `main`, GitHub non riesce a preparare il merge di prova e `ci.yml` non parte
+nemmeno, senza dire perché: prima si risolve il conflitto.
+
+- [x] `plan` di prod (18 da aggiungere) e di dev (5), `validate` di tutti e due (2026-12-15).
+- [x] Test su una copia pulita del repository, senza `cache/`: passano dopo aver messo nel repository il CSS di Leaflet
+  (`mcplan/web/`), che il report leggeva da `cache/web/` (2026-12-15).
+- [x] `apply` di prod e dev, segreti caricati e uguali ai file locali (2026-12-15).
+- [x] Sulla pull request (#5) `ci.yml` passa: test, e `plan` di prod e dev con `No changes` (2026-12-15). Il primo giro
+  era fallito sul `plan` di prod: mancava `iam.workloadIdentityPools.getAttestationRules`, che il provider legge insieme
+  al pool. Aggiunto al ruolo, applicato, poi tutto verde.
+- [x] Nel log del `plan` nessun indirizzo di persona: restano solo quelli dei service account (2026-12-15).
+- [ ] Dopo il merge `image.yml` carica un'immagine; il digest va in dev, poi in prod.
+- [ ] Una pull request non riesce a prendere `mcplan-ci-image` (provare da un ramo con `workflow_dispatch` su `image.yml`).

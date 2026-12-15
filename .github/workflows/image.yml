@@ -1,0 +1,75 @@
+# Builds the planner image after a merge on main that touches what goes into it, and pushes it to the
+# registry of prod. Nothing runs it: the digest goes into infra/envs/dev/variables.tf first, then into
+# infra/envs/prod/variables.tf, each with a plan and an apply by hand.
+name: Immagine
+
+on:
+  push:
+    branches: [main]
+    paths: # what the Dockerfile copies
+      - Dockerfile
+      - requirements.txt
+      - mcplan/**
+      - config/transmitters.toml
+      - .github/workflows/image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+# Two merges close together: the second waits, so that the last pushed is the newest
+concurrency:
+  group: image
+  cancel-in-progress: false
+
+env:
+  WORKLOAD_IDENTITY_PROVIDER: projects/1084416234415/locations/global/workloadIdentityPools/github/providers/actions
+  IMAGE_SERVICE_ACCOUNT: mcplan-ci-image@meshcore-planner.iam.gserviceaccount.com
+  REGISTRY: europe-west1-docker.pkg.dev
+  IMAGE: europe-west1-docker.pkg.dev/meshcore-planner/mcplan/mcplan
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.IMAGE_SERVICE_ACCOUNT }}
+          token_format: access_token # for docker login: valid one hour
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          # The layers that did not change (system, Python packages) are reused: in the registry only the
+          # code is new, and the storage stays small
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # One plain image, as from docker push at home: with provenance and SBOM the digest would name
+          # an index of several manifests
+          provenance: false
+          sbom: false
+      - name: Digest
+        run: |
+          {
+            echo "### Immagine caricata"
+            echo
+            echo "Commit \`${GITHUB_SHA::7}\`. Da mettere in \`infra/envs/dev/variables.tf\`, poi in prod:"
+            echo
+            echo '```'
+            echo '${{ steps.build.outputs.digest }}'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

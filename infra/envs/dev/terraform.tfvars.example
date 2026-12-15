@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars (not versioned) and fill in the real values
+project_id      = "my-project-id-dev"
+billing_account = "012345-6789AB-CDEF01"
+
+# Optional, with their defaults:
+# region        = "europe-west1"
+# budget_amount = 2
+# keep_days     = 30
+
+# The image to try, before it goes to prod:
+# image_digest = "sha256:..."
+
+# People allowed to use the dev web app, usually only whoever develops:
+# invited_users = ["someone@example.com"]
+# privacy_contact = "someone@example.com"

@@ -233,5 +233,7 @@ strutturale fisso a due relay.
   Fatto in parte (2026-12-06): versione del motore (`ENGINE_VERSION`) nei report, nella web app e in
   ogni job. Mancano versioni o date dei dati (OSM, DEM, nodi, `transmitters.toml`).
 - [ ] Aggiungere CI, copertura test, health check, logging strutturato e documentazione operativa.
+  Avviato (2026-12-15): GitHub Actions esegue test e `plan` di Terraform su ogni pull request e costruisce l'immagine
+  dopo il merge (`infra/README.md`, passo 5.3). Mancano copertura, health check e logging strutturato.
 
 **Gate:** deployment riproducibile, aggiornabile e sicuro anche fuori dalla LAN.

@@ -4,10 +4,9 @@
 # borrow this identity for an hour at a time ("impersonation"). The scripts can then write only where they
 # need to, whatever else that person may do in the project, and there is no key file to lose.
 resource "google_service_account" "uploader" {
+  project      = var.project_id
   account_id   = "mcplan-upload"
   display_name = "MeshCore planner data upload"
-
-  depends_on = [google_project_service.enabled]
 }
 
 # Replacing an object needs the permission to delete it: objectCreator alone could only add new ones

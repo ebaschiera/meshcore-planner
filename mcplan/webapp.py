@@ -41,8 +41,8 @@ MAX_ACTIVE_PER_USER = int(os.environ.get("MCPLAN_MAX_ACTIVE_PER_USER", 1))
 MAX_ACTIVE = int(os.environ.get("MCPLAN_MAX_ACTIVE", 3))
 MAX_PER_DAY = int(os.environ.get("MCPLAN_MAX_PER_DAY", 10))
 # Days a calculation lasts, 0 = for ever (home). The files are deleted by a rule of the bucket
-# (infra/data.tf, the same number), each one that long after it was last written and not at once: the app
-# only stops showing the calculation, so that nobody finds one half deleted
+# (infra/modules/planner/data.tf, the same number), each one that long after it was last written and
+# not at once: the app only stops showing the calculation, so that nobody finds one half deleted
 KEEP_DAYS = int(os.environ.get("MCPLAN_KEEP_DAYS", 0))
 # who answers for the data of the users, shown in the privacy notice. Personal: never in the code
 CONTACT = os.environ.get("MCPLAN_CONTACT", "").strip()

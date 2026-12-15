@@ -56,6 +56,10 @@ storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.
 - `scripts/update_local_data.sh` gira da cron il giorno 1 di ogni mese dalla copia di lavoro, non dal
   container: rifà l'archivio e i siti (`mcplan.prepare`). Dopo aver incrementato `SITES_VERSION` o
   `tilestore.CACHE_VERSION` rilanciare `python -m mcplan.prepare`, altrimenti i riquadri si rifanno uno a uno.
+- Terraform (`infra/`): i comandi si lanciano in `infra/envs/prod` o `infra/envs/dev`, il codice comune è in
+  `infra/modules/`. Dopo aver cambiato un `terraform.tfvars` lanciare `infra/push_tfvars.sh prod|dev`, altrimenti il
+  `plan` di GitHub Actions usa i valori vecchi. Se quel `plan` fallisce con `Permission denied`, il permesso mancante va
+  in `infra/modules/plan_reader/main.tf`, mai il ruolo Viewer (legge i calcoli degli utenti nel bucket `jobs`).
 - Overpass è lento e a volte rifiuta: `osm.py` ha failover tra endpoint, non aggiungere retry aggressivi.
 
 ## Messa in servizio

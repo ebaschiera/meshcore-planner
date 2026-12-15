@@ -8,7 +8,7 @@ locals {
 
   # Who the identity token of IAP is made for. The app refuses tokens made for any other service.
   # Written out, not read from the service: a resource cannot refer to itself
-  iap_audience = "/projects/${data.google_project.this.number}/locations/${var.region}/services/${local.web_name}"
+  iap_audience = "/projects/${var.project_number}/locations/${var.region}/services/${local.web_name}"
 
   # The job writes the state of a calculation and the web app reads it: without this option it could see
   # a copy one minute old. Not needed for the cache, where nothing is followed live
@@ -20,10 +20,9 @@ locals {
 
 # Its own identity, separate from the job's
 resource "google_service_account" "web" {
+  project      = var.project_id
   account_id   = "mcplan-web"
   display_name = "MeshCore planner web app"
-
-  depends_on = [google_project_service.enabled]
 }
 
 # First permission: read and write the files of the calculations, and the repeater map in the cache,
@@ -41,6 +40,7 @@ resource "google_storage_bucket_iam_member" "web" {
 resource "google_cloud_run_v2_job_iam_member" "web" {
   for_each = toset(["roles/run.jobsExecutorWithOverrides", "roles/run.viewer"])
 
+  project  = var.project_id
   name     = google_cloud_run_v2_job.planner.name
   location = google_cloud_run_v2_job.planner.location
   role     = each.value
@@ -48,6 +48,7 @@ resource "google_cloud_run_v2_job_iam_member" "web" {
 }
 
 resource "google_cloud_run_v2_service" "web" {
+  project  = var.project_id
   name     = local.web_name
   location = var.region
   ingress  = "INGRESS_TRAFFIC_ALL" # reachable from the Internet, but IAP answers first
@@ -126,22 +127,24 @@ resource "google_cloud_run_v2_service" "web" {
   }
 
   # It writes in the buckets as soon as it starts
-  depends_on = [google_project_service.enabled, google_storage_bucket_iam_member.web]
+  depends_on = [google_storage_bucket_iam_member.web]
 }
 
 # Only IAP may call the service: a request that avoids it gets a 403. The account is Google's; it is
 # created by hand once (README, stage 3)
 resource "google_cloud_run_v2_service_iam_member" "iap" {
+  project  = var.project_id
   name     = google_cloud_run_v2_service.web.name
   location = google_cloud_run_v2_service.web.location
   role     = "roles/run.invoker"
-  member   = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-iap.iam.gserviceaccount.com"
+  member   = "serviceAccount:service-${var.project_number}@gcp-sa-iap.iam.gserviceaccount.com"
 }
 
 # The invitations: one grant per person. Removing an address from the list takes the access away
 resource "google_iap_web_cloud_run_service_iam_member" "invited" {
   for_each = var.invited_users
 
+  project                = var.project_id
   cloud_run_service_name = google_cloud_run_v2_service.web.name
   location               = google_cloud_run_v2_service.web.location
   role                   = "roles/iap.httpsResourceAccessor"

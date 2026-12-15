@@ -1272,3 +1272,30 @@ Nel job web la verifica solare passa da 18 a 6 s, la ricerca delle catene da 38 
 due scenari e il report del job sono identici byte per byte: motore invariato (5.2). Nel cloud il guadagno non è
 ancora misurato: arriva con la prossima immagine.
 
+
+### 2026-12-15: il codice Terraform diventa due moduli (tappa 5.1)
+
+- Per avere dev e prod con lo stesso codice, `infra/` ora ha due moduli (`project`, `planner`) e una cartella per
+  ambiente; per ora c'è solo `envs/prod`. Dev sarà un progetto GCP separato; GitHub Actions arriverà fino al `plan`, gli
+  `apply` restano a mano.
+- Lo spostamento non ricrea nulla: con i blocchi `moved` il `plan` dice 0 da aggiungere, cambiare e distruggere, 38 risorse
+  spostate nello stato. Motore invariato (5.2).
+
+### 2026-12-15: ambiente dev in un progetto separato (tappa 5.2)
+
+- `meshcore-planner-dev` usa gli stessi moduli di prod, le immagini del registro di prod e lo stesso bucket per lo stato.
+  Fermo non costa nulla: niente dati (si copiano da prod solo per provare un calcolo), niente soft delete, la lettura
+  serale dell'analyzer in pausa, nessun avviso. Web app aperta con il proprio account.
+- L'account di fatturazione accettava 5 progetti: per collegare dev ne è stato scollegato uno non più usato.
+
+### 2026-12-15: GitHub Actions senza chiavi (tappa 5.3)
+
+- Test e `plan` di prod e dev su ogni pull request, immagine nel registro dopo il merge; gli `apply` restano a mano. Le
+  identità si prendono con Workload Identity Federation, solo da questo repository; quella dell'immagine solo da `main`.
+- Il `plan` non usa il ruolo Viewer: dà la lettura di tutti gli oggetti dei bucket, quindi dei calcoli degli utenti. Al suo
+  posto un ruolo con i soli permessi di lettura delle risorse. I valori di `terraform.tfvars` stanno in Secret Manager, e
+  nel log gli indirizzi delle persone sono mascherati.
+- Su una copia pulita del repository due test fallivano: il report leggeva il CSS di Leaflet da `cache/web/`, mai
+  versionato. Ora è in `mcplan/web/`, identico; report invariati, motore invariato (5.2).
+- Sulla PR #5 test e `plan` di prod e dev passano, con `No changes`, al secondo giro: al ruolo di sola lettura mancava un
+  permesso del pool di identità. Nessun indirizzo di persona nel log.
