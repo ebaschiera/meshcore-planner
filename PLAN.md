@@ -1288,7 +1288,7 @@ ancora misurato: arriva con la prossima immagine.
   serale dell'analyzer in pausa, nessun avviso. Web app aperta con il proprio account.
 - L'account di fatturazione accettava 5 progetti: per collegare dev ne è stato scollegato uno non più usato.
 
-### 2026-12-15: GitHub Actions senza chiavi (tappa 5.3, codice pronto)
+### 2026-12-15: GitHub Actions senza chiavi (tappa 5.3)
 
 - Test e `plan` di prod e dev su ogni pull request, immagine nel registro dopo il merge; gli `apply` restano a mano. Le
   identità si prendono con Workload Identity Federation, solo da questo repository; quella dell'immagine solo da `main`.
@@ -1297,4 +1297,5 @@ ancora misurato: arriva con la prossima immagine.
   nel log gli indirizzi delle persone sono mascherati.
 - Su una copia pulita del repository due test fallivano: il report leggeva il CSS di Leaflet da `cache/web/`, mai
   versionato. Ora è in `mcplan/web/`, identico; report invariati, motore invariato (5.2).
-
+- Sulla PR #5 test e `plan` di prod e dev passano, con `No changes`, al secondo giro: al ruolo di sola lettura mancava un
+  permesso del pool di identità. Nessun indirizzo di persona nel log.

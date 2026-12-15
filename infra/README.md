@@ -683,7 +683,7 @@ Decisioni del 2026-12-15:
 |---|---|---|
 | 5.1 | Il codice diventa due moduli; prod li usa, senza ricreare nulla | fatta 2026-12-15 |
 | 5.2 | Il progetto dev, con gli stessi moduli e le immagini di prod | in servizio 2026-12-15 |
-| 5.3 | GitHub Actions senza chiavi (Workload Identity Federation) | codice pronto 2026-12-15 |
+| 5.3 | GitHub Actions senza chiavi (Workload Identity Federation) | in servizio 2026-12-15, immagine dopo il merge |
 
 ## Passo 5.1: i moduli
 
@@ -929,11 +929,16 @@ cd ../..
 
 Poi aprire la pull request del ramo: `ci.yml` parte da solo.
 
+Se la pull request è in conflitto con `main`, GitHub non riesce a preparare il merge di prova e `ci.yml` non parte
+nemmeno, senza dire perché: prima si risolve il conflitto.
+
 - [x] `plan` di prod (18 da aggiungere) e di dev (5), `validate` di tutti e due (2026-12-15).
 - [x] Test su una copia pulita del repository, senza `cache/`: passano dopo aver messo nel repository il CSS di Leaflet
   (`mcplan/web/`), che il report leggeva da `cache/web/` (2026-12-15).
-- [ ] `apply` di prod e dev, segreti caricati.
-- [ ] Sulla pull request `ci.yml` passa: test, e `plan` di prod e dev con `No changes`.
-- [ ] Nel log del `plan` nessun indirizzo di persona.
+- [x] `apply` di prod e dev, segreti caricati e uguali ai file locali (2026-12-15).
+- [x] Sulla pull request (#5) `ci.yml` passa: test, e `plan` di prod e dev con `No changes` (2026-12-15). Il primo giro
+  era fallito sul `plan` di prod: mancava `iam.workloadIdentityPools.getAttestationRules`, che il provider legge insieme
+  al pool. Aggiunto al ruolo, applicato, poi tutto verde.
+- [x] Nel log del `plan` nessun indirizzo di persona: restano solo quelli dei service account (2026-12-15).
 - [ ] Dopo il merge `image.yml` carica un'immagine; il digest va in dev, poi in prod.
 - [ ] Una pull request non riesce a prendere `mcplan-ci-image` (provare da un ramo con `workflow_dispatch` su `image.yml`).
