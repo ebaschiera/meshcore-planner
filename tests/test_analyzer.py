@@ -93,3 +93,18 @@ def test_missing_analyzer_data_is_reported(monkeypatch):
     monkeypatch.setattr(analyzer, "fetch_nodes", lambda: [_node("aaaa", recent)])
     problems = []
     assert set(search.analyzer_activity(None, problems)) == {"aaaaaaaa"} and problems == []
+
+
+def test_forced_refresh_fails_when_nothing_new_is_saved(monkeypatch, tmp_path):
+    """The daily job in the cloud: an error must mark the execution as failed, so that it is repeated."""
+    path = tmp_path / "history.json"
+    monkeypatch.setattr(analyzer, "HISTORY", path)
+    monkeypatch.setattr(analyzer, "fetch_nodes", lambda: [])
+    assert analyzer.main(["--force"]) == 0 and path.exists()
+    assert [p.name for p in tmp_path.iterdir()] == ["history.json"]         # no temporary file left
+
+    def down():
+        raise OSError("unreachable")
+    monkeypatch.setattr(analyzer, "fetch_nodes", down)
+    assert analyzer.main(["--force"]) == 1
+    assert analyzer.main([]) == 0           # recent enough: nothing to do

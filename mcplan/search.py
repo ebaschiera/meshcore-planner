@@ -26,12 +26,14 @@ from . import candidates as cand_mod
 from . import nodes as nodes_mod
 from . import rf as rf_mod
 from .link import Radio, Station, analyze, verdict
+from .observed import bot_time
 
 ROOT = Path(__file__).resolve().parent.parent
 CLASS_RANK = {"reliable": 0, "marginal": 1, "no": 2}
 
 
 BOT_RECENT_DAYS = 7.0   # bot evidence counts only if the bot heard the repeater this recently
+BOT_STALE_DAYS = 2.0    # the bot records something every few hours, and the cloud gets its data once a day
 # A model-only hop between the anchor and the verified network is a node we may have to install if
 # it fails: below this margin it costs PREDICTED_HOP_COST new nodes in the ranking ([backbone]
 # predicted_hop_strong_db / predicted_hop_cost). Bot pairs within 60 km were seen adjacent 42% of
@@ -503,6 +505,8 @@ def known_transmitters(path: Path | None = None) -> list[dict]:
 
 BOT_NO_ACTIVITY = ("dati del bot non disponibili o vuoti (percorsi degli advert): nessun repeater è "
                    "verificato dal bot")
+BOT_STALE = ("dati del bot non aggiornati: dopo 7 giorni senza notizie un repeater non è più verificato dal "
+             "bot, e le catene possono cambiare")
 BOT_NO_PAIRS = ("dati del bot non disponibili o vuoti (repeater adiacenti): le tratte viste nei percorsi "
                 "reali contano come solo previste")
 
@@ -524,17 +528,12 @@ def bot_activity(problems: list | None = None) -> dict[str, tuple[int, int, str]
         return {}
     if not obs.nodes:
         _evidence_problem(problems, BOT_NO_ACTIVITY)
+    last = bot_time(obs.span[1])
+    if obs.nodes and problems is not None and last is not None:
+        age = (datetime.now(timezone.utc) - last).total_seconds() / 86400
+        if age > BOT_STALE_DAYS:
+            problems.append((BOT_STALE, f"ultimo ascolto {obs.span[1][:10]}, {age:.0f} giorni fa"))
     return {k[:8]: (a.rows, len(a.days), a.last) for k, a in obs.nodes.items()}
-
-
-def bot_time(value: str | None) -> datetime | None:
-    """A bot timestamp (naive = the bot's local time) as an aware UTC datetime."""
-    from .observed import BOT_TZ
-    try:
-        t = datetime.fromisoformat(value or "")
-    except ValueError:
-        return None
-    return (t if t.tzinfo else t.replace(tzinfo=BOT_TZ)).astimezone(timezone.utc)
 
 
 def bot_info(act: tuple | None, now: datetime, recent_days: float = BOT_RECENT_DAYS) -> dict:

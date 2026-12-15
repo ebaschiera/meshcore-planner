@@ -7,8 +7,8 @@ Il server di casa resta in servizio: nulla di quanto segue lo tocca.
 |---|---|---|
 | 1 | Progetto, budget, stato remoto, registro delle immagini | fatta 2026-12-13 |
 | 2 | `mcplan.report` come Cloud Run Job con il bucket montato | fatta 2026-12-13 |
-| 3 | Web app su Cloud Run, su invito, che avvia i job | in corso |
-| 4 | Scheduler, segreti, copia del DB del bot | |
+| 3 | Web app su Cloud Run, su invito, che avvia i job | fatta 2026-12-14 |
+| 4 | Copia mensile dei dati, scheduler, segreti, copia del DB del bot | in corso |
 | 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | |
 
 # Tappa 1 — le basi
@@ -233,7 +233,8 @@ fatti con il DB intero.
 **Attenzione:** se una tabella manca il calcolo non si ferma, ma dà un risultato diverso. Senza
 `observed_paths` Santa Fosca perde un repeater della rete (36 invece di 37) e trova 65 catene invece di 51.
 Dal 2026-12-13 il planner lo segnala con `ATTENZIONE` nel log e in testa al report, se la tabella manca o è
-vuota, e fa lo stesso per i dati dell'analyzer. Non si accorge invece di dati parziali o vecchi.
+vuota, e fa lo stesso per i dati dell'analyzer. Dal passo 4.2 segnala anche i dati del bot vecchi di più di 2 giorni. Non
+si accorge invece di dati parziali.
 Ogni modifica all'estratto va quindi verificata confrontando i report, non guardando se il job finisce.
 
 ## 3. Cosa contengono i file
@@ -470,8 +471,9 @@ scripts/upload_cloud_cache.sh gs://meshcore-planner-cache             # interrot
 ```
 
 - `osm_local/meta.json` va per ultimo: dice quale zona copre l'archivio, e un riquadro assente vale come vuoto.
-- I siti pronti scadono dopo 35 giorni: lo script va rilanciato dopo ogni aggiornamento mensile (giorno 1), finché la
-  tappa 4 non lo rende automatico.
+- I siti pronti scadono dopo 35 giorni: lo script va rilanciato dopo ogni aggiornamento mensile (giorno 1). Dal passo
+  4.1 lo fa cron.
+- `solar/` era nel primo caricamento; dal 2026-12-14 non si copia più (passo 4.1).
 
 - [x] Dati caricati (2026-12-13): 23.762 file, nomi e dimensioni uguali a quelli di casa.
 - [x] Santa Fosca di nuovo, con 23.700 file nel bucket (2026-12-14): stesso risultato, 167 s di calcolo contro 140 della
@@ -534,3 +536,130 @@ ricevono le coordinate esatte dei siti e di un arrivo "nodo fisso"; Overpass ric
 Un calcolo alla volta e 10 al giorno per persona, 3 in contemporanea in tutto. Cancellare un calcolo non lo
 restituisce. Si cambiano con `MCPLAN_MAX_ACTIVE_PER_USER`, `MCPLAN_MAX_PER_DAY` e `MCPLAN_MAX_ACTIVE`; in casa non
 valgono.
+
+# Tappa 4 — quello che gira da solo
+
+| Passo | Contenuto | Stato |
+|---|---|---|
+| 4.1 | Copia mensile dei dati, da casa al bucket | pronta 2026-12-14, primo giro automatico il 2027-01-01 |
+| 4.2 | Estratto del database del bot, ogni giorno da casa | in servizio 2026-12-14 |
+| 4.3 | Lettura giornaliera dell'analyzer, con Cloud Scheduler | in servizio 2026-12-14 |
+| 4.4 | Avviso per email quando un aggiornamento si ferma | in servizio 2026-12-14 |
+
+## Passo 4.1: copia mensile dei dati
+
+Deciso il 2026-12-14: i dati si preparano ancora in casa, con cron il giorno 1, e alla fine lo stesso script li copia
+nel bucket. Un job nel cloud dovrebbe scaricare ed elaborare da solo tutti gli estratti di OpenStreetMap.
+
+**L'identità** (`uploader.tf`). In casa `gcloud` è entrato con l'account del proprietario, che può fare tutto. Lo script
+non ne ha bisogno, quindi prende in prestito un service account che scrive solo nel bucket della cache:
+
+- `google_service_account.uploader`: l'identità, senza chiavi. Una chiave è un file che vale finché qualcuno non la
+  revoca; il prestito ("impersonation") dà un permesso che scade dopo un'ora.
+- `google_storage_bucket_iam_member.uploader`: cosa può fare, cioè leggere e scrivere oggetti in un bucket.
+- `google_service_account_iam_member.uploader`: chi può prenderla in prestito, cioè gli account in `data_uploaders`. È un
+  permesso *sul* service account, non *del* service account. Serve anche al proprietario: il suo ruolo non lo comprende.
+
+Protegge da un errore dello script, non da chi entra nel server di casa: lì c'è comunque l'accesso del proprietario.
+
+**`solar/` non si copia.** I nomi di quei file contengono coordinate esatte e il bucket li cancella dopo 120 giorni: una
+copia mensile li rimetterebbe ogni volta. Il cloud scarica quelli che gli servono.
+
+**Cron** (`crontab -e`). Senza le due variabili lo script si ferma ai dati di casa, come prima:
+
+```
+30 0 1 * * MCPLAN_CLOUD_CACHE=gs://BUCKET CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT=EMAIL /percorso/meshcore-planner/scripts/update_local_data.sh
+```
+
+`EMAIL` è l'output `upload_service_account`. L'esito è in `cache/update_local_data.log`. Un riquadro rifatto identico non
+si ricarica, ma la sua data viene aggiornata: conta quella per la scadenza.
+
+- [x] `apply`: 4 risorse create (2026-12-14). Il prestito è diventato attivo dopo qualche minuto: prima Google rispondeva
+  `iam.serviceAccounts.getAccessToken` negato.
+- [x] La copia funziona con l'identità in prestito, che invece non legge i bucket `jobs` e `tfstate` (2026-12-14).
+- [x] Riga di cron aggiornata (2026-12-14). Scrivere il nuovo crontab in un file, confrontarlo e poi installarlo: con
+  `sed … | crontab -` un errore di `sed` installa un crontab vuoto.
+- [ ] Primo aggiornamento automatico, il 2027-01-01: esito 0 nel log, e i riquadri pronti nella web app non calano.
+
+## Passo 4.2: estratto del bot, ogni giorno
+
+Un repeater conta come verificato solo se il bot l'ha sentito negli ultimi 7 giorni. L'estratto caricato a mano il
+2026-12-13 varrebbe quindi fino al 2026-12-20: dopo, nel cloud, nessun repeater sarebbe più verificato dal bot.
+
+`python -m mcplan.botextract` fa l'estratto descritto nella tappa 2. In più toglie la chiave pubblica di chi ha mandato un
+advert se non è un repeater della mappa: può essere un dispositivo personale, e il calcolo non la usa. Se il bot non
+registra nulla da un giorno, o una tabella è vuota, non produce il file e nel bucket resta quello precedente.
+
+**Il permesso** (`uploader_bot` in `uploader.tf`). `mcplan-upload` deve scrivere nel bucket `jobs`, che contiene anche i
+calcoli degli utenti. Il ruolo è lo stesso del bucket della cache, ma con una **condizione**: vale solo per gli oggetti il
+cui nome comincia con `bot/`.
+
+**I segreti** erano previsti in questa tappa, ma per ora nessuna parte ne usa.
+
+**Cron**, una volta al giorno. L'esito è in `cache/upload_bot_data.log`:
+
+```
+15 4 * * * CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT=EMAIL /percorso/meshcore-planner/scripts/upload_bot_data.sh gs://BUCKET
+```
+
+- [x] Report identici, byte per byte, con il database intero e con l'estratto (2026-12-14, i due scenari di Santa Fosca).
+- [x] `apply`: un permesso creato (2026-12-14).
+- [x] `mcplan-upload` scrive `bot/observed.db`; su `out/`, `analyzer/` e `config/` riceve 403 (2026-12-14).
+- [x] Riga di cron aggiunta, e primo invio a mano riuscito (2026-12-14).
+- [x] Primo invio automatico: esito 0 nel log, alle 04:15 UTC del 2026-12-15.
+- [x] Avviso sui dati vecchi in servizio, con l'immagine `tappa43` (2026-12-14).
+
+## Passo 4.3: lettura giornaliera dell'analyzer
+
+Lontano dal bot un repeater conta come verificato se l'analyzer MeshCore Italia l'ha sentito in 3 giorni su 7. L'elenco
+dice solo quando è stato sentito l'ultima volta, quindi i giorni si conoscono solo leggendolo ogni giorno. In casa lo fa
+la web app; nel cloud avveniva solo con un calcolo: del 2026-12-13 risultavano 713 repeater sentiti, in casa 797.
+
+In `analyzer.tf`:
+
+- `google_cloud_run_v2_job.analyzer`: un job piccolo (1 vCPU, 512 MiB) con la stessa immagine. Esce con errore se non ha
+  salvato dati nuovi, così Cloud Run lo ripete, al massimo due volte.
+- `google_cloud_scheduler_job.analyzer`: il cron di Google. Chiama l'API di Cloud Run ogni giorno alle 23:30 UTC: a fine
+  giornata chi è stato sentito oggi ha ancora oggi come ultima data. Leggendo al mattino si perderebbe il giorno prima
+  per chi è già stato risentito.
+- `google_service_account.scheduler`: l'identità con cui chiama. Può solo avviare quel job, senza cambiarne gli argomenti.
+
+Se la lettura cade insieme a un calcolo nessuno dei due file si rovina, e i due hanno letto lo stesso elenco.
+
+**Costo:** i primi 3 job di Cloud Scheduler sono gratuiti per account di fatturazione, poi 0,10 $ al mese l'uno. Anche
+contando un minuto a esecuzione, il job usa 1.800 vCPU-secondi al mese, sotto l'1% della quota gratuita.
+
+- [x] `apply`: 5 risorse create (API, job, identità, permesso, pianificazione) e 2 modificate (immagine `tappa43`), poi
+  `No changes` (2026-12-14).
+- [x] Avvio a mano dallo scheduler: esecuzione riuscita in 18 s, storico aggiornato; 919 repeater sentiti in almeno 3
+  giorni su 7, in casa 921 (2026-12-14).
+- [x] Primo avvio automatico, il 2026-12-14 alle 23:30 UTC: riuscito al primo tentativo, "dati di casa aggiornati".
+
+## Passo 4.4: avviso per email
+
+Se un aggiornamento si ferma non si rompe nulla: i calcoli vanno avanti con dati vecchi. Per accorgersene il job
+dell'analyzer, dopo la lettura, controlla anche i dati mandati da casa (`mcplan/watch.py`):
+
+- estratto del bot: errore se l'ultimo ascolto ha più di 30 ore, cioè se un invio è saltato;
+- siti pronti: errore se più del 10% ha oltre 32 giorni, cioè se è saltato l'aggiornamento mensile. Restano due giorni
+  prima che scadano.
+
+Il job scrive l'errore nel log e un avviso di Cloud Monitoring (`alerts.tf`) manda l'email a `alert_email`, che sta in
+`terraform.tfvars`. Lo stesso avviso scatta se la lettura dell'analyzer fallisce o se lo scheduler non riesce ad avviare
+il job: al massimo un'email al giorno. Resta scoperto un caso: la pianificazione cancellata o in pausa.
+
+È un avviso solo, perché dal 2027-09-01 Google ne farà pagare circa 0,35 $ al mese l'uno (pagina dei prezzi letta il
+2026-12-14; la data è già stata rimandata più volte).
+
+- [x] `apply`: 3 risorse create (API, indirizzo, avviso) e 3 modificate (immagine `tappa44`, e il job che ora legge anche la
+  cache), poi `No changes` (2026-12-14).
+- [x] Esecuzione normale: "dati di casa aggiornati" nel log, nessuna segnalazione.
+- [x] Esecuzione con un estratto che non esiste: segnalazione aperta 53 s dopo l'errore. Un primo errore, 3 minuti dopo la
+  creazione dell'avviso, non l'aveva aperta: un avviso nuovo va provato dopo qualche minuto.
+- [x] Email arrivata (2026-12-14).
+
+Per ripetere la prova (l'impostazione vale solo per quella esecuzione):
+
+```bash
+gcloud run jobs execute mcplan-analyzer --region europe-west1 --update-env-vars MCPLAN_BOT_DB=/app/jobs/bot/prova.db --wait
+```

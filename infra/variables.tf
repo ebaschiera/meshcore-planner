@@ -35,7 +35,7 @@ variable "budget_amount" {
 variable "image_digest" {
   description = "Digest of the planner image to run, printed at the end of `docker push`."
   type        = string
-  default     = "sha256:952b6cd288c2e12ca04e3b7f92f1895a6e8f08095c8449ef92eb9ed518b37e8b" # tappa36
+  default     = "sha256:082690a4e61a134620f21ad6f973c1f15809c419c6605956a08e7d5b81b3a723" # tappa44
 
   validation {
     condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
@@ -56,6 +56,17 @@ variable "invited_users" {
   }
 }
 
+variable "data_uploaders" {
+  description = "Google accounts allowed to copy the monthly map data to the cache bucket, as lower-case email addresses."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for u in var.data_uploaders : can(regex("^[^@\\sA-Z]+@[^@\\sA-Z]+\\.[^@\\sA-Z]+$", u))])
+    error_message = "Every uploader must be a lower-case email address, without \"user:\"."
+  }
+}
+
 variable "keep_days" {
   description = "Days after which a calculation, shared or not, is deleted. The profile of a user goes the same time after their last calculation."
   type        = number
@@ -71,6 +82,12 @@ variable "keep_days" {
 # Personal data: in terraform.tfvars, never here
 variable "privacy_contact" {
   description = "Who answers for the data of the users and how to reach them, shown in the privacy notice."
+  type        = string
+  default     = ""
+}
+
+variable "alert_email" {
+  description = "Where to write when an automatic update stops. Empty: nobody is told."
   type        = string
   default     = ""
 }

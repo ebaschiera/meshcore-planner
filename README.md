@@ -250,6 +250,7 @@ Aggiornamento automatico, nel crontab dell'utente sull'host (non nel container):
 ```
 
 Scrive in `cache/update_local_data.log`. Se uno scaricamento fallisce resta in uso l'archivio precedente.
+Con `MCPLAN_CLOUD_CACHE` copia poi i dati nel cloud (passo 4.1 di [infra/README.md](infra/README.md)).
 
 ## Installazione
 
@@ -382,7 +383,7 @@ mcplan/
   negatives.py     negativi deboli dal bot, capacità discriminante
   measurements.py  validazione delle misure sul campo
   fieldbot.py      estrazione dal DB del bot di una prova sul campo in solitaria
-scripts/           aggiornamento mensile dei dati locali (cron)
+scripts/           aggiornamento mensile dei dati locali e invio dei dati al cloud (cron)
 config/            scenari TOML e trasmettitori verificati (transmitters.toml)
 data/              misure e risultati di taratura versionati
 tests/             pytest (senza rete: le sorgenti esterne sono simulate)

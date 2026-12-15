@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Copy the local map data to the cache bucket of the cloud planner. Run by hand from the host, the first
-# time and after every monthly refresh (prepared sites expire after 35 days).
+# Copy the local map data to the cache bucket of the cloud planner. update_local_data.sh runs it after
+# every monthly refresh (prepared sites expire after 35 days); by hand the first time, or after a failure.
 #
 #   scripts/upload_cloud_cache.sh gs://BUCKET --dry-run    list what would be copied
 #   scripts/upload_cloud_cache.sh gs://BUCKET              copy; interrupted, it goes on where it was
 #
 # Only what a calculation reads: not the OpenStreetMap extracts (osm_pbf), the Overpass answers (osm, they
 # expire after 30 days), the analyzer samples, or nodes.json, which the cloud downloads by itself.
-# Nothing is deleted from the bucket.
+# Not solar either: its file names hold exact coordinates, also of the arrivals chosen at home, and a
+# monthly copy would bring back what the bucket deletes. Nothing is deleted from the bucket.
+#
+# gcloud uses the account logged in on the host, or the service account named in
+# CLOUDSDK_AUTH_IMPERSONATE_SERVICE_ACCOUNT, which can write to this bucket only (infra/uploader.tf).
 set -euo pipefail
 
 BUCKET="${1:-}"
@@ -28,7 +32,7 @@ flock -n 9 || { echo "aggiornamento mensile in corso: riprovare quando ha finito
 SITES="$(.venv/bin/python -c 'from mcplan import tilestore
 print(f"sites/{tilestore.SITES_FOLDER}")')"
 
-for dir in "$SITES" dem landcover solar osm_local dem_fine; do
+for dir in "$SITES" dem landcover osm_local dem_fine; do
     [[ -d "cache/$dir" ]] || { echo "manca cache/$dir" >&2; exit 1; }
     echo "== $dir ($(du -sh "cache/$dir" | cut -f1))"
     gcloud storage rsync -r "${DRY[@]}" --exclude='.*\.(part|tmp)$|^meta\.json$' "cache/$dir" "$BUCKET/$dir"

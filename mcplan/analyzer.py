@@ -18,9 +18,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from .files import replacing
 
 ROOT = Path(__file__).resolve().parent.parent
 URL = "https://analyzer.meshcoreitalia.it/api/nodes?limit=10000&sortBy=lastSeen"
@@ -53,8 +56,8 @@ def load(path: Path | None = None) -> dict:
     path = path or HISTORY
     try:
         return json.loads(path.read_text())
-    except (OSError, ValueError):
-        return {"fetched": None, "nodes": {}}
+    except (FileNotFoundError, ValueError):     # another error must not pass for an empty history: the
+        return {"fetched": None, "nodes": {}}   # next save would wipe the days collected so far
 
 
 def record(history: dict, nodes: list[dict], fetched: datetime | None = None) -> dict:
@@ -88,10 +91,8 @@ def record(history: dict, nodes: list[dict], fetched: datetime | None = None) ->
 
 def save(history: dict, path: Path | None = None) -> None:
     path = path or HISTORY
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".part")
-    tmp.write_text(json.dumps(history, separators=(",", ":")))
-    tmp.replace(path)
+    with replacing(path) as tmp:        # a calculation and the daily reading may write at the same time
+        tmp.write_text(json.dumps(history, separators=(",", ":")))
 
 
 def refresh(max_age_h: float = MAX_AGE_H, path: Path | None = None, log=None) -> dict:
@@ -134,17 +135,21 @@ def activity(history: dict, now: datetime | None = None,
     return out
 
 
-def main() -> None:
+def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Aggiorna lo storico dei repeater sentiti dall'analyzer")
     ap.add_argument("--force", action="store_true", help="scarica anche se lo storico è recente")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    start = _now()
     h = refresh(0 if args.force else MAX_AGE_H, log=print)
     from .negatives import MIN_DAYS
     act = activity(h)
     print(f"storico: {HISTORY} (ultimo aggiornamento {h.get('fetched')})")
     print(f"repeater sentiti negli ultimi 7 giorni: {len(act)}, "
           f"in almeno {MIN_DAYS} giorni: {sum(a['days'] >= MIN_DAYS for a in act.values())}")
+    # what is on disk, not what is in memory: for the daily job a reading not saved is a failure
+    saved = _time(load().get("fetched"))
+    return 1 if args.force and (saved is None or saved < start) else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

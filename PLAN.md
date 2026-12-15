@@ -1217,3 +1217,31 @@ rispondeva. Estratti tutti aggiornati al 2026-12-12.
 - L'elenco dei riquadri pronti, su un server appena avviato, impiega ora 0,6-0,8 s nel cloud (erano 16).
 - Il dominio proprio è rimandato: il collegamento diretto a Cloud Run è in anteprima e Google non dice se funziona con
   IAP; il bilanciatore costa circa 16,60 € al mese. Meglio un dominio dedicato al planner.
+
+### 2026-12-14: copia mensile dei dati nel cloud
+
+- Dopo l'aggiornamento del giorno 1, `scripts/update_local_data.sh` copia i dati nel bucket (`MCPLAN_CLOUD_CACHE` nella
+  riga di cron). Usa un service account senza chiavi che scrive solo nel bucket della cache.
+- `solar/` non si copia più: i nomi dei file contengono coordinate esatte, e la copia mensile avrebbe rimesso ciò che il
+  bucket cancella dopo 120 giorni.
+- Copia provata a mano con la nuova identità; il primo giro automatico è il 2027-01-01. Motore invariato (5.2).
+
+### 2026-12-14: dati del bot nel cloud, ogni giorno
+
+- `mcplan.botextract` prepara l'estratto del database del bot (0,5 MB su 38) e `scripts/upload_bot_data.sh` lo carica. Non
+  escono di casa messaggi, chiavi dei canali e chiavi pubbliche dei nodi che non sono repeater della mappa.
+- Santa Fosca, i due scenari: report identici con il database intero e con l'estratto.
+- Nuovo avviso nel log e nel report quando il bot non registra nulla da più di 2 giorni: prima i dati vecchi cambiavano le
+  catene senza dirlo. Motore invariato (5.2): la ricerca è la stessa.
+
+### 2026-12-14: lettura giornaliera dell'analyzer nel cloud
+
+- Nel cloud l'elenco dell'analyzer si leggeva solo con un calcolo, e si perdevano giorni: del 2026-12-13 risultavano 713
+  repeater sentiti, in casa 797. Ora c'è un job avviato ogni giorno da Cloud Scheduler (`infra/analyzer.tf`).
+- Un errore nel leggere lo storico non passa più per uno storico vuoto: il salvataggio successivo avrebbe cancellato i
+  giorni raccolti. Motore invariato (5.2).
+
+### 2026-12-14: avviso quando un aggiornamento del cloud si ferma
+
+- Ogni sera il job dell'analyzer controlla anche l'età dell'estratto del bot e dei siti pronti (`mcplan/watch.py`). Se sono
+  vecchi scrive un errore nel log, e Google Cloud manda un'email. Motore invariato (5.2).

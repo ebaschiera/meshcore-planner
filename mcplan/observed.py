@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import os
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -17,6 +18,15 @@ BOT_DB = Path(os.environ.get("MCPLAN_BOT_DB",
                            Path.home() / "docker/meshcore-bot/data/databases/meshcore_bot.db"))
 # the bot stores naive local timestamps (its container runs with TZ=Europe/Rome)
 BOT_TZ = ZoneInfo(os.environ.get("MCPLAN_BOT_TZ", "Europe/Rome"))
+
+
+def bot_time(value: str | None) -> datetime | None:
+    """A bot timestamp (naive = the bot's local time) as an aware UTC datetime."""
+    try:
+        t = datetime.fromisoformat(value or "")
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=BOT_TZ)).astimezone(timezone.utc)
 
 
 def _km(a, b):

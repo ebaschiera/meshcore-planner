@@ -22,3 +22,8 @@ output "web_url" {
   description = "Address of the web app."
   value       = google_cloud_run_v2_service.web.uri
 }
+
+output "upload_service_account" {
+  description = "Identity the home server borrows to copy the monthly map data."
+  value       = google_service_account.uploader.email
+}
