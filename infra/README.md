@@ -973,7 +973,9 @@ con un cookie, login dentro l'app) chiedevano di riscrivere `auth.py` e di difen
 - **Condividere crea un link**, `/?calcolo=ID&chiave=CHIAVE`, con 128 bit casuali in `sharing.json`. Prima un
   calcolo condiviso compariva nell'elenco di tutti gli invitati: con chiunque dentro sarebbe diventato una vetrina
   pubblica di coordinate, spesso di case.
-- Chi apre il link ritrova il calcolo in "Aperti da un link". L'elenco sta in `out/users/<uid>.opened.json`, accanto
+- Un link valido porta dritto al report (redirezione 303 da `/`); uno non valido apre la pagina, che lo dice in cima.
+  La prima versione mostrava il calcolo in un riquadro della pagina, ma un calcolo in corso dello stesso utente lo
+  sovrascriveva subito (prova in dev del 2026-12-16). Chi apre il link ritrova poi il calcolo in "Aperti da un link". L'elenco sta in `out/users/<uid>.opened.json`, accanto
   al profilo ma in un file a parte: aprire un link non deve allungare la vita dell'indirizzo email (passo 3.6).
 - **Rendere privato uccide il link.** Una nuova condivisione crea un'altra chiave, e anche chi aveva aperto il
   vecchio link non vede più il calcolo. Condividere un calcolo già condiviso tiene la stessa chiave.
@@ -986,8 +988,9 @@ con un cookie, login dentro l'app) chiedevano di riscrivere `auth.py` e di difen
 - L'informativa dice se il servizio è su invito o aperto (`MCPLAN_OPEN_TO_ALL`). Il testo è cambiato: va riletto.
 
 Il link porta la chiave nella query, non dopo `#`: IAP fa passare il visitatore dal login di Google, e lì un
-frammento può perdersi. Quindi la chiave finisce nei log delle richieste (30 giorni), che legge solo il gestore. La
-pagina la toglie subito dalla barra degli indirizzi.
+frammento può perdersi. IAP la conserva in un cookie durante il login e la restituisce dopo. Quindi la chiave finisce
+nei log delle richieste (30 giorni), che legge solo il gestore. La redirezione al report la toglie dalla barra degli
+indirizzi.
 
 ## Passo 6.2: prova in dev
 

@@ -28,7 +28,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .antennas import resolve as resolve_antenna
@@ -482,7 +482,15 @@ def _analyzer_refresher():
 
 # ---------- API ----------
 @app.get("/", response_class=HTMLResponse)
-def index():
+def index(calcolo: str = "", chiave: str = "", user: auth.User = Depends(auth.current_user)):
+    """The app, or a sharing link (/?calcolo=ID&chiave=KEY): a good one goes straight to the report, and
+    the key leaves the address bar. A bad one gets the page, which says so."""
+    if calcolo and chiave:
+        try:
+            _open(calcolo, chiave[:64], user)
+            return RedirectResponse(f"/r/{calcolo}", status_code=303)
+        except HTTPException:
+            pass
     return (WEB / "index.html").read_text().replace("__ENGINE__", ENGINE_VERSION)
 
 
@@ -627,12 +635,16 @@ class Opening(BaseModel):
 def open_job(jid: str, p: Opening, user: auth.User = Depends(auth.current_user)):
     """Open a sharing link: from then on the calculation is in the user's list, while it stays shared
     with that key. A wrong key gets the same answer as a calculation that does not exist."""
+    return _view(_open(jid, p.key, user), user)
+
+
+def _open(jid: str, key: str, user: auth.User) -> dict:
     st = _state(jid)
     if _owner(st) != user.uid:
-        if not (st.get("shared") and hmac.compare_digest(p.key.encode(), st["key"].encode())):
+        if not (st.get("shared") and hmac.compare_digest(key.encode(), st["key"].encode())):
             raise HTTPException(404, "calcolo non trovato")
         _remember_opened(user, jid, st["key"])
-    return _view(st, user)
+    return st
 
 
 @app.delete("/api/jobs/{jid}")
