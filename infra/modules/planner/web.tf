@@ -1,4 +1,4 @@
-# The web app, reachable only by invited people. It shows the pages and starts the job of job.tf for each
+# The web app, reachable only by invited people, or by every Google account (open_to_all_google_accounts). It shows the pages and starts the job of job.tf for each
 # calculation: the planner never runs here.
 
 locals {
@@ -53,7 +53,7 @@ resource "google_cloud_run_v2_service" "web" {
   location = var.region
   ingress  = "INGRESS_TRAFFIC_ALL" # reachable from the Internet, but IAP answers first
 
-  # Identity-Aware Proxy: Google asks who the visitor is, and lets only invited people reach the app
+  # Identity-Aware Proxy: Google asks who the visitor is, and lets only those allowed reach the app
   iap_enabled = true
 
   deletion_protection = false # holds no data
@@ -95,7 +95,10 @@ resource "google_cloud_run_v2_service" "web" {
           MCPLAN_OUT          = "${local.jobs_dir}/out" # the same folder as the job
           MCPLAN_CONTACT      = var.privacy_contact
           MCPLAN_KEEP_DAYS    = var.keep_days # the same number as the rule of the bucket
-          TZ                  = "Europe/Rome"
+          # the cap of the whole service; the privacy notice says who may enter
+          MCPLAN_MAX_TOTAL_PER_DAY = var.max_total_per_day
+          MCPLAN_OPEN_TO_ALL       = var.open_to_all_google_accounts ? "1" : "0"
+          TZ                       = "Europe/Rome"
         }
         content {
           name  = env.key
@@ -149,4 +152,16 @@ resource "google_iap_web_cloud_run_service_iam_member" "invited" {
   location               = google_cloud_run_v2_service.web.location
   role                   = "roles/iap.httpsResourceAccessor"
   member                 = "user:${each.value}"
+}
+
+# Open access: anyone signed in with a Google account. Not allUsers: the app needs to know who is who, for
+# the owner of a calculation and the limits per person. count makes the grant exist or not
+resource "google_iap_web_cloud_run_service_iam_member" "everyone" {
+  count = var.open_to_all_google_accounts ? 1 : 0
+
+  project                = var.project_id
+  cloud_run_service_name = google_cloud_run_v2_service.web.name
+  location               = google_cloud_run_v2_service.web.location
+  role                   = "roles/iap.httpsResourceAccessor"
+  member                 = "allAuthenticatedUsers"
 }

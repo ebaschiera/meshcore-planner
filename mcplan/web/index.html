@@ -200,11 +200,11 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
       <div class="jobs" id="jobs"><p class="muted" style="margin:0">Nessun calcolo ancora.</p></div>
     </div>
     <div id="others" style="display:grid;gap:10px" hidden>
-      <h2>Condivisi dagli altri</h2>
+      <h2>Aperti da un link</h2>
       <div class="jobs" id="shared-jobs"></div>
     </div>
     <form id="me" hidden>
-      <label>Il tuo nome, visto dagli altri nei calcoli che condividi
+      <label>Il tuo nome, visto da chi apre i link dei calcoli che condividi
         <input id="me-name" maxlength="40" placeholder="per esempio il tuo nominativo" autocomplete="off"></label>
       <button type="submit">Salva il nome</button>
       <span class="hint" id="me-msg" role="status"></span>
@@ -556,6 +556,7 @@ function jobCard(j) {
     const busy = ["queued", "running"].includes(j.status);
     const own = !j.mine ? "" : busy ? `<button type="button" data-follow="${j.id}">Segui</button>`
       : (ME.multi && (j.shared || j.status === "done") ? `<button type="button" data-share="${j.id}" data-on="${j.shared ? 1 : 0}">${j.shared ? "Rendi privato" : "Condividi"}</button>` : "")
+        + (j.link ? `<button type="button" data-link="${esc(j.link)}">Copia il link</button>` : "")
         + `<button type="button" data-del="${j.id}">Elimina</button>`;
     return `<div class="job"><div class="top"><b>${esc(jobTitle(j))}${j.discreet ? " · discreto" : ""}</b><span class="pill ${cls}">${lab}</span></div>
       <span class="muted" style="font-size:.78rem">${j.mine ? (j.shared ? `<b class="warn">condiviso</b> · ` : "") : `di ${esc(j.by)} · `}${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}${engineNote(j)}${j.expires ? ` · si cancella il ${esc(j.expires)}` : ""}</span>${sum}
@@ -566,12 +567,16 @@ function jobCard(j) {
 for (const box of ["#jobs", "#shared-jobs"]) $(box).addEventListener("click", async ev => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.follow) follow(b.dataset.follow);
+  if (b.dataset.link) copyLink(b.dataset.link);
   if (b.dataset.share) {
     const on = b.dataset.on !== "1";
-    if (on && !confirm("Condividere questo calcolo?\n\nTutti gli utenti invitati potranno aprire il report e vedere le coordinate esatte di partenza e arrivo. Se uno dei due punti è casa tua, vedranno dove abiti.\n\n"
-      + (ME.name ? `Comparirà con il nome “${ME.name}”.` : "Comparirà senza nome: puoi sceglierne uno in fondo alla pagina.") + " Puoi renderlo di nuovo privato quando vuoi.")) return;
-    try { await api(`/api/jobs/${b.dataset.share}/shared`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({shared: on})}); }
-    catch (e) { alert("Non riuscito: " + e.message); }
+    if (on && !confirm("Condividere questo calcolo?\n\nRiceverai un link: chi lo apre potrà vedere il report e le coordinate esatte di partenza e arrivo, e potrà passarlo ad altri. Se uno dei due punti è casa tua, vedranno dove abiti.\n\n"
+      + (ME.name ? `Comparirà con il nome “${ME.name}”.` : "Comparirà senza nome: puoi sceglierne uno in fondo alla pagina.")
+      + " Puoi renderlo di nuovo privato quando vuoi: il link smette di funzionare, e una nuova condivisione ne crea un altro.")) return;
+    try {
+      const j = await api(`/api/jobs/${b.dataset.share}/shared`, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({shared: on})});
+      if (j.link) await copyLink(j.link);
+    } catch (e) { alert("Non riuscito: " + e.message); }
     loadJobs();
   }
   if (b.dataset.del) {
@@ -600,13 +605,37 @@ for (const box of ["#jobs", "#shared-jobs"]) $(box).addEventListener("click", as
     if (source) map.fitBounds([source.getLatLng(), target.getLatLng()], {padding: [24, 24], maxZoom: 13});
   }
 });
+async function copyLink(path) {
+  const url = location.origin + path;
+  try { await navigator.clipboard.writeText(url); alert("Link copiato: mandalo a chi vuoi.\n\n" + url); }
+  catch { prompt("Copia il link e mandalo a chi vuoi:", url); }
+}
+// a sharing link: /?calcolo=ID&chiave=KEY. Opened once, the calculation stays in the list
+let fromLink = false;
+async function openLink() {
+  const q = new URLSearchParams(location.search), id = q.get("calcolo"), key = q.get("chiave");
+  if (!id || !key) return;
+  fromLink = true;
+  history.replaceState(null, "", location.pathname);          // the key out of the address bar
+  try {
+    const j = await api(`/api/jobs/${encodeURIComponent(id)}/open`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({key})});
+    if (Number.isFinite(j.lat)) map.setView([j.lat, j.lon], 10);
+    $("#current").hidden = false;
+    $("#current").innerHTML = `<div class="card"><h2>${esc(jobTitle(j))}</h2>
+      <p class="muted" style="margin:0">${j.mine ? "È un tuo calcolo." : `Condiviso da ${esc(j.by)}: lo ritrovi in “Aperti da un link”.`}</p>
+      ${j.status === "done" ? `<a class="btn" style="justify-self:start" href="/r/${esc(j.id)}" target="_blank" rel="noopener">Apri il report</a>` : ""}</div>`;
+  } catch (e) {
+    $("#current").hidden = false;
+    $("#current").innerHTML = `<p class="bad" style="margin:0">Link non valido: il calcolo non esiste più, oppure chi l’ha fatto l’ha reso privato.</p>`;
+  }
+}
 loadReady();
-loadJobs().then(async () => {
+openLink().then(loadJobs).then(async () => {
   try {
     const l = await api("/api/jobs");
     const r = l.find(j => j.mine && ["queued", "running"].includes(j.status)); if (r) follow(r.id);
     // start where the user's last calculation was (or the last shared one), not on a fixed region
-    if (!target && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
+    if (!target && !fromLink && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
   } catch {}
 });
 </script>

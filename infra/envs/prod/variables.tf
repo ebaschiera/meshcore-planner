@@ -48,6 +48,18 @@ variable "data_uploaders" {
   default     = []
 }
 
+variable "open_to_all_google_accounts" {
+  description = "Let every Google account use the web app, not only the invited ones."
+  type        = bool
+  default     = false
+}
+
+variable "max_total_per_day" {
+  description = "Calculations started in a day by all the users together, 0 = no limit."
+  type        = number
+  default     = 30
+}
+
 variable "keep_days" {
   description = "Days after which a calculation, shared or not, is deleted. The profile of a user goes the same time after their last calculation."
   type        = number

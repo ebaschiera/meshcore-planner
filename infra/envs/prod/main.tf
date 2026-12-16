@@ -17,6 +17,10 @@ module "planner" {
   project_number = module.project.number
   region         = var.region
 
+  # Who may enter besides the invited, and how many calculations a day for everybody (tappa 6)
+  open_to_all_google_accounts = var.open_to_all_google_accounts
+  max_total_per_day           = var.max_total_per_day
+
   image = "${var.region}-docker.pkg.dev/${module.project.project_id}/${google_artifact_registry_repository.images.repository_id}/mcplan@${var.image_digest}"
 
   invited_users   = var.invited_users
