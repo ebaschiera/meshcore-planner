@@ -1321,3 +1321,35 @@ GitHub Actions (`ad03989`) cambia solo da dove il report legge il CSS di Leaflet
   da gcsfuse (da verificare). Con il rilievo ombreggiato, che rilegge il terreno su tutta la zona, fanno circa 40 s dei 108.
 - Le fasi di solo calcolo sono circa 1,5 volte più lente che in casa: CPU più lente.
 
+### 2026-12-16: terreno letto da una cache di gcsfuse nel cloud
+
+Il 2026-12-15 una traccia dei file aperti da un calcolo in casa ha confermato il sospetto: le fasi lente nel cloud sono
+quelle che aprono per la prima volta i riquadri del terreno. I `.npy` si leggono a piccoli pezzi tramite memory map, e
+attraverso gcsfuse ogni pezzo è una richiesta al bucket. Un calcolo Santa Fosca legge 1,25 GB: 593 MB di terreno (12
+riquadri), 469 MB di GeoTIFF aperti solo per la georeferenziazione, circa 190 MB di altri file.
+
+- Il job di calcolo monta il bucket `cache` con la cache dei file di gcsfuse, 2 GB in un volume in memoria: un file letto
+  a pezzi si scarica intero, in parallelo. Memoria del job da 4096 a 6400 MiB; il limite del planner resta 4096 (PR #8).
+- `dem._tile` tiene la georeferenziazione in un `.geo.json` accanto al `.npy` e non apre più il GeoTIFF: la cache lo
+  avrebbe scaricato intero per quattro numeri. In casa testo, GeoJSON e HTML dei due scenari Santa Fosca restano
+  identici byte per byte. Motore invariato (5.2).
+- In servizio con l'immagine `d8f63c4`, prima in dev (montaggio provato con un calcolo inesistente) poi in prod.
+
+Santa Fosca da Mirano nel cloud, stessa catena e stesso margine (16,6 dB). Il primo calcolo ha scritto i `.geo.json` dei
+12 riquadri, il secondo li ha usati: nessuna differenza misurabile.
+
+| Fase | 2026-12-15 | Primo calcolo | Secondo calcolo |
+|---|---|---|---|
+| Mappa dei nodi | 2 s | 2 s | 2 s |
+| Primi link (rete di partenza, verso l'arrivo) | 32 s | 7 s | 5 s |
+| Siti nuovi | 4 s | 2 s | 2 s |
+| Link verso i siti nuovi (27 mila) | 10 s | 7 s | 9 s |
+| Espansione a 3 relay (96 mila link) | 24 s | 18 s | 25 s |
+| Verifica solare | 10 s | 11 s | 10 s |
+| Rilievo ombreggiato e report | circa 15 s | circa 16 s | circa 10 s |
+| **Totale** | **108 s** | **71 s** | **71 s** |
+
+Il guadagno viene quasi tutto dai primi link. Ogni esecuzione è una macchina nuova, quindi la cache parte vuota ogni volta:
+quei 5-7 s sono il download dei riquadri. Dalla richiesta all'avvio passano ancora 18 s. Il resto del distacco da casa (37 s)
+è calcolo su CPU più lente: espansione, verifica solare e rilievo.
+

@@ -26,7 +26,7 @@ variable "budget_amount" {
 variable "image_digest" {
   description = "Digest of the planner image to run, printed at the end of `docker push`."
   type        = string
-  default     = "sha256:6578225854083aa7c1cd69c39e8eed8394ca6dd8a8a6f440bb24f92f531f15af" # ad03989, first built by image.yml
+  default     = "sha256:d2468e62c824c5133d8e6eb8db9e56a782b40c4ce49d7bf76fdf1a677e1a56d4" # d8f63c4, gcsfuse file cache (PR #8)
 
   validation {
     condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
