@@ -37,6 +37,23 @@ variable "invited_users" {
   }
 }
 
+variable "open_to_all_google_accounts" {
+  description = "Let every Google account use the web app, not only the invited ones. The invitations stay, and count again when this is turned off."
+  type        = bool
+  default     = false
+}
+
+variable "max_total_per_day" {
+  description = "Calculations started in a day by all the users together, 0 = no limit. With open access, the cap on what the jobs cost in a day."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.max_total_per_day >= 0 && floor(var.max_total_per_day) == var.max_total_per_day
+    error_message = "max_total_per_day must be a whole number, 0 or more."
+  }
+}
+
 variable "data_uploaders" {
   description = "Google accounts allowed to copy data from the home server, as lower-case email addresses."
   type        = set(string)

@@ -321,8 +321,9 @@ In produzione gira in Docker (`Dockerfile` nel repository; compose fuori dal rep
 fuori dalla rete locale senza un proxy con autenticazione davanti.
 
 Con più utenti l'app sta dietro IAP di Google Cloud e si accende `MCPLAN_IAP_AUDIENCE`: ogni calcolo ha un
-proprietario, nasce privato e si può condividere con gli altri utenti, con limiti per persona. Regole e
-variabili in [infra/README.md](infra/README.md).
+proprietario, nasce privato e si condivide con un link segreto, con limiti per persona e per tutto il servizio.
+Si entra su invito oppure, con `open_to_all_google_accounts`, con qualunque account Google. Regole e variabili in
+[infra/README.md](infra/README.md).
 
 ## Configurazione di uno scenario
 

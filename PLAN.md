@@ -1353,3 +1353,16 @@ Il guadagno viene quasi tutto dai primi link. Ogni esecuzione è una macchina nu
 quei 5-7 s sono il download dei riquadri. Dalla richiesta all'avvio passano ancora 18 s. Il resto del distacco da casa (37 s)
 è calcolo su CPU più lente: espansione, verifica solare e rilievo.
 
+### 2026-12-16: la web app si prepara ad aprirsi a ogni account Google
+
+Deciso di aprire il servizio a chiunque abbia un account Google invece di passare all'accesso anonimo: IAP accetta
+`allAuthenticatedUsers`, e proprietario dei calcoli e limiti per persona restano come sono.
+
+- La condivisione diventa un link con una chiave segreta (`/?calcolo=ID&chiave=…`). Prima un calcolo condiviso compariva
+  a tutti gli invitati: aperto il servizio, sarebbe stato visibile a chiunque, con le coordinate di partenza e arrivo.
+  Reso privato, il link muore; una nuova condivisione ne crea un altro. I calcoli condivisi prima tornano privati.
+- Tetto giornaliero per tutto il servizio (`max_total_per_day`, 30 di default) accanto ai limiti per persona.
+- In Terraform `open_to_all_google_accounts` (spento di default) aggiunge il permesso a `allAuthenticatedUsers`.
+- Informativa aggiornata: chi riceve il link vede il calcolo, e il servizio dice se è su invito o aperto.
+
+Motore invariato (5.2): nessuna catena cambia. 222 test passano. Prossimi passi in `infra/README.md`, tappa 6.

@@ -10,6 +10,7 @@ Il server di casa resta in servizio: nulla di quanto segue lo tocca.
 | 3 | Web app su Cloud Run, su invito, che avvia i job | fatta 2026-12-14 |
 | 4 | Copia mensile dei dati, scheduler, segreti, copia del DB del bot | in corso |
 | 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | fatta 2026-12-15 |
+| 6 | Aperta a ogni account Google, condivisione con un link | codice pronto 2026-12-16 |
 
 Dal passo 5.1 (2026-12-15) i comandi `terraform` si lanciano in `infra/envs/prod`, e i file citati nelle tappe 1-4 sono
 in `infra/modules/` o in `infra/envs/prod/` (struttura nella tappa 5).
@@ -335,8 +336,8 @@ Verifica:
 ## 2. Calcoli privati e condivisi
 
 - Ogni calcolo ha un proprietario e nasce **privato**: lo vede, lo apre e lo cancella solo lui.
-- Il proprietario può renderlo **condiviso**: lo vedono e lo aprono tutti gli utenti invitati, non chiunque su
-  Internet. Può tornare privato in ogni momento.
+- Il proprietario può renderlo **condiviso**: riceve un link con una chiave segreta, e lo apre solo chi ha il link
+  (dal 2026-12-16, tappa 6; prima lo vedevano tutti gli invitati). Può tornare privato in ogni momento.
 - Condividere mostra anche le coordinate esatte di partenza e arrivo, spesso una casa: l'app lo dice e chiede
   conferma prima di farlo.
 - Degli altri si vede un nome scelto da loro, mai l'email.
@@ -540,7 +541,7 @@ ricevono le coordinate esatte dei siti e di un arrivo "nodo fisso"; Overpass ric
 
 Un calcolo alla volta e 10 al giorno per persona, 3 in contemporanea in tutto. Cancellare un calcolo non lo
 restituisce. Si cambiano con `MCPLAN_MAX_ACTIVE_PER_USER`, `MCPLAN_MAX_PER_DAY` e `MCPLAN_MAX_ACTIVE`; in casa non
-valgono.
+valgono. Dalla tappa 6 c'è anche un tetto per tutto il servizio, `max_total_per_day`.
 
 # Tappa 4 — quello che gira da solo
 
@@ -954,3 +955,59 @@ nemmeno, senza dire perché: prima si risolve il conflitto.
   dall'immagine.
 - [x] Da un ramo diverso da `main` non si prende `mcplan-ci-image` (2026-12-15): `image.yml` avviato a mano da
   `infra-image-ci` si ferma al login con `iam.serviceAccounts.getAccessToken` negato, e nel registro non arriva nulla.
+
+# Tappa 6 — aperta a ogni account Google
+
+Deciso il 2026-12-16: chiunque abbia un account Google può entrare, senza invito. IAP resta davanti all'app, perché
+l'app deve sapere chi è chi: proprietario dei calcoli e limiti per persona. Le alternative scartate (accesso anonimo
+con un cookie, login dentro l'app) chiedevano di riscrivere `auth.py` e di difendersi dagli abusi senza un'identità.
+
+| Passo | Contenuto | Stato |
+|---|---|---|
+| 6.1 | App: condivisione con un link segreto, tetto giornaliero di tutto il servizio, informativa | codice pronto 2026-12-16 |
+| 6.2 | Prova in dev con un account non invitato | da fare |
+| 6.3 | Apertura in prod | da fare |
+
+## Passo 6.1: cosa cambia nell'app
+
+- **Condividere crea un link**, `/?calcolo=ID&chiave=CHIAVE`, con 128 bit casuali in `sharing.json`. Prima un
+  calcolo condiviso compariva nell'elenco di tutti gli invitati: con chiunque dentro sarebbe diventato una vetrina
+  pubblica di coordinate, spesso di case.
+- Chi apre il link ritrova il calcolo in "Aperti da un link". L'elenco sta in `out/users/<uid>.opened.json`, accanto
+  al profilo ma in un file a parte: aprire un link non deve allungare la vita dell'indirizzo email (passo 3.6).
+- **Rendere privato uccide il link.** Una nuova condivisione crea un'altra chiave, e anche chi aveva aperto il
+  vecchio link non vede più il calcolo. Condividere un calcolo già condiviso tiene la stessa chiave.
+- Una chiave sbagliata riceve la stessa risposta di un calcolo inesistente (404).
+- I calcoli condivisi prima della tappa 6, senza chiave, tornano privati: il proprietario li condivide di nuovo per
+  avere un link.
+- **Tetto giornaliero di tutto il servizio**, `max_total_per_day` (30 di default), contato in `out/users/_service.json`.
+  Cancellare un calcolo non lo restituisce, come per il limite personale. Con account che chiunque può creare è l'unico
+  freno alla spesa di un giorno, insieme al budget, che però avvisa e non blocca.
+- L'informativa dice se il servizio è su invito o aperto (`MCPLAN_OPEN_TO_ALL`). Il testo è cambiato: va riletto.
+
+Il link porta la chiave nella query, non dopo `#`: IAP fa passare il visitatore dal login di Google, e lì un
+frammento può perdersi. Quindi la chiave finisce nei log delle richieste (30 giorni), che legge solo il gestore. La
+pagina la toglie subito dalla barra degli indirizzi.
+
+## Passo 6.2: prova in dev
+
+1. La schermata di consenso OAuth del progetto dev (<https://console.cloud.google.com/auth/audience>): con pubblico
+   **Esterno** e stato **Test** entrano solo gli utenti di test. Pubblicarla (**In produzione**). Con i soli dati di
+   base dell'account (email e profilo) Google non chiede la verifica dell'app.
+2. In `envs/dev/terraform.tfvars`: `open_to_all_google_accounts = true`, poi `../../push_tfvars.sh dev`.
+3. `terraform plan -out=tappa62.tfplan`: un permesso nuovo (`everyone`, `allAuthenticatedUsers`) e due variabili nel
+   servizio (`MCPLAN_MAX_TOTAL_PER_DAY`, `MCPLAN_OPEN_TO_ALL`). Poi `apply`, con l'immagine di questo ramo.
+
+- [ ] Un account non invitato entra e fa un calcolo.
+- [ ] Condiviso da un account, il link aperto dall'altro mostra il report; il calcolo compare in "Aperti da un link".
+- [ ] Reso privato, il link e il report rispondono 404 anche a chi l'aveva già aperto.
+- [ ] L'informativa dice "aperto a chiunque abbia un account Google".
+- [ ] Con `max_total_per_day = 1` il secondo calcolo della giornata viene rifiutato, anche da un altro account.
+
+## Passo 6.3: apertura in prod
+
+Gli stessi passi in `envs/prod`. Prima:
+
+- Informativa riletta e approvata.
+- Budget: con l'accesso aperto conviene controllare che l'avviso arrivi davvero (`budget_amount`).
+- Chi ha condiviso un calcolo prima della tappa 6 deve condividerlo di nuovo per avere un link.

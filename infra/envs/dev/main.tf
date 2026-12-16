@@ -17,6 +17,10 @@ module "planner" {
   region         = var.region
 
   # From the registry of prod: the image tried here is the very one that goes to prod afterwards
+  # Who may enter besides the invited, and how many calculations a day for everybody (tappa 6)
+  open_to_all_google_accounts = var.open_to_all_google_accounts
+  max_total_per_day           = var.max_total_per_day
+
   image = "${local.registry}/mcplan@${var.image_digest}"
 
   invited_users   = var.invited_users

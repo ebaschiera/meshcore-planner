@@ -13,3 +13,6 @@ billing_account = "012345-6789AB-CDEF01"
 # People allowed to use the dev web app, usually only whoever develops:
 # invited_users = ["someone@example.com"]
 # privacy_contact = "someone@example.com"
+
+# To try the open access before prod:
+# open_to_all_google_accounts = true

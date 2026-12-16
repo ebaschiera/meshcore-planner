@@ -5,16 +5,19 @@ The calculations run in a process of their own (jobs.py) started by launch.py: o
 Cloud Run jobs on Google Cloud. Their files are in out/jobs/<id>/.
 
 One user at home, many behind Google's IAP (auth.py). With many users a calculation belongs to who
-started it and is private until its owner shares it with the other users: to everybody else a private
-one does not exist (404). Calculations with no owner, saved before this rule, belong to the home user.
+started it and is private until its owner shares it. Sharing makes a link with a secret key: whoever
+opens the link may read the calculation from then on, until the owner makes it private again (a new share
+makes a new key). Nobody else sees it, not even in a list: to them it does not exist (404). Calculations with no owner, saved before this rule, belong to the home user.
 Where MCPLAN_KEEP_DAYS is set, a calculation that old is gone for everybody: the bucket deletes its files.
 """
 from __future__ import annotations
 
+import hmac
 import html
 import json
 import math
 import os
+import secrets
 import shutil
 import threading
 import time
@@ -35,11 +38,20 @@ from .files import replacing
 from . import nodes as nodes_mod
 
 USERS = jobs.OUT / "users"      # <uid>.json: address, chosen name, calculations started today
+# <uid>.opened.json: the calculations of others the user opened by a link, with their key. Apart from the
+# profile: opening one must not lengthen the life of the address (KEEP_DAYS)
+OPENED_MAX = 200
+SERVICE_DAY = "_service.json"        # in USERS: calculations started today by everybody, no personal data
 # limits with many users (none at home): calculations in progress per user and in total, and started
 # in a day by one user
 MAX_ACTIVE_PER_USER = int(os.environ.get("MCPLAN_MAX_ACTIVE_PER_USER", 1))
 MAX_ACTIVE = int(os.environ.get("MCPLAN_MAX_ACTIVE", 3))
 MAX_PER_DAY = int(os.environ.get("MCPLAN_MAX_PER_DAY", 10))
+# calculations started in a day by everybody together, 0 = no limit. With accounts anyone can create,
+# the only cap on what the jobs cost in a day
+MAX_TOTAL_PER_DAY = int(os.environ.get("MCPLAN_MAX_TOTAL_PER_DAY", 0))
+# open to every Google account instead of by invitation: only changes the words of the privacy notice
+OPEN_TO_ALL = os.environ.get("MCPLAN_OPEN_TO_ALL", "") == "1"
 # Days a calculation lasts, 0 = for ever (home). The files are deleted by a rule of the bucket
 # (infra/modules/planner/data.tf, the same number), each one that long after it was last written and
 # not at once: the app only stops showing the calculation, so that nobody finds one half deleted
@@ -240,16 +252,23 @@ def _with_source(st: dict, d: Path) -> dict:
     return st
 
 
+KEY_BYTES = 16                       # of the secret in a sharing link: 128 bits, not to be guessed
+
+
 def _with_sharing(st: dict, d: Path) -> dict:
-    """Whether a finished calculation is shared. In a file of its own: written in the state, it would
-    make the state, with the owner and the coordinates, outlive the other files (KEEP_DAYS)."""
+    """Whether a finished calculation is shared, and its key. In a file of its own: written in the state,
+    it would make the state, with the owner and the coordinates, outlive the other files (KEEP_DAYS)."""
     if st.get("status") not in jobs.ACTIVE:
         try:
-            st["shared"] = json.loads((d / "sharing.json").read_text())["shared"] is True
+            s = json.loads((d / "sharing.json").read_text())
+            st["shared"], st["key"] = s["shared"] is True, s.get("key")
         except FileNotFoundError:
             pass                                 # never changed, or shared before this file existed
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             st["shared"] = False
+    # shared with every invited user, before the links: private again, a new share gives a link
+    if not (st.get("shared") and isinstance(st.get("key"), str) and len(st["key"]) >= KEY_BYTES):
+        st["shared"], st["key"] = False, None
     return st
 
 
@@ -284,10 +303,15 @@ def _owner(st: dict) -> str:
     return st.get("owner") or auth.LOCAL.uid
 
 
+def _opened_by_link(st: dict, opened: dict) -> bool:
+    """Whether a calculation of another user is still shared with the key the user received."""
+    return bool(st.get("shared")) and opened.get(st.get("id")) == st.get("key")
+
+
 def _readable(jid: str, user: auth.User) -> dict:
-    """State of a calculation the user may open: their own or a shared one."""
+    """State of a calculation the user may open: their own, or one shared with them by a link."""
     st = _state(jid)
-    if _owner(st) != user.uid and not st.get("shared"):
+    if _owner(st) != user.uid and not _opened_by_link(st, _opened(user)):
         raise HTTPException(404, "calcolo non trovato")      # not 403: it would confirm it exists
     return st
 
@@ -303,9 +327,11 @@ def _owned(jid: str, user: auth.User) -> dict:
 def _view(st: dict, user: auth.User, names: dict | None = None) -> dict:
     """What a user sees of a calculation: never the owner's identifier, only their chosen name. ``names``:
     names already read, when there are many calculations."""
-    out = {k: v for k, v in st.items() if k != "owner"}
+    out = {k: v for k, v in st.items() if k not in ("owner", "key")}
     out["mine"] = _owner(st) == user.uid
     out["shared"] = bool(st.get("shared"))
+    if out["mine"] and out["shared"]:
+        out["link"] = f"/?calcolo={st['id']}&chiave={st['key']}"
     if end := _expires(st):
         out["expires"] = end.date().isoformat()
     if not out["mine"]:
@@ -375,6 +401,41 @@ def _save_profile(user: auth.User, **kw) -> dict:
         return prof
 
 
+def _opened(user: auth.User) -> dict:
+    """{calculation id: key} of the links the user opened."""
+    try:
+        d = json.loads((USERS / f"{user.uid}.opened.json").read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _remember_opened(user: auth.User, jid: str, key: str) -> None:
+    with _lock:
+        opened = _opened(user)
+        if opened.get(jid) == key:
+            return
+        opened.pop(jid, None)
+        opened[jid] = key                                    # newest last: the oldest go first
+        USERS.mkdir(parents=True, exist_ok=True)
+        with replacing(USERS / f"{user.uid}.opened.json") as tmp:
+            tmp.write_text(json.dumps(dict(list(opened.items())[-OPENED_MAX:])))
+
+
+def _service_today() -> int:
+    try:
+        d = json.loads((USERS / SERVICE_DAY).read_text())
+        return int(d["count"]) if d.get("day") == date.today().isoformat() else 0
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return 0
+
+
+def _count_service(delta: int) -> None:
+    USERS.mkdir(parents=True, exist_ok=True)
+    with replacing(USERS / SERVICE_DAY) as tmp:
+        tmp.write_text(json.dumps({"day": date.today().isoformat(), "count": max(0, _service_today() + delta)}))
+
+
 def _used_today(user: auth.User) -> int:
     prof = _profile(user.uid)
     return int(prof.get("day_count", 0)) if prof.get("day") == date.today().isoformat() else 0
@@ -387,6 +448,8 @@ def _check_limits(user: auth.User) -> None:
         raise HTTPException(429, "hai già un calcolo in corso: aspetta che finisca")
     if _used_today(user) >= MAX_PER_DAY:
         raise HTTPException(429, f"hai raggiunto il limite di {MAX_PER_DAY} calcoli al giorno: riprova domani")
+    if MAX_TOTAL_PER_DAY and _service_today() >= MAX_TOTAL_PER_DAY:
+        raise HTTPException(429, "oggi il servizio ha già fatto tutti i calcoli che può permettersi: riprova domani")
     if len(active) >= MAX_ACTIVE:
         raise HTTPException(429, "ci sono già troppi calcoli in corso: riprova fra qualche minuto")
 
@@ -429,7 +492,9 @@ def privacy():
     if not auth.multi_user() or not KEEP_DAYS:
         raise HTTPException(404)
     contact = html.escape(CONTACT) or "<b>[Da completare prima del primo invito: nome del gestore e contatto.]</b>"
-    return (WEB / "privacy.html").read_text().replace("__DAYS__", str(KEEP_DAYS)).replace("__CONTACT__", contact)
+    who = "aperto a chiunque abbia un account Google" if OPEN_TO_ALL else "riservato a chi ha ricevuto un invito"
+    return ((WEB / "privacy.html").read_text().replace("__DAYS__", str(KEEP_DAYS)).replace("__CONTACT__", contact)
+            .replace("__WHO__", who))
 
 
 @app.get("/api/repeaters")
@@ -494,6 +559,7 @@ def create_job(p: JobParams, user: auth.User = Depends(auth.current_user)):
             _check_limits(user)
             # counted apart from the calculations: deleting one does not give it back
             _save_profile(user, day=date.today().isoformat(), day_count=_used_today(user) + 1)
+            _count_service(+1)
         jid = uuid.uuid4().hex[:10]
         d = jobs.folder(jid)
         d.mkdir(parents=True)
@@ -510,16 +576,17 @@ def create_job(p: JobParams, user: auth.User = Depends(auth.current_user)):
             shutil.rmtree(d)
             if auth.multi_user():
                 _save_profile(user, day_count=max(0, _used_today(user) - 1))
+                _count_service(-1)
         raise HTTPException(503, "non riesco ad avviare il calcolo: riprova fra poco") from None
     return {"id": jid}
 
 
 @app.get("/api/jobs")
 def list_jobs(user: auth.User = Depends(auth.current_user)):
-    """The user's calculations, then those shared by the others, each newest first."""
-    states = _all_states()
+    """The user's calculations, then those of others the user opened by a link, each newest first."""
+    states, opened = _all_states(), _opened(user)
     mine = [st for st in states if _owner(st) == user.uid]
-    others = [st for st in states if _owner(st) != user.uid and st.get("shared")]
+    others = [st for st in states if _owner(st) != user.uid and _opened_by_link(st, opened)]
     names: dict[str, str] = {}
     return [_view(st, user, names) for st in mine[:LIST_MAX] + others[:LIST_MAX]]
 
@@ -539,14 +606,32 @@ class Sharing(BaseModel):
 
 @app.put("/api/jobs/{jid}/shared")
 def share_job(jid: str, p: Sharing, user: auth.User = Depends(auth.current_user)):
-    """Show a finished calculation to the other users, or make it private again."""
+    """Make a link to a finished calculation, or make it private again. Sharing an already shared one
+    keeps its link; sharing it after making it private makes a new one, so the old link stays dead."""
     st = _owned(jid, user)
     if p.shared and st.get("status") != "done":
         raise HTTPException(409, "si può condividere solo un calcolo riuscito")
+    key = (st.get("key") or secrets.token_urlsafe(KEY_BYTES)) if p.shared else None
     with replacing(jobs.folder(jid) / "sharing.json") as tmp:
-        tmp.write_text(json.dumps({"shared": p.shared}))
-    st["shared"] = p.shared
+        tmp.write_text(json.dumps({"shared": True, "key": key} if p.shared else {"shared": False}))
+    st["shared"], st["key"] = p.shared, key
     _changed(jid)
+    return _view(st, user)
+
+
+class Opening(BaseModel):
+    key: str = Field(..., max_length=64)
+
+
+@app.post("/api/jobs/{jid}/open")
+def open_job(jid: str, p: Opening, user: auth.User = Depends(auth.current_user)):
+    """Open a sharing link: from then on the calculation is in the user's list, while it stays shared
+    with that key. A wrong key gets the same answer as a calculation that does not exist."""
+    st = _state(jid)
+    if _owner(st) != user.uid:
+        if not (st.get("shared") and hmac.compare_digest(p.key.encode(), st["key"].encode())):
+            raise HTTPException(404, "calcolo non trovato")
+        _remember_opened(user, jid, st["key"])
     return _view(st, user)
 
 
