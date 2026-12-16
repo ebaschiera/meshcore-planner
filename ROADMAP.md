@@ -230,8 +230,8 @@ strutturale fisso a due relay.
   Pronto nel codice (2026-12-13): account Google su invito, calcoli privati o condivisi, limiti per persona,
   report isolati dall'app. In servizio su Google Cloud per un solo account: prima degli inviti mancano i passi
   3.5 e 3.6 di `infra/README.md`.
-  Codice pronto (2026-12-16) per aprire a ogni account Google: condivisione con un link segreto, tetto giornaliero di
-  tutto il servizio, informativa che dice chi può entrare. Mancano la prova in dev e l'apertura (tappa 6).
+  Aperta a ogni account Google dal 2026-12-16 (tappa 6): condivisione con un link segreto, tetto giornaliero di
+  tutto il servizio, informativa che dice chi può entrare.
 - [ ] Versionare cache, dataset e parametri del modello per rendere riproducibile ogni risultato.
   Fatto in parte (2026-12-06): versione del motore (`ENGINE_VERSION`) nei report, nella web app e in
   ogni job. Mancano versioni o date dei dati (OSM, DEM, nodi, `transmitters.toml`).

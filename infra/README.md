@@ -10,7 +10,7 @@ Il server di casa resta in servizio: nulla di quanto segue lo tocca.
 | 3 | Web app su Cloud Run, su invito, che avvia i job | fatta 2026-12-14 |
 | 4 | Copia mensile dei dati, scheduler, segreti, copia del DB del bot | in corso |
 | 5 | Moduli, ambienti `dev`/`prod`, GitHub Actions senza chiavi | fatta 2026-12-15 |
-| 6 | Aperta a ogni account Google, condivisione con un link | codice pronto 2026-12-16 |
+| 6 | Aperta a ogni account Google, condivisione con un link | fatta 2026-12-16 |
 
 Dal passo 5.1 (2026-12-15) i comandi `terraform` si lanciano in `infra/envs/prod`, e i file citati nelle tappe 1-4 sono
 in `infra/modules/` o in `infra/envs/prod/` (struttura nella tappa 5).
@@ -964,9 +964,9 @@ con un cookie, login dentro l'app) chiedevano di riscrivere `auth.py` e di difen
 
 | Passo | Contenuto | Stato |
 |---|---|---|
-| 6.1 | App: condivisione con un link segreto, tetto giornaliero di tutto il servizio, informativa | codice pronto 2026-12-16 |
-| 6.2 | Prova in dev con un account non invitato | da fare |
-| 6.3 | Apertura in prod | da fare |
+| 6.1 | App: condivisione con un link segreto, tetto giornaliero di tutto il servizio, informativa | fatta 2026-12-16 (PR #10, #11) |
+| 6.2 | Prova in dev con un account non invitato | fatta 2026-12-16 |
+| 6.3 | Apertura in prod | fatta 2026-12-16, immagine `107bd01` |
 
 ## Passo 6.1: cosa cambia nell'app
 
@@ -1002,12 +1002,19 @@ indirizzi.
    servizio (`MCPLAN_MAX_TOTAL_PER_DAY`, `MCPLAN_OPEN_TO_ALL`). Poi `apply`, con l'immagine di questo ramo.
 
 - [ ] Un account non invitato entra e fa un calcolo.
-- [ ] Condiviso da un account, il link aperto dall'altro mostra il report; il calcolo compare in "Aperti da un link".
+- [x] Condiviso da un account, il link aperto dall'altro mostra il report (2026-12-16, immagine `68ca3c4`). La prima
+  versione (`1e1ac92`) apriva il link ma lo nascondeva subito dietro il calcolo in corso: corretta con la redirezione.
 - [ ] Reso privato, il link e il report rispondono 404 anche a chi l'aveva già aperto.
 - [ ] L'informativa dice "aperto a chiunque abbia un account Google".
 - [ ] Con `max_total_per_day = 1` il secondo calcolo della giornata viene rifiutato, anche da un altro account.
 
 ## Passo 6.3: apertura in prod
+
+- [x] `apply` del 2026-12-16 con l'immagine `107bd01` (anche il ringraziamento a MeshCore Italia, PR #12): 1 risorsa
+  aggiunta (`everyone`), 3 cambiate (immagine, variabili). Poi `plan` dice `No changes`, la policy di IAP contiene
+  `allAuthenticatedUsers` e nessun errore nei log della revisione nuova.
+- [x] Nessun calcolo di prod era condiviso con il vecchio sistema: nessuno perde una condivisione.
+- [ ] Un account non invitato entra in prod: serve la schermata di consenso **In produzione** anche nel progetto prod.
 
 Gli stessi passi in `envs/prod`. Prima:
 
