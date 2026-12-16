@@ -1016,7 +1016,7 @@ indirizzi.
 - [x] Nessun calcolo di prod era condiviso con il vecchio sistema: nessuno perde una condivisione.
 - [x] Schermata di consenso del progetto prod **In produzione** (2026-12-16).
 - [x] Informativa nuova riletta e approvata (2026-12-16).
-- [ ] Un account non invitato entra in prod.
+- [x] Un account non invitato entra in prod (2026-12-16).
 
 Gli stessi passi in `envs/prod`. Prima:
 
