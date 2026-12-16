@@ -193,8 +193,9 @@ corrispondono a prestazioni misurate.
   Job web Santa Fosca da 60 a 37 s, report identico byte per byte.
 - [ ] Salvare su disco i link già calcolati: oggi la voce più lunga di un calcolo (espansione a 3 relay: 16 s su
   37) rifà ogni volta le stesse coppie di siti. Da decidere come invalidarli (modello, DEM, parametri delle stazioni).
-- [ ] Misurare nel cloud il peso delle letture da gcsfuse (cloud 1,2-1,5 volte più lento di casa) e, se serve,
-  usare la cache di gcsfuse o copiare in locale i file più letti.
+- [x] Letture da gcsfuse nel cloud (2026-12-16): il terreno letto a pezzi costava 32 s ai primi link. Con la cache dei
+  file di gcsfuse e la georeferenziazione dei riquadri in un `.geo.json`, Santa Fosca da 108 a 71 s.
+- [ ] Nel cloud restano 18 s dalla richiesta all'avvio del job: capire quanto pesa l'immagine e quanto Cloud Run.
 
 **Gate:** il risultato è il minimo rispetto all'insieme di candidati e vincoli dichiarati, senza un limite
 strutturale fisso a due relay.
