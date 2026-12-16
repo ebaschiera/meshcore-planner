@@ -4,6 +4,7 @@ fine_elevation: the best open terrain model of each area (Mapterhorn), for the s
 of ground only. Links and walking times stay on GLO-30, which is what the radio model is tuned on."""
 from __future__ import annotations
 
+import json
 import math
 import os
 import urllib.error
@@ -54,16 +55,23 @@ def _tile(lat_i: int, lon_i: int):
     if tif is None:
         return None
     npy = tif.with_suffix(".npy")
-    with rasterio.open(tif) as ds:
-        t = ds.transform
-        if not npy.exists():
-            with replacing(npy) as tmp, open(tmp, "wb") as f:
-                np.save(f, ds.read(1).astype(np.float32))
+    geo = tif.with_suffix(".geo.json")
+    if npy.exists() and geo.exists():
+        # the GeoTIFF is not opened: in the cloud a file read in part is downloaded whole into the
+        # gcsfuse cache, and only these four numbers of it are needed
+        west, north, dx, dy = json.loads(geo.read_text())
+    else:
+        with rasterio.open(tif) as ds:
+            t = ds.transform
+            if not npy.exists():
+                with replacing(npy) as tmp, open(tmp, "wb") as f:
+                    np.save(f, ds.read(1).astype(np.float32))
+        # pixel (0,0) centre
+        west, north, dx, dy = t.c + t.a / 2, t.f + t.e / 2, t.a, -t.e
+        with replacing(geo) as tmp:
+            tmp.write_text(json.dumps([west, north, dx, dy]))
     arr = np.load(npy, mmap_mode="r")   # shared page cache across worker processes
-    # pixel (0,0) centre
-    west = t.c + t.a / 2
-    north = t.f + t.e / 2
-    return arr, west, north, t.a, -t.e
+    return arr, west, north, dx, dy
 
 
 def elevation(lat, lon) -> np.ndarray:
