@@ -1369,4 +1369,4 @@ Motore invariato (5.2): nessuna catena cambia. 222 test passano. Prossimi passi 
 
 In servizio lo stesso giorno. In dev il primo link si apriva (il server rispondeva 200) ma la pagina lo nascondeva dietro
 il calcolo in corso: ora un link valido porta dritto al report. Prod aperto con l'immagine `107bd01`, che ringrazia anche
-MeshCore Italia in fondo alla pagina.
+MeshCore Italia in fondo alla pagina. Un account non invitato è entrato in prod.

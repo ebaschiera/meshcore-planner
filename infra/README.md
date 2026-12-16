@@ -1005,7 +1005,7 @@ indirizzi.
 - [x] Condiviso da un account, il link aperto dall'altro mostra il report (2026-12-16, immagine `68ca3c4`). La prima
   versione (`1e1ac92`) apriva il link ma lo nascondeva subito dietro il calcolo in corso: corretta con la redirezione.
 - [ ] Reso privato, il link e il report rispondono 404 anche a chi l'aveva già aperto.
-- [ ] L'informativa dice "aperto a chiunque abbia un account Google".
+- [x] L'informativa dice "aperto a chiunque abbia un account Google"; testo approvato (2026-12-16).
 - [ ] Con `max_total_per_day = 1` il secondo calcolo della giornata viene rifiutato, anche da un altro account.
 
 ## Passo 6.3: apertura in prod
@@ -1014,7 +1014,9 @@ indirizzi.
   aggiunta (`everyone`), 3 cambiate (immagine, variabili). Poi `plan` dice `No changes`, la policy di IAP contiene
   `allAuthenticatedUsers` e nessun errore nei log della revisione nuova.
 - [x] Nessun calcolo di prod era condiviso con il vecchio sistema: nessuno perde una condivisione.
-- [ ] Un account non invitato entra in prod: serve la schermata di consenso **In produzione** anche nel progetto prod.
+- [x] Schermata di consenso del progetto prod **In produzione** (2026-12-16).
+- [x] Informativa nuova riletta e approvata (2026-12-16).
+- [x] Un account non invitato entra in prod (2026-12-16).
 
 Gli stessi passi in `envs/prod`. Prima:
 
