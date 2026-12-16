@@ -38,7 +38,7 @@ variable "registry_repository" {
 variable "image_digest" {
   description = "Digest of the planner image to run, printed at the end of `docker push`."
   type        = string
-  default     = "sha256:f7989a7702d6c47d5b97707e1493ae8cfc7784d3010844fbaf4f97841009fcff" # 68ca3c4, sharing link straight to the report (PR #11)
+  default     = "sha256:2054a5cb0b201a15d9029484e01f92e83c09215e05be08fe7b097c13fdbf6dc2" # 107bd01, thanks to MeshCore Italia (PR #12)
 
   validation {
     condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
