@@ -405,3 +405,16 @@ cache/, out/       dati scaricati e risultati (non versionati)
 - La soluzione ridondata evita relay in comune ma non i guasti di zona (neve, fulmini su una cresta)
   né l'aggancio, se le due catene ne usano lo stesso.
 - Permessi, proprietà dei terreni e manutenzione restano verifiche manuali.
+
+## Licenza
+
+Copyright (C) 2026 ebaschiera (<https://github.com/ebaschiera>).
+
+Il codice è distribuito con la licenza [GNU Affero General Public License v3.0](LICENSE): si può usare, modificare e
+ridistribuire, anche per offrirlo come servizio web, a patto di pubblicare con la stessa licenza il codice della
+versione modificata e di renderlo disponibile a chi la usa in rete.
+
+La licenza vale per il codice e per le misure fatte per questo progetto. I file in `data/` ricavati da dati di altri
+(mappa dei nodi MeshCore, analyzer MeshCore Italia, percorsi osservati dal meshcore-bot) restano soggetti alle
+condizioni delle loro fonti; lo stesso vale per i dati scaricati durante il calcolo (OpenStreetMap con licenza ODbL,
+modelli del terreno, PVGIS, Open-Meteo). Leaflet ha la sua licenza in `mcplan/web/leaflet-LICENSE.txt`.
