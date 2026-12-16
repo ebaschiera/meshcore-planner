@@ -35,8 +35,9 @@ def call(method, path, who=None, body=None, headers=None):
     async def send(m):
         sent.append(m)
 
+    path, _, query = path.partition("?")
     scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": method, "path": path,
-             "raw_path": path.encode(), "root_path": "", "scheme": "http", "query_string": b"",
+             "raw_path": path.encode(), "root_path": "", "scheme": "http", "query_string": query.encode(),
              "headers": [(k.encode(), v.encode()) for k, v in hs.items()],
              "client": ("127.0.0.1", 1), "server": ("test", 80)}
     asyncio.run(webapp.app(scope, receive, send))
@@ -447,3 +448,21 @@ def test_privacy_notice_says_who_may_enter(cloud, monkeypatch):
     assert "riservato a chi ha ricevuto un invito" in call("GET", "/privacy", "ann")[1]
     monkeypatch.setattr(webapp, "OPEN_TO_ALL", True)
     assert "aperto a chiunque abbia un account Google" in call("GET", "/privacy", "ann")[1]
+
+
+def test_a_sharing_link_goes_straight_to_the_report(cloud):
+    """The link is a page address: a good one redirects to the report, so nothing on the page (a calculation
+    being followed, for one) can hide it, and the key leaves the address bar."""
+    jid = start("ann")
+    finish(jid)
+    key = share(jid)
+    status, _, headers = call("GET", f"/?calcolo={jid}&chiave={key}", "bob")
+    assert status == 303 and headers["location"] == f"/r/{jid}"
+    assert call("GET", f"/r/{jid}", "bob")[0] == 200
+    assert [j["id"] for j in call("GET", "/api/jobs", "bob")[1]] == [jid]
+    assert call("GET", f"/?calcolo={jid}&chiave={key}", "ann")[2]["location"] == f"/r/{jid}"   # the owner too
+    for bad in (f"calcolo={jid}&chiave=wrong", f"calcolo=0000000000&chiave={key}", f"calcolo={jid}&chiave=" + "x" * 200,
+                f"calcolo=../x&chiave={key}"):
+        status, page, _ = call("GET", "/?" + bad, "cat")
+        assert status == 200 and "Link non valido" in page                 # the page, which tells
+    assert call("GET", f"/r/{jid}", "cat")[0] == 404

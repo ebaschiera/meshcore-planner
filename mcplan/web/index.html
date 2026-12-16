@@ -82,6 +82,7 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
       <p class="muted" style="margin:0">Come collegare due punti con la rete MeshCore: prima controlla se i repeater esistenti bastano, poi cerca dove mettere repeater nuovi.</p>
       <p class="muted" style="margin:0;font-size:.78rem">Motore di calcolo versione __ENGINE__</p>
     </div>
+    <p class="bad" id="linkmsg" role="alert" style="margin:0" hidden>Link non valido: il calcolo non esiste più, oppure chi l’ha fatto l’ha reso privato.</p>
 
     <form id="f">
       <label>Partenza<select id="origin">
@@ -610,32 +611,18 @@ async function copyLink(path) {
   try { await navigator.clipboard.writeText(url); alert("Link copiato: mandalo a chi vuoi.\n\n" + url); }
   catch { prompt("Copia il link e mandalo a chi vuoi:", url); }
 }
-// a sharing link: /?calcolo=ID&chiave=KEY. Opened once, the calculation stays in the list
-let fromLink = false;
-async function openLink() {
-  const q = new URLSearchParams(location.search), id = q.get("calcolo"), key = q.get("chiave");
-  if (!id || !key) return;
-  fromLink = true;
+// a sharing link that reaches the page is a bad one: a good one goes straight to the report (webapp.index)
+if (new URLSearchParams(location.search).has("calcolo")) {
   history.replaceState(null, "", location.pathname);          // the key out of the address bar
-  try {
-    const j = await api(`/api/jobs/${encodeURIComponent(id)}/open`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({key})});
-    if (Number.isFinite(j.lat)) map.setView([j.lat, j.lon], 10);
-    $("#current").hidden = false;
-    $("#current").innerHTML = `<div class="card"><h2>${esc(jobTitle(j))}</h2>
-      <p class="muted" style="margin:0">${j.mine ? "È un tuo calcolo." : `Condiviso da ${esc(j.by)}: lo ritrovi in “Aperti da un link”.`}</p>
-      ${j.status === "done" ? `<a class="btn" style="justify-self:start" href="/r/${esc(j.id)}" target="_blank" rel="noopener">Apri il report</a>` : ""}</div>`;
-  } catch (e) {
-    $("#current").hidden = false;
-    $("#current").innerHTML = `<p class="bad" style="margin:0">Link non valido: il calcolo non esiste più, oppure chi l’ha fatto l’ha reso privato.</p>`;
-  }
+  $("#linkmsg").hidden = false;
 }
 loadReady();
-openLink().then(loadJobs).then(async () => {
+loadJobs().then(async () => {
   try {
     const l = await api("/api/jobs");
     const r = l.find(j => j.mine && ["queued", "running"].includes(j.status)); if (r) follow(r.id);
     // start where the user's last calculation was (or the last shared one), not on a fixed region
-    if (!target && !fromLink && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
+    if (!target && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
   } catch {}
 });
 </script>
