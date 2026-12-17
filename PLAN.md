@@ -1383,3 +1383,9 @@ Chi apre un link guarda il report e si ferma lì. Ora, a chi non l'ha fatto, il 
 scegliere sulla mappa. È un link semplice, senza script, perché il report resta isolato nella sandbox. Al proprietario
 e in casa il riquadro non compare. Motore invariato (5.2). 224 test passano. Da ricontrollare fra una settimana quanti
 calcoli partono da un link.
+
+Il modulo di calcolo si accorcia: in vista restano partenza, arrivo e altezza dell'antenna d'arrivo, e il pulsante
+"Calcola collegamento" sale da fondo pagina a metà schermo. Il resto sta in tre sezioni chiuse ("Nuovi repeater e
+ricerca dei siti", "Antenne e orizzonte dell'arrivo", "Repeater esistenti"). Ognuna dice quanti valori sono diversi dai
+predefiniti, così i parametri riusati da un altro calcolo non passano inosservati. Gli stessi campi e valori predefiniti
+di prima.
