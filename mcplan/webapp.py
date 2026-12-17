@@ -665,13 +665,29 @@ REPORT_HEADERS = {
 }
 
 
+def _invite(jid: str) -> str:
+    """Bar on top of a report opened by a sharing link: most who open one stop there, so it offers to run
+    the same calculation towards a point of their own. Plain link, no script: the report is sandboxed.
+    The colours are the report's own variables, with fallbacks."""
+    return ('<div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;'
+            'margin:0 0 20px;padding:10px 16px;text-align:center;background:var(--surface,#fbfbf8);'
+            'color:var(--fg,#1c241f);border:1px solid var(--line,#d3d9d0);border-radius:8px;'
+            'font:500 .95rem/1.35 var(--f-body,system-ui,sans-serif)">'
+            '<span>Ti hanno condiviso questo calcolo. Vuoi sapere come collegare un punto tuo?</span>'
+            f'<a href="/?riusa={html.escape(jid)}" style="padding:6px 14px;border-radius:6px;'
+            'background:var(--accent,#c41e2a);color:var(--accent-ink,#fff);text-decoration:none;font-weight:600">'
+            'Prova con il tuo punto</a></div>')
+
+
 @app.get("/r/{jid}", response_class=HTMLResponse)
 def report(jid: str, user: auth.User = Depends(auth.current_user)):
-    _readable(jid, user)
+    st = _readable(jid, user)
     p = jobs.folder(jid) / "report.html"
     if not p.exists():
         raise HTTPException(404, "report non ancora pronto")
     body = p.read_text()
+    if _owner(st) != user.uid:
+        body = _invite(jid) + body
     # the template is an artifact fragment: give it a document skeleton when served directly
     return HTMLResponse('<!doctype html><html lang="it"><head><meta charset="utf-8">'
                         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'

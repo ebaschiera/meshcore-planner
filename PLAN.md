@@ -1370,3 +1370,22 @@ Motore invariato (5.2): nessuna catena cambia. 222 test passano. Prossimi passi 
 In servizio lo stesso giorno. In dev il primo link si apriva (il server rispondeva 200) ma la pagina lo nascondeva dietro
 il calcolo in corso: ora un link valido porta dritto al report. Prod aperto con l'immagine `107bd01`, che ringrazia anche
 MeshCore Italia in fondo alla pagina. Un account non invitato è entrato in prod.
+
+### 2026-12-17: uso in produzione dopo l'apertura, invito a provare dal report condiviso
+
+Dati dal bucket `jobs` e dai log di Cloud Run, dal 2026-12-13 al 2026-12-17. Su 13 calcoli, 9 sono del proprietario e 1
+è la prova `testcloud1`. Solo 2 altri account hanno lanciato calcoli (3 in tutto). Il calcolo condiviso il 2026-12-16
+l'hanno aperto 12 account, e 10 di loro non hanno fatto altro. IP distinti al giorno: 2, 3, 2, 7, 14. La cache in cloud
+occupa 21,4 GB (circa 0,45 $ al mese).
+
+Chi apre un link guarda il report e si ferma lì. Ora, a chi non l'ha fatto, il report condiviso mostra in cima un riquadro
+"Prova con il tuo punto". Il link (`/?riusa=ID`) apre l'app con le impostazioni di quel calcolo e l'arrivo vuoto, da
+scegliere sulla mappa. È un link semplice, senza script, perché il report resta isolato nella sandbox. Al proprietario
+e in casa il riquadro non compare. Motore invariato (5.2). 224 test passano. Da ricontrollare fra una settimana quanti
+calcoli partono da un link.
+
+Il modulo di calcolo si accorcia: in vista restano partenza, arrivo e altezza dell'antenna d'arrivo, e il pulsante
+"Calcola collegamento" sale da fondo pagina a metà schermo. Il resto sta in tre sezioni chiuse ("Nuovi repeater e
+ricerca dei siti", "Antenne e orizzonte dell'arrivo", "Repeater esistenti"). Ognuna dice quanti valori sono diversi dai
+predefiniti, così i parametri riusati da un altro calcolo non passano inosservati. Gli stessi campi e valori predefiniti
+di prima.

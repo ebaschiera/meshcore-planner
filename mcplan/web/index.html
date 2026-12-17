@@ -64,6 +64,12 @@ button:disabled { opacity: .5; cursor: default }
 .job .acts button, .job .acts a { font-size: 12px; padding: 5px 8px }
 a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent); border: 1px solid var(--accent); border-radius: 5px; padding: 5px 8px }
 .route { font-size: .82rem }
+details.more { border: 1px solid var(--line); border-radius: 5px; min-width: 0 }
+details.more > summary { cursor: pointer; padding: 8px 10px; font-weight: 600; font-size: .88rem }
+details.more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 5px }
+details.more[open] > summary { border-bottom: 1px solid var(--line) }
+.more-body { display: grid; gap: 10px; padding: 10px }
+.changed { font-weight: 400; color: var(--warn); margin-left: 6px }
 #map { height: 100%; min-height: 360px }
 .leaflet-tile-pane { filter: var(--tile-filter) }
 .leaflet-container { font-family: var(--f-body); background: var(--bg) }
@@ -123,71 +129,85 @@ a.btn { font: 600 12px var(--f-body); text-decoration: none; color: var(--accent
         <label>Latitudine dell’arrivo<input id="lat" name="lat" type="number" step="0.00001" required></label>
         <label>Longitudine dell’arrivo<input id="lon" name="lon" type="number" step="0.00001" required></label>
       </div>
-      <div class="row">
-        <label>Altezza antenna arrivo (m)<input id="h_agl" name="h_agl" type="number" step="0.5" min="0.5" max="30" value="1.5"></label>
+      <label>Altezza antenna arrivo (m)<input id="h_agl" name="h_agl" type="number" step="0.5" min="0.5" max="30" value="1.5"></label>
+      <span class="hint">Dal suolo. Le altre impostazioni hanno valori prudenti: aprile solo se ti servono.</span>
+      <details class="more">
+        <summary>Nuovi repeater e ricerca dei siti<span class="changed"></span></summary>
+        <div class="more-body">
         <label>Altezza antenna nuovi repeater (m)<input id="repeater_h_agl" name="repeater_h_agl" type="number" step="0.5" min="0.5" max="30" value="1.5"></label>
-      </div>
-      <span class="hint">Altezze dal suolo. Per i nuovi repeater conta quella che si riesce a montare davvero: in quota la neve può coprire un’antenna a 1 m.</span>
-      <label>Raggio di ricerca (km)<input id="radius_km" name="radius_km" type="number" min="10" max="45" value="30"></label>
-      <span class="hint">I siti per repeater nuovi si cercano nel tratto fra i repeater più vicini della rete di partenza e di quella che raggiunge l’arrivo, allargato di questo raggio. Il cerchio sulla mappa mostra il raggio attorno all’arrivo.</span>
-      <div class="row">
-        <label>Preset antenna arrivo<select id="target_ant_preset" name="target_ant_preset">
-          <option value="p1pro_stock">P1-Pro originale · 2 dBi</option><option value="custom" selected>Personalizzata</option></select></label>
-        <label>Preset nuovi repeater<select id="repeater_ant_preset" name="repeater_ant_preset">
-          <option value="p1pro_stock" selected>P1-Pro originale · 2 dBi</option><option value="custom">Personalizzata</option></select></label>
-      </div>
-      <div class="row">
-        <label>Guadagno antenna arrivo (dBi)<input id="target_ant_dbi" name="target_ant_dbi" type="number" step="0.5" min="-5" max="15" value="2"></label>
-        <label>Perdite cavo arrivo (dB)<input id="target_loss_db" name="target_loss_db" type="number" step="0.1" min="0" max="10" value="0.5"></label>
-      </div>
-      <div class="row">
-        <label>Guadagno nuovi repeater (dBi)<input id="repeater_ant_dbi" name="repeater_ant_dbi" type="number" step="0.5" min="-5" max="15" value="2"></label>
-        <label>Perdite cavo repeater (dB)<input id="repeater_loss_db" name="repeater_loss_db" type="number" step="0.1" min="0" max="10" value="0.5"></label>
-      </div>
-      <div class="row">
-        <label>Lobo verticale arrivo (° HPBW)<input id="target_beamwidth_deg" name="target_beamwidth_deg" type="number" step="1" min="0" max="180" value="0"></label>
-        <label>Inclinazione arrivo (° + basso)<input id="target_tilt_deg" name="target_tilt_deg" type="number" step="1" min="-45" max="45" value="0"></label>
-      </div>
-      <div class="row">
-        <label>Lobo verticale repeater (° HPBW)<input id="repeater_beamwidth_deg" name="repeater_beamwidth_deg" type="number" step="1" min="0" max="180" value="0"></label>
-        <label>Inclinazione repeater (° + basso)<input id="repeater_tilt_deg" name="repeater_tilt_deg" type="number" step="1" min="-45" max="45" value="0"></label>
-      </div>
-      <div class="row">
-        <label>Incertezza posizione arrivo (m)<input id="target_position_uncertainty_m" name="target_position_uncertainty_m" type="number" step="5" min="0" max="500" value="15"></label>
-        <label>Micro-siting nuovi repeater (m)<input id="repeater_micrositing_radius_m" name="repeater_micrositing_radius_m" type="number" step="5" min="0" max="500" value="30"></label>
-      </div>
-      <span class="hint">HPBW 0 disabilita il diagramma e usa il solo guadagno nominale. Il preset originale ha 2 dBi dichiarati, ma il produttore non pubblica il diagramma verticale.</span>
-      <span class="hint">Il guadagno è applicato sia in trasmissione sia in ricezione. Il modello usa il valore nominale, non il diagramma verticale dell'antenna.</span>
-      <div class="row">
-        <label>Settore utile da (°)<input id="sector_from" name="sector_from" type="number" min="0" max="360" value="0"></label>
-        <label>a (°)<input id="sector_to" name="sector_to" type="number" min="0" max="360" value="360"></label>
-      </div>
-      <span class="hint">Azimut verso cui l'antenna del punto vede libero. 0–360 = tutto l'orizzonte; terrazzo a ovest = 180–360.</span>
-      <div class="row">
-        <label>A piedi al massimo (min)<input id="max_walk_min" name="max_walk_min" type="number" min="15" max="300" value="120"></label>
-        <label>Difficoltà sentieri<select id="max_sac" name="max_sac">
-          <option value="hiking">T1 turistico</option>
-          <option value="mountain_hiking" selected>T2 escursionistico</option>
-          <option value="demanding_mountain_hiking">T3 impegnativo</option></select></label>
-      </div>
-      <div class="row">
-        <label>Margine minimo per tratta (dB)<input id="min_link_margin_db" name="min_link_margin_db" type="number" step="1" min="0" max="30" value="10"></label>
-      </div>
-      <span class="hint">10 dB è il minimo prudente. Valori inferiori servono solo per esplorare catene marginali da verificare sul campo.</span>
-      <span class="hint">Nodi nuovi: la ricerca trova la catena che ne richiede meno e cerca alternative con un nodo in più (al massimo 6). Il primo calcolo in una zona nuova prepara i siti riquadro per riquadro: fra reti lontane 100–200 km può durare 15–30 minuti, i calcoli successivi nella stessa zona pochi minuti.</span>
-      <div class="row">
-        <label>Repeater attivo entro (giorni)<input id="active_days" name="active_days" type="number" min="1" max="90" value="14"></label>
-        <label>Dormiente entro (giorni)<input id="dormant_days" name="dormant_days" type="number" min="2" max="730" value="180"></label>
-      </div>
-      <span class="hint">Le finestre sono relative al momento del calcolo; oltre la seconda soglia il repeater è considerato morto.</span>
-      <label class="check"><input id="prefer_discreet" name="prefer_discreet" type="checkbox" checked>
-        <span>Preferisci siti discreti (cime e dossi senza strutture): i siti con rifugi, impianti o tralicci restano come alternative</span></label>
-      <label class="check"><input id="discreet" name="discreet" type="checkbox">
-        <span>Solo siti discreti: cime e dossi senza strutture, fuori da parchi, lontani da rifugi e impianti</span></label>
-      <label class="check"><input id="rf_exclude" name="rf_exclude" type="checkbox">
-        <span>Escludi i siti vicini a trasmettitori potenti o sconosciuti (altrimenti sono solo penalizzati)</span></label>
-      <label class="check"><input id="rx_filter" name="rx_filter" type="checkbox">
-        <span>I nuovi repeater avranno un filtro passa-banda a 869 MHz (riduce la distanza di rischio)</span></label>
+        <span class="hint">Conta quella che si riesce a montare davvero: in quota la neve può coprire un’antenna a 1 m.</span>
+        <label>Raggio di ricerca (km)<input id="radius_km" name="radius_km" type="number" min="10" max="45" value="30"></label>
+        <span class="hint">I siti per repeater nuovi si cercano nel tratto fra i repeater più vicini della rete di partenza e di quella che raggiunge l’arrivo, allargato di questo raggio. Il cerchio sulla mappa mostra il raggio attorno all’arrivo.</span>
+        <div class="row">
+          <label>A piedi al massimo (min)<input id="max_walk_min" name="max_walk_min" type="number" min="15" max="300" value="120"></label>
+          <label>Difficoltà sentieri<select id="max_sac" name="max_sac">
+            <option value="hiking">T1 turistico</option>
+            <option value="mountain_hiking" selected>T2 escursionistico</option>
+            <option value="demanding_mountain_hiking">T3 impegnativo</option></select></label>
+        </div>
+        <div class="row">
+          <label>Margine minimo per tratta (dB)<input id="min_link_margin_db" name="min_link_margin_db" type="number" step="1" min="0" max="30" value="10"></label>
+        </div>
+        <span class="hint">10 dB è il minimo prudente. Valori inferiori servono solo per esplorare catene marginali da verificare sul campo.</span>
+        <span class="hint">Nodi nuovi: la ricerca trova la catena che ne richiede meno e cerca alternative con un nodo in più (al massimo 6). Il primo calcolo in una zona nuova prepara i siti riquadro per riquadro: fra reti lontane 100–200 km può durare 15–30 minuti, i calcoli successivi nella stessa zona pochi minuti.</span>
+        <label class="check"><input id="prefer_discreet" name="prefer_discreet" type="checkbox" checked>
+          <span>Preferisci siti discreti (cime e dossi senza strutture): i siti con rifugi, impianti o tralicci restano come alternative</span></label>
+        <label class="check"><input id="discreet" name="discreet" type="checkbox">
+          <span>Solo siti discreti: cime e dossi senza strutture, fuori da parchi, lontani da rifugi e impianti</span></label>
+        <label class="check"><input id="rf_exclude" name="rf_exclude" type="checkbox">
+          <span>Escludi i siti vicini a trasmettitori potenti o sconosciuti (altrimenti sono solo penalizzati)</span></label>
+        <label class="check"><input id="rx_filter" name="rx_filter" type="checkbox">
+          <span>I nuovi repeater avranno un filtro passa-banda a 869 MHz (riduce la distanza di rischio)</span></label>
+        </div>
+      </details>
+      <details class="more">
+        <summary>Antenne e orizzonte dell’arrivo<span class="changed"></span></summary>
+        <div class="more-body">
+        <div class="row">
+          <label>Preset antenna arrivo<select id="target_ant_preset" name="target_ant_preset">
+            <option value="p1pro_stock">P1-Pro originale · 2 dBi</option><option value="custom" selected>Personalizzata</option></select></label>
+          <label>Preset nuovi repeater<select id="repeater_ant_preset" name="repeater_ant_preset">
+            <option value="p1pro_stock" selected>P1-Pro originale · 2 dBi</option><option value="custom">Personalizzata</option></select></label>
+        </div>
+        <div class="row">
+          <label>Guadagno antenna arrivo (dBi)<input id="target_ant_dbi" name="target_ant_dbi" type="number" step="0.5" min="-5" max="15" value="2"></label>
+          <label>Perdite cavo arrivo (dB)<input id="target_loss_db" name="target_loss_db" type="number" step="0.1" min="0" max="10" value="0.5"></label>
+        </div>
+        <div class="row">
+          <label>Guadagno nuovi repeater (dBi)<input id="repeater_ant_dbi" name="repeater_ant_dbi" type="number" step="0.5" min="-5" max="15" value="2"></label>
+          <label>Perdite cavo repeater (dB)<input id="repeater_loss_db" name="repeater_loss_db" type="number" step="0.1" min="0" max="10" value="0.5"></label>
+        </div>
+        <div class="row">
+          <label>Lobo verticale arrivo (° HPBW)<input id="target_beamwidth_deg" name="target_beamwidth_deg" type="number" step="1" min="0" max="180" value="0"></label>
+          <label>Inclinazione arrivo (° + basso)<input id="target_tilt_deg" name="target_tilt_deg" type="number" step="1" min="-45" max="45" value="0"></label>
+        </div>
+        <div class="row">
+          <label>Lobo verticale repeater (° HPBW)<input id="repeater_beamwidth_deg" name="repeater_beamwidth_deg" type="number" step="1" min="0" max="180" value="0"></label>
+          <label>Inclinazione repeater (° + basso)<input id="repeater_tilt_deg" name="repeater_tilt_deg" type="number" step="1" min="-45" max="45" value="0"></label>
+        </div>
+        <div class="row">
+          <label>Incertezza posizione arrivo (m)<input id="target_position_uncertainty_m" name="target_position_uncertainty_m" type="number" step="5" min="0" max="500" value="15"></label>
+          <label>Micro-siting nuovi repeater (m)<input id="repeater_micrositing_radius_m" name="repeater_micrositing_radius_m" type="number" step="5" min="0" max="500" value="30"></label>
+        </div>
+        <span class="hint">HPBW 0 disabilita il diagramma e usa il solo guadagno nominale. Il preset originale ha 2 dBi dichiarati, ma il produttore non pubblica il diagramma verticale.</span>
+        <span class="hint">Il guadagno è applicato sia in trasmissione sia in ricezione. Il modello usa il valore nominale, non il diagramma verticale dell'antenna.</span>
+        <div class="row">
+          <label>Settore utile da (°)<input id="sector_from" name="sector_from" type="number" min="0" max="360" value="0"></label>
+          <label>a (°)<input id="sector_to" name="sector_to" type="number" min="0" max="360" value="360"></label>
+        </div>
+        <span class="hint">Azimut verso cui l'antenna del punto vede libero. 0–360 = tutto l'orizzonte; terrazzo a ovest = 180–360.</span>
+        </div>
+      </details>
+      <details class="more">
+        <summary>Repeater esistenti<span class="changed"></span></summary>
+        <div class="more-body">
+        <div class="row">
+          <label>Repeater attivo entro (giorni)<input id="active_days" name="active_days" type="number" min="1" max="90" value="14"></label>
+          <label>Dormiente entro (giorni)<input id="dormant_days" name="dormant_days" type="number" min="2" max="730" value="180"></label>
+        </div>
+        <span class="hint">Le finestre sono relative al momento del calcolo; oltre la seconda soglia il repeater è considerato morto.</span>
+        </div>
+      </details>
       <p class="hint" id="area-msg" role="status" style="margin:0" hidden></p>
       <button class="primary" id="go" type="submit">Calcola collegamento</button>
       <span class="hint" id="formmsg"></span>
@@ -447,6 +467,20 @@ for (const prefix of ["target", "repeater"]) {
   for (const suffix of ["ant_dbi", "loss_db", "beamwidth_deg", "tilt_deg"])
     $("#" + prefix + "_" + suffix).addEventListener("input", () => { preset.value = "custom"; });
 }
+// closed sections of the form: each says how many of its values differ from the defaults, so parameters
+// reused from another calculation do not go unnoticed. Presets are left out: they only fill the fields
+const changed = el => el.type === "checkbox" ? el.checked !== el.defaultChecked
+  : el.tagName === "SELECT" ? !el.selectedOptions[0]?.defaultSelected : el.value !== el.defaultValue;
+function markChanged() {
+  for (const d of document.querySelectorAll("details.more")) {
+    const n = [...d.querySelectorAll("input, select")].filter(el => !el.id.endsWith("_ant_preset") && changed(el)).length;
+    d.querySelector(".changed").textContent = n ? `· ${n} ${n === 1 ? "modificato" : "modificati"}` : "";
+  }
+}
+$("#f").addEventListener("input", markChanged);
+$("#f").addEventListener("change", markChanged);
+// a field the browser refuses inside a closed section could not be shown: open it first
+$("#f").addEventListener("invalid", e => { const d = e.target.closest("details"); if (d) d.open = true; }, true);
 for (const id of ["lat", "lon"]) $("#" + id).addEventListener("change", () => {
   const la = +$("#lat").value, lo = +$("#lon").value; if (la && lo) setTarget(la, lo, true); });
 
@@ -588,32 +622,53 @@ for (const box of ["#jobs", "#shared-jobs"]) $(box).addEventListener("click", as
     try { await api(`/api/jobs/${b.dataset.del}`, {method: "DELETE"}); } catch {}
     loadJobs();
   }
-  if (b.dataset.load) {
-    const p = await api(`/api/jobs/${b.dataset.load}/params`);
-    for (const [k, v] of Object.entries(p)) { const el = $("#" + k); if (!el) continue; if (el.type === "checkbox") el.checked = v; else el.value = v; }
-    // jobs saved before this field existed had 3 m fixed in the code: propose the default instead
-    if (p.repeater_h_agl == null) $("#repeater_h_agl").value = $("#repeater_h_agl").defaultValue;
-    $("#origin").value = p.source?.repeater ? "repeater" : p.source ? "point" : "network";
-    srcRep = p.source?.repeater ? {key: p.source.repeater, name: p.source.name, lat: p.source.lat, lon: p.source.lon} : null;
-    for (const k of sourceFields) {
-      const el = $("#source_" + k);
-      if (el.type === "checkbox") el.checked = p.source?.[k] ?? el.defaultChecked;
-      else el.value = p.source?.[k] ?? el.defaultValue;
-    }
-    // jobs saved before the arrival kinds existed were fixed stations
-    $("#target_kind").value = p.target_repeater ? "repeater" : (p.target_companion ?? false) ? "companion" : "fixed";
-    tgtRep = p.target_repeater ? {key: p.target_repeater, name: p.name, lat: p.lat, lon: p.lon} : null;
-    setOrigin();
-    setTargetKind();
-    setTarget(p.lat, p.lon, true);
-    if (source) map.fitBounds([source.getLatLng(), target.getLatLng()], {padding: [24, 24], maxZoom: 13});
-  }
+  if (b.dataset.load) loadParams(b.dataset.load);
 });
+// the form filled in with the parameters of a calculation, own or shared
+async function loadParams(id) {
+  const p = await api(`/api/jobs/${id}/params`);
+  for (const [k, v] of Object.entries(p)) { const el = $("#" + k); if (!el) continue; if (el.type === "checkbox") el.checked = v; else el.value = v; }
+  // jobs saved before this field existed had 3 m fixed in the code: propose the default instead
+  if (p.repeater_h_agl == null) $("#repeater_h_agl").value = $("#repeater_h_agl").defaultValue;
+  $("#origin").value = p.source?.repeater ? "repeater" : p.source ? "point" : "network";
+  srcRep = p.source?.repeater ? {key: p.source.repeater, name: p.source.name, lat: p.source.lat, lon: p.source.lon} : null;
+  for (const k of sourceFields) {
+    const el = $("#source_" + k);
+    if (el.type === "checkbox") el.checked = p.source?.[k] ?? el.defaultChecked;
+    else el.value = p.source?.[k] ?? el.defaultValue;
+  }
+  // jobs saved before the arrival kinds existed were fixed stations
+  $("#target_kind").value = p.target_repeater ? "repeater" : (p.target_companion ?? false) ? "companion" : "fixed";
+  tgtRep = p.target_repeater ? {key: p.target_repeater, name: p.name, lat: p.lat, lon: p.lon} : null;
+  setOrigin();
+  setTargetKind();
+  setTarget(p.lat, p.lon, true);
+  if (source) map.fitBounds([source.getLatLng(), target.getLatLng()], {padding: [24, 24], maxZoom: 13});
+  markChanged();
+}
 async function copyLink(path) {
   const url = location.origin + path;
   try { await navigator.clipboard.writeText(url); alert("Link copiato: mandalo a chi vuoi.\n\n" + url); }
   catch { prompt("Copia il link e mandalo a chi vuoi:", url); }
 }
+// "Prova con il tuo punto" on a shared report (webapp._invite): the same parameters, the arrival left
+// to the user: the map shows the area of the shared one, its arrival is not proposed
+async function tryOwnPoint(id) {
+  try { await loadParams(id); } catch { return; }
+  const old = target.getLatLng();
+  for (const m of [target, ring, wedge]) if (m) m.remove();
+  target = ring = wedge = null; tgtRep = null;
+  $("#lat").value = $("#lon").value = "";
+  $("#name").value = $("#name").defaultValue;
+  setTargetKind();
+  map.fitBounds(source ? [source.getLatLng(), old] : [old, old], {padding: [24, 24], maxZoom: 11});
+  $("#formmsg").textContent = "Ho copiato le impostazioni del calcolo condiviso. Ora "
+    + ($("#target_kind").value === "repeater" ? "clicca sulla mappa il repeater d’arrivo" : "clicca sulla mappa il tuo punto d’arrivo")
+    + " e avvia il calcolo.";
+  $("#formmsg").scrollIntoView({block: "center"});
+}
+const reuse = new URLSearchParams(location.search).get("riusa");
+if (reuse) history.replaceState(null, "", location.pathname);
 // a sharing link that reaches the page is a bad one: a good one goes straight to the report (webapp.index)
 if (new URLSearchParams(location.search).has("calcolo")) {
   history.replaceState(null, "", location.pathname);          // the key out of the address bar
@@ -625,7 +680,8 @@ loadJobs().then(async () => {
     const l = await api("/api/jobs");
     const r = l.find(j => j.mine && ["queued", "running"].includes(j.status)); if (r) follow(r.id);
     // start where the user's last calculation was (or the last shared one), not on a fixed region
-    if (!target && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
+    if (reuse) await tryOwnPoint(reuse);
+    else if (!target && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
   } catch {}
 });
 </script>
