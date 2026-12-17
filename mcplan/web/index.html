@@ -588,32 +588,52 @@ for (const box of ["#jobs", "#shared-jobs"]) $(box).addEventListener("click", as
     try { await api(`/api/jobs/${b.dataset.del}`, {method: "DELETE"}); } catch {}
     loadJobs();
   }
-  if (b.dataset.load) {
-    const p = await api(`/api/jobs/${b.dataset.load}/params`);
-    for (const [k, v] of Object.entries(p)) { const el = $("#" + k); if (!el) continue; if (el.type === "checkbox") el.checked = v; else el.value = v; }
-    // jobs saved before this field existed had 3 m fixed in the code: propose the default instead
-    if (p.repeater_h_agl == null) $("#repeater_h_agl").value = $("#repeater_h_agl").defaultValue;
-    $("#origin").value = p.source?.repeater ? "repeater" : p.source ? "point" : "network";
-    srcRep = p.source?.repeater ? {key: p.source.repeater, name: p.source.name, lat: p.source.lat, lon: p.source.lon} : null;
-    for (const k of sourceFields) {
-      const el = $("#source_" + k);
-      if (el.type === "checkbox") el.checked = p.source?.[k] ?? el.defaultChecked;
-      else el.value = p.source?.[k] ?? el.defaultValue;
-    }
-    // jobs saved before the arrival kinds existed were fixed stations
-    $("#target_kind").value = p.target_repeater ? "repeater" : (p.target_companion ?? false) ? "companion" : "fixed";
-    tgtRep = p.target_repeater ? {key: p.target_repeater, name: p.name, lat: p.lat, lon: p.lon} : null;
-    setOrigin();
-    setTargetKind();
-    setTarget(p.lat, p.lon, true);
-    if (source) map.fitBounds([source.getLatLng(), target.getLatLng()], {padding: [24, 24], maxZoom: 13});
-  }
+  if (b.dataset.load) loadParams(b.dataset.load);
 });
+// the form filled in with the parameters of a calculation, own or shared
+async function loadParams(id) {
+  const p = await api(`/api/jobs/${id}/params`);
+  for (const [k, v] of Object.entries(p)) { const el = $("#" + k); if (!el) continue; if (el.type === "checkbox") el.checked = v; else el.value = v; }
+  // jobs saved before this field existed had 3 m fixed in the code: propose the default instead
+  if (p.repeater_h_agl == null) $("#repeater_h_agl").value = $("#repeater_h_agl").defaultValue;
+  $("#origin").value = p.source?.repeater ? "repeater" : p.source ? "point" : "network";
+  srcRep = p.source?.repeater ? {key: p.source.repeater, name: p.source.name, lat: p.source.lat, lon: p.source.lon} : null;
+  for (const k of sourceFields) {
+    const el = $("#source_" + k);
+    if (el.type === "checkbox") el.checked = p.source?.[k] ?? el.defaultChecked;
+    else el.value = p.source?.[k] ?? el.defaultValue;
+  }
+  // jobs saved before the arrival kinds existed were fixed stations
+  $("#target_kind").value = p.target_repeater ? "repeater" : (p.target_companion ?? false) ? "companion" : "fixed";
+  tgtRep = p.target_repeater ? {key: p.target_repeater, name: p.name, lat: p.lat, lon: p.lon} : null;
+  setOrigin();
+  setTargetKind();
+  setTarget(p.lat, p.lon, true);
+  if (source) map.fitBounds([source.getLatLng(), target.getLatLng()], {padding: [24, 24], maxZoom: 13});
+}
 async function copyLink(path) {
   const url = location.origin + path;
   try { await navigator.clipboard.writeText(url); alert("Link copiato: mandalo a chi vuoi.\n\n" + url); }
   catch { prompt("Copia il link e mandalo a chi vuoi:", url); }
 }
+// "Prova con il tuo punto" on a shared report (webapp._invite): the same parameters, the arrival left
+// to the user: the map shows the area of the shared one, its arrival is not proposed
+async function tryOwnPoint(id) {
+  try { await loadParams(id); } catch { return; }
+  const old = target.getLatLng();
+  for (const m of [target, ring, wedge]) if (m) m.remove();
+  target = ring = wedge = null; tgtRep = null;
+  $("#lat").value = $("#lon").value = "";
+  $("#name").value = $("#name").defaultValue;
+  setTargetKind();
+  map.fitBounds(source ? [source.getLatLng(), old] : [old, old], {padding: [24, 24], maxZoom: 11});
+  $("#formmsg").textContent = "Ho copiato le impostazioni del calcolo condiviso. Ora "
+    + ($("#target_kind").value === "repeater" ? "clicca sulla mappa il repeater d’arrivo" : "clicca sulla mappa il tuo punto d’arrivo")
+    + " e avvia il calcolo.";
+  $("#formmsg").scrollIntoView({block: "center"});
+}
+const reuse = new URLSearchParams(location.search).get("riusa");
+if (reuse) history.replaceState(null, "", location.pathname);
 // a sharing link that reaches the page is a bad one: a good one goes straight to the report (webapp.index)
 if (new URLSearchParams(location.search).has("calcolo")) {
   history.replaceState(null, "", location.pathname);          // the key out of the address bar
@@ -625,7 +645,8 @@ loadJobs().then(async () => {
     const l = await api("/api/jobs");
     const r = l.find(j => j.mine && ["queued", "running"].includes(j.status)); if (r) follow(r.id);
     // start where the user's last calculation was (or the last shared one), not on a fixed region
-    if (!target && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
+    if (reuse) await tryOwnPoint(reuse);
+    else if (!target && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
   } catch {}
 });
 </script>

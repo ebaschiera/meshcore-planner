@@ -224,6 +224,16 @@ def test_at_home_one_user_sees_everything_with_no_limits():
     assert call("DELETE", "/api/jobs/old0000000")[0] == 200
 
 
+def test_a_shared_report_invites_to_try_another_point(cloud):
+    jid = start("ann")
+    finish(jid)
+    assert open_link(jid, share(jid), "bob")[0] == 200
+    invite = f'href="/?riusa={jid}"'
+    assert invite in call("GET", f"/r/{jid}", "bob")[1]
+    assert invite not in call("GET", f"/r/{jid}", "ann")[1]        # not to the one who made it
+    assert "<p>report</p>" in call("GET", f"/r/{jid}", "bob")[1]
+
+
 def test_reports_are_isolated_from_the_app(cloud):
     jid = start("ann")
     finish(jid)
