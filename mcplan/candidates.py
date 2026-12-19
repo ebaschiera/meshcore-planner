@@ -113,6 +113,33 @@ def dem_points(bbox, step_m=100.0, window_m=900.0, min_relief_m=40.0) -> list[Si
     return out
 
 
+RELOCATE_M = 150.0          # how far a DEM point near buildings may move to open ground
+BUILT_NEAR_M = 100.0        # around a DEM point at most MAX_BUILT_SHARE of the land may be built-up
+MAX_BUILT_SHARE = 0.2
+
+
+def _open_ground(x: Site, lc_box) -> Site | None:
+    """A DEM point on open ground away from buildings, moved there if needed, or None.
+
+    The DSM sees roofs: in the plain the local maximum of a knoll or terrace edge is often the roof of a
+    shed a few metres above the field next to it. And a node 1.5 m above the ground among sheds sits
+    behind obstacles that the 30 m DSM flattens. A point built-up within 30 m, or with more than
+    MAX_BUILT_SHARE built-up within BUILT_NEAR_M, moves to the highest open ground within RELOCATE_M
+    that has neither, or is dropped."""
+    if (landcover.around(lc_box, x.lat, x.lon, 30.0)[0] != landcover.BUILT
+            and landcover.built_share(lc_box, x.lat, x.lon, BUILT_NEAR_M) <= MAX_BUILT_SHARE):
+        return x
+    lats, lons = landcover.open_cells(lc_box, x.lat, x.lon, RELOCATE_M, far_m=BUILT_NEAR_M,
+                                      far_built=MAX_BUILT_SHARE)
+    if not len(lats):
+        return None
+    z = np.asarray(dem.elevation(lats, lons), float)
+    dist = np.hypot((lats - x.lat) * 110_574, (lons - x.lon) * 111_320 * math.cos(math.radians(x.lat)))
+    i = int(np.lexsort((dist, -np.round(z, 1)))[0])       # highest, then nearest
+    return Site(f"dem{lats[i]:.5f}_{lons[i]:.5f}", f"quota {z[i]:.0f}", "dem_point",
+                float(lats[i]), float(lons[i]), float(z[i]))
+
+
 # Sites are built and cached per fixed OSM tile (osm.TILE), so that a corridor of any length needs
 # memory for one tile at a time and a second calculation in the same area reuses every tile ready.
 FEAT_PAD = 0.1              # deg of latitude around a tile: neighbours for de-duplication, distances
@@ -198,6 +225,10 @@ def _build_tile(tile, max_sac, log) -> dict:
     # DEM points on a margin wide enough for the local-maximum window, kept only inside the tile
     sites += [d for d in dem_points(_pad(tile, 0.02, 0.03)) if _inside(_pad(tile, 0.01, 0.015), d.lat, d.lon)]
     kept = [x for x in _dedup(sites) if _inside(tile, x.lat, x.lon)]
+    lc_box = _landcover_box(tile)
+    if any(x.kind == "dem_point" for x in kept):
+        moved = [_open_ground(x, lc_box) if x.kind == "dem_point" else x for x in kept]
+        kept = _dedup([x for x in moved if x is not None])
     out = {"sites": [], "tx": [{"lat": e.get("lat") or e["center"]["lat"],
                                 "lon": e.get("lon") or e["center"]["lon"], "tags": e.get("tags", {})}
                                for e in feats if rf.is_transmitter(e.get("tags", {}))
@@ -207,7 +238,6 @@ def _build_tile(tile, max_sac, log) -> dict:
     log(f"quota, accesso e copertura del suolo di {len(kept)} siti (riquadro {tile[0]:.2f} {tile[1]:.2f})...")
     am = access.build_box(_pad(tile, *ACCESS_PAD), max_sac, log=log)
     prot = _protected_polys(tile, log=log)
-    lc_box = _landcover_box(tile)
     fine = True
     ele = dem.elevation([x.lat for x in kept], [x.lon for x in kept])
     for x, z in zip(kept, ele):
