@@ -213,7 +213,10 @@ function osmObject(s) {
   const m = s.role === "new" && /^([nwr])(\d+)$/.exec(s.key ?? "");
   return m ? `<a class="osm" href="${OSM}/${{n: "node", w: "way", r: "relation"}[m[1]]}/${m[2]}" target="_blank" rel="noopener">scheda OSM</a>` : "";
 }
-const whereAll = s => [where(s), osmObject(s)].filter(Boolean).join(" · ");
+// satellite imagery on the exact coordinates: searching a peak by name can land on another spot
+const GMAPS = "https://www.google.com/maps";
+const sat = s => `<a class="osm" href="${GMAPS}/place/${s.lat},${s.lon}/@${s.lat},${s.lon},800m/data=!3m1!1e3" target="_blank" rel="noopener" title="Apri il punto esatto sulle immagini satellitari di Google Maps">satellite</a>`;
+const whereAll = s => [where(s), sat(s), osmObject(s)].filter(Boolean).join(" · ");
 
 $("#gen").textContent = (D.discreet ? "solo siti senza strutture · " : "") + "calcolato il " + D.generated
   + (D.engine ? " · motore " + D.engine : "");
@@ -359,7 +362,7 @@ for (const n of D.existing) {
   const body = n.role === "bnet" ? reachBHTML(n) : `${reachSummary(n)}${n.reach && n.reach.depth > 0 ? reachListHTML(n) : ""}`;
   const m = L.circleMarker([n.lat, n.lon], existStyle(n)).addTo(map)
     .bindTooltip(esc(n.name), {direction: "top", offset: [0, -4]}).bindPopup(
-    `<b>${esc(n.name)}</b><br>${body}${heardLine(n)}<br>${where(n)}`, {maxWidth: 340});
+    `<b>${esc(n.name)}</b><br>${body}${heardLine(n)}<br>${whereAll(n)}`, {maxWidth: 340});
   m.on("popupopen", () => { reachLayer.clearLayers(); drawReach(n, reachLayer); });
   m.on("popupclose", () => reachLayer.clearLayers());
 }
@@ -676,7 +679,7 @@ function renderSites(c) {
     const s = D.sites[k], sol = D.solar[k];
     const isT = k === "target";
     const lift = Number.isFinite(s.lift) ? `; impianto di risalita più vicino a ${s.lift} km` : "";
-    const head = isT ? `<h3>${esc(s.name)}</h3><p class="muted" style="font-size:.85rem">Punto d’arrivo · ${where(s)}</p>`
+    const head = isT ? `<h3>${esc(s.name)}</h3><p class="muted" style="font-size:.85rem">Punto d’arrivo · ${whereAll(s)}</p>`
       : `<div><span class="eyebrow"><span class="blaze"></span> ${esc(KIND[s.kind] || s.kind)}</span><h3 style="margin-top:6px">${esc(label(s, false))}</h3></div>
          <p style="font-size:.9rem">Accesso: <b>${s.walk} min</b> a piedi dalla strada, ${s.climb} m di dislivello, ${s.off} m fuori sentiero${lift}.${trailText(s)}</p>${hardHTML(s)}${woodsHTML(s)}
          <div class="kv">
