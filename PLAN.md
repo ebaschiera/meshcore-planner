@@ -1389,3 +1389,39 @@ Il modulo di calcolo si accorcia: in vista restano partenza, arrivo e altezza de
 ricerca dei siti", "Antenne e orizzonte dell'arrivo", "Repeater esistenti"). Ognuna dice quanti valori sono diversi dai
 predefiniti, così i parametri riusati da un altro calcolo non passano inosservati. Gli stessi campi e valori predefiniti
 di prima.
+
+### 2026-12-19: link alle immagini satellitari, punti di quota fuori dai tetti (motore 5.3)
+
+Cercando "Monte Linzone" su Google Maps si finiva sul parco di tralicci a 1 km dalla vetta. Ogni sito del report ha ora un
+link "satellite" a Google Maps sulle coordinate esatte, con il segnaposto (branch `satellite-link`).
+
+Nel calcolo Mirano → Milano a 45 km "quota 202" era il tetto di un capannone a Castelli Calepio, su un terrazzo dell'Oglio.
+I punti di quota sono massimi locali del DSM Copernicus GLO-30, che include edifici e alberi: in pianura il punto più alto
+di un rilievo vero è spesso un tetto. Nel calcolo a 45 km 5 punti di quota su 6 erano su suolo edificato.
+
+Prima prova: spostare sul terreno aperto più alto entro 150 m i punti su area edificata. Quota 202 diventava quota 195 su
+prato, 7 m più in basso, e la sua catena con Monte Linzone scendeva da 17,7 a 10,5 dB: il tetto valeva circa 7 dB di margine.
+Ma quota 195 restava fra i capannoni (30% di costruito entro 150 m), con un ostacolo a 30–90 m verso Monte Linzone. Il DSM a
+30 m appiattisce gli edifici e non vede quelli costruiti dopo il 2015, e l'antenna è a 1,5 m: lì il modello è ottimista.
+
+Regola adottata: un punto di quota resta dov'è se la classe dominante entro 30 m non è edificato e il costruito entro 100 m
+non supera il 20% (ESA WorldCover 2021). Altrimenti si sposta sul punto più alto entro 150 m che rispetta le stesse condizioni
+(entro 30 m almeno metà prato, coltivo, arbusti, suolo nudo o muschi e al massimo un quinto costruito), oppure viene
+scartato. Il report lo spiega fra le ipotesi e ricorda che il terreno è quasi sempre privato.
+
+- `SITES_VERSION` 5 (la 4, con la sola prima prova, non è mai stata pubblicata): `mcplan.prepare` ha rifatto i 566
+  riquadri in 21 minuti con tre processi, nessuno fallito. Dei 27.779 punti di quota ne cambiano o escono 1.632 (630 sotto
+  i 300 m, 917 fra 300 e 800, 85 sopra); ne restano 27.114. Gli altri 78.028 siti sono identici.
+- Scenari Santa Fosca (normale e discreto): identici a parte il numero del motore.
+- Mirano → Milano (45 km), rifatto sull'host: prime due catene invariate (torre a 631 m sui colli di Bergamo, 14,0 e 15,0
+  dB). Quota 202 esce; Monte Linzone sale al terzo posto, con un nodo nuovo passando da IZ2RLX_RPTR_Castelleone (14,4 dB).
+  La rete nel frattempo è cambiata di poco (repeater collegati da 64 a 61).
+- Mirano → Bergamasco, provato con la prima regola: catene diverse, ma il riferimento è del 2026-12-13 e la rete è
+  cambiata (repeater collegati da 120 a 125): non è un confronto pulito.
+- Restano fuori le chiome degli alberi, che il DSM vede allo stesso modo, e le altezze degli edifici nel profilo delle
+  tratte (OSM le ha solo in parte).
+- Prima di dare al cloud un'immagine con motore 5.3 vanno caricati i riquadri `v5_a3` con
+  `scripts/upload_cloud_cache.sh`, altrimenti il cloud li rifà uno a uno.
+
+225 test passano.
+

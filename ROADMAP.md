@@ -215,6 +215,9 @@ strutturale fisso a due relay.
   a piedi (2026-12-12, motore 5.0: difficoltà OSM e pendenza sul terreno fine Mapterhorn).
 - [x] Altezza dei repeater nuovi impostabile (1,5 m di default) e avviso "bosco vicino" entro 100 m
   (2026-12-12, motore 5.1).
+- [x] Punti di quota lontani dagli edifici: su area edificata o con più del 20% di costruito entro 100 m si
+  spostano sul terreno aperto più alto entro 150 m o vengono scartati (2026-12-19, motore 5.3). Da valutare: le chiome.
+- [x] Link alle immagini satellitari sulle coordinate esatte di ogni sito del report (2026-12-19).
 - [ ] Ombra degli alberi nel calcolo solare e chiome nelle tratte vicino ai siti: oggi PVGIS e GLO-30 non
   le distinguono; prova riuscita su quota 1694 con la mappa delle chiome a 1 m (Meta/WRI).
 - [ ] Misurare sul campo la perdita di sensibilità vicino a un traliccio, con e senza filtro a 869 MHz,

@@ -1640,3 +1640,43 @@ def test_link_workers_start_once_per_calculation(monkeypatch):
     monkeypatch.setattr(search, "_run", lambda *a: search.compute_links([(n["a"], n["b"])]))
     search.run({})
     assert len(pools) == 3 and pools[2].closed               # run closes them when it ends
+
+
+def test_dem_points_move_to_open_ground_away_from_buildings(monkeypatch):
+    from mcplan import candidates as cand, dem, landcover
+
+    # 10 m land cover: grass, with a shed ~110 x 100 m around the DEM point (on a terrace)
+    res, w, n = 1 / 12000, 12.0, 46.02
+    arr = np.full((240, 240), 30, np.uint8)
+    arr[114:126, 112:128] = landcover.BUILT
+    monkeypatch.setattr(landcover, "_window", lambda bbox: (arr, w, n, res))
+    lat, lon = n - 120.5 * res, w + 120.5 * res
+
+    def terrain(la, lo):                   # ground rising to the north, a roof 8 m above it on the shed
+        la, lo = np.asarray(la, float), np.asarray(lo, float)
+        r, c = ((n - la) / res).astype(int), ((lo - w) / res).astype(int)
+        return 200 + (la - lat) * 20_000 + np.where((r >= 114) & (r < 126) & (c >= 112) & (c < 128), 8, 0)
+
+    monkeypatch.setattr(dem, "elevation", terrain)
+    box = (46.0, 12.0, 46.02, 12.02)
+    clear = lambda s: (landcover.around(box, s.lat, s.lon, 30.0)[0] == 30            # noqa: E731
+                       and landcover.built_share(box, s.lat, s.lon, cand.BUILT_NEAR_M) <= cand.MAX_BUILT_SHARE)
+    dist = lambda s: np.hypot((s.lat - lat) * 110_574,                                 # noqa: E731
+                              (s.lon - lon) * 111_320 * np.cos(np.radians(lat)))
+    roof = cand.Site("dem_roof", "quota 208", "dem_point", lat, lon, 208.0)
+    moved = cand._open_ground(roof, box)
+    assert moved is not None and moved.kind == "dem_point" and clear(moved)
+    assert dist(moved) <= cand.RELOCATE_M and moved.lat > lat                  # uphill, within reach
+    assert moved.id == f"dem{moved.lat:.5f}_{moved.lon:.5f}" and moved.name == f"quota {moved.ele:.0f}"
+
+    # on grass but next to the shed: too much built-up within 100 m, it moves away too
+    beside = cand.Site("dem_beside", "quota 201", "dem_point", n - 111.5 * res, lon, 201.0)
+    assert landcover.around(box, beside.lat, beside.lon, 30.0)[0] == 30
+    away = cand._open_ground(beside, box)
+    assert away is not beside and clear(away)
+
+    # a point in open country stays where it is; one inside a town with no field near is dropped
+    field = cand.Site("dem_field", "quota 199", "dem_point", n - 60.5 * res, lon, 199.0)
+    assert cand._open_ground(field, box) is field
+    arr[:] = landcover.BUILT
+    assert cand._open_ground(roof, box) is None

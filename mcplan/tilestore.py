@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 TILE = 0.25                 # degrees: the fixed tiles of the OpenStreetMap data and of the sites
 CACHE_VERSION = 3           # bump whenever road eligibility or path-cost semantics change (access.py)
-SITES_VERSION = 3           # bump when what a cached tile holds, or how it is computed, changes
+SITES_VERSION = 5           # bump when what a cached tile holds, or how it is computed, changes
 SITES_MAX_AGE_DAYS = 35     # more than a month: prepare.py rebuilds them monthly
 SITES_FOLDER = f"v{SITES_VERSION}_a{CACHE_VERSION}"     # in cache/sites/
 TILE_SECONDS = 30           # typical time to prepare a tile from scratch (Overpass, WorldCover), 2026-12-10
