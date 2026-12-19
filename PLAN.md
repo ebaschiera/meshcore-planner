@@ -1425,3 +1425,11 @@ scartato. Il report lo spiega fra le ipotesi e ricorda che il terreno è quasi s
 
 225 test passano.
 
+
+In servizio lo stesso giorno. Sull'host il container rifatto da `main` (`64c64fe`) calcola Mirano → Masaryk a 45 km in
+88–90 s: torre a 631 m sui colli di Bergamo (1 nodo nuovo, 14,0 dB), poi Monte Linzone terzo (14,4 dB). Caricati i 566
+riquadri `v5_a3` in `gs://meshcore-planner-cache`. Immagine `64c64fe` in dev (PR #22) e in prod (PR #23). In dev lo
+stesso calcolo è stato fermato dopo 30 minuti: il bucket di cache di dev non ha riquadri preparati né l'archivio OSM, e
+i 32 riquadri della zona si costruivano da Overpass, circa un minuto l'uno. In prod, con i riquadri pronti, 173 s e le
+stesse prime catene dell'host. Il primo `terraform apply` in prod non aveva cambiato nulla perché la copia sull'host non
+aveva ancora il merge: prima dell'apply serve `git pull`.
