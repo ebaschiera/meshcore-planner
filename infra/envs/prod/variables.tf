@@ -26,7 +26,7 @@ variable "budget_amount" {
 variable "image_digest" {
   description = "Digest of the planner image to run, printed at the end of `docker push`."
   type        = string
-  default     = "sha256:5c6bbd11467bc681e08c186dd84fcdb6d7b976b6c672893400a0bce27a0a87cd" # 62f7863, shared-report invite and shorter form (PR #17)
+  default     = "sha256:9f8bda72445d95813f13a85178eccdec1e130a24dd45a1564be3c8ee8746f6fa" # 64c64fe, engine 5.3: DEM points off buildings, satellite links (PRs #20, #21)
 
   validation {
     condition     = can(regex("^sha256:[0-9a-f]{64}$", var.image_digest))
