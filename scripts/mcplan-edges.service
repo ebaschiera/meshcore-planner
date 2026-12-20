@@ -1,0 +1,22 @@
+# Continuous collector of the links seen by the MeshCore Italia analyzer (mcplan/edgecollect.py).
+# A systemd user unit, run from the working copy on the host:
+#   cp scripts/mcplan-edges.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now mcplan-edges
+# (needs `loginctl enable-linger` to run without a login). Log: journalctl --user -u mcplan-edges
+[Unit]
+Description=MeshCore planner: link collector from the MeshCore Italia analyzer
+After=network-online.target
+Wants=network-online.target
+# a crash loop must not turn into a request a minute to their server
+StartLimitIntervalSec=3600
+StartLimitBurst=5
+
+[Service]
+WorkingDirectory=%h/meshcore-planner
+ExecStart=%h/meshcore-planner/.venv/bin/python -u -m mcplan.edgecollect
+Restart=on-failure
+RestartSec=120
+Nice=10
+
+[Install]
+WantedBy=default.target
