@@ -24,7 +24,10 @@ Per ogni scenario:
 - le **alternative** scelte fra tutte le catene trovate: margine massimo, accesso più facile, la
   frontiera di Pareto e una **soluzione ridondata** (due catene senza repeater in comune);
 - per ogni **sito nuovo**: tempo e dislivello a piedi dal parcheggio più vicino, difficoltà, distanza
-  dagli impianti di risalita, copertura del suolo, aree protette, croci di vetta;
+  dagli impianti di risalita, copertura del suolo, aree protette, croci di vetta, e un link alle
+  immagini satellitari sulle coordinate esatte;
+- **avvisi** sui siti (accesso impegnativo o probabilmente alpinistico, bosco vicino, trasmettitori
+  vicini) e sui dati (bot o analyzer assenti, bot che non registra nulla da più di 2 giorni);
 - una **simulazione solare invernale** ora per ora per i siti nuovi e per la destinazione;
 - un **report HTML autosufficiente** con mappa in rilievo, profilo del terreno e zona di Fresnel di
   ogni tratta, scenari pessimistico/nominale/favorevole e sensibilità all'antenna;
@@ -59,8 +62,13 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
    (sotto 30 dB), poi con meno salti previsti, meno salti e il salto previsto più debole più solido:
    una catena di link osservati batte un solo salto previsto debole.
 2. **Siti candidati** (`candidates.py`, `osm.py`, `landcover.py`). Cime, rifugi, bivacchi, tralicci
-   per telecomunicazioni, stazioni degli impianti. In modalità "discreta" anche dossi senza nome
-   (massimi locali del DEM), lontani da strutture e fuori dalle aree protette.
+   per telecomunicazioni, stazioni degli impianti. Con `[discreet].dem_points` (attivo negli scenari
+   Santa Fosca e nella web app) anche **punti di quota** senza nome: massimi locali del DEM.
+   Il DSM Copernicus vede i tetti, e in pianura il punto più alto di un rilievo è spesso un
+   capannone. Per questo un punto di quota su area edificata (classe dominante ESA WorldCover entro
+   30 m) o con più del 20% di costruito entro 100 m si sposta sul terreno aperto più alto entro
+   150 m, altrimenti viene scartato (motore 5.3). La modalità "discreta" (`[discreet].enabled`)
+   tiene solo cime e punti di quota lontani da strutture e fuori dalle aree protette.
    I siti vicini a **trasmettitori potenti** (`rf.py`) vengono penalizzati, o esclusi se lo scenario
    lo chiede. Broadcast e telefonia, a poche decine di MHz da 869, possono saturare il ricevitore LoRa,
    che non ha filtri d'ingresso, e renderlo sordo ai link deboli. I tralicci sono classificati dai tag
@@ -130,7 +138,9 @@ OSM + DEM ──► siti candidati ──► accessibilità a piedi ──► fi
 6. **Solare** (`solar.py`). Simulazione oraria su più inverni con il vincolo di carica delle
    batterie Li-ion sopra 0 °C. In quota l'energia basta, ma spesso la batteria è troppo fredda per
    caricarsi.
-7. **Report** (`report.py`, `report_template.html`).
+7. **Report** (`report.py`, `report_template.html`). Ogni sito ha un link "satellite" a Google Maps
+   sulle coordinate esatte: cercarlo per nome può portare altrove (Monte Linzone porta al parco di
+   tralicci a 1 km dalla vetta).
 
 ### Modello radio
 
@@ -200,7 +210,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | [Mapterhorn](https://mapterhorn.com/attribution) (terreno nudo da fonti aperte: TINITALY 10 m, LiDAR regionali e nazionali 1–5 m) | pendenza dell'ultimo tratto verso i siti | `cache/dem_fine/` |
 | OpenStreetMap, estratti [Geofabrik](https://download.geofabrik.de/europe.html) (Italia senza le isole, Austria, Slovenia, Svizzera) | candidati, strade, sentieri, impianti, aree protette | `cache/osm_local/`, aggiornamento mensile con cron (vedi sotto) |
 | OpenStreetMap via Overpass (più endpoint con failover) | gli stessi dati fuori dalla zona degli estratti | `cache/osm/`, 30 giorni; se Overpass non risponde valgono anche i dati scaduti |
-| [ESA WorldCover 2021](https://esa-worldcover.org) (COG remoto) | copertura del suolo, esclusione dei siti nel bosco (entro 30 m), avviso di bosco vicino (entro 100 m) | `cache/landcover/` |
+| [ESA WorldCover 2021](https://esa-worldcover.org) (COG remoto) | copertura del suolo, esclusione dei siti nel bosco (entro 30 m), avviso di bosco vicino (entro 100 m), punti di quota lontani dal costruito | `cache/landcover/` |
 | [PVGIS](https://re.jrc.ec.europa.eu/pvg_tools/) `seriescalc` (SARAH3, orizzonte da DEM) | produzione fotovoltaica oraria | `cache/solar/` |
 | [Open-Meteo](https://open-meteo.com) archive (ERA5) | temperatura oraria riportata alla quota del sito | `cache/solar/` |
 | DB SQLite del meshcore-bot (sola lettura) | percorsi reali dei pacchetti: link osservati, aggancio verificato | — |
@@ -266,7 +276,21 @@ python3 -m venv .venv
 Il DB del bot si indica con `MCPLAN_BOT_DB` (default
 `~/docker/meshcore-bot/data/databases/meshcore_bot.db`). Senza il DB lo strumento funziona lo
 stesso, ma nessun aggancio risulta osservato e la verifica si basa solo sulla lista `proven` dello
-scenario.
+scenario e sull'analyzer.
+
+Altre variabili d'ambiente, tutte facoltative:
+
+| Variabile | Default | Uso |
+|---|---|---|
+| `MCPLAN_BOT_TZ` | `Europe/Rome` | fuso orario degli orari del DB del bot, che li salva senza fuso |
+| `MCPLAN_ANALYZER_HISTORY` | `cache/analyzer_nodes/history.json` | storico giornaliero dell'analyzer |
+| `MCPLAN_CACHE` | `cache` | cartella in cui sta la cache del terreno (`dem/`); le altre cache restano in `cache/` |
+| `MCPLAN_OUT` | `out` | cartella dei calcoli della web app (`jobs/`) |
+| `MCPLAN_MEM_LIMIT_MB` | limite del container | memoria oltre la quale il calcolo si ferma (all'85%) |
+| `MCPLAN_CONTACT` | vuoto | contatto mostrato nell'informativa sulla privacy (`/privacy`) |
+
+Le variabili del servizio nel cloud (IAP, limiti, Cloud Run Job, cache nel bucket) sono in
+[infra/README.md](infra/README.md).
 
 ## Uso
 
@@ -294,16 +318,21 @@ scenario.
 .venv/bin/python -m mcplan.fieldbot --name TEST-VS --start 2026-12-14T09:30Z --end 2026-12-14T10:30Z \
     --fixed 0221f1 --csv data/misure_vallon_scuro.csv
 .venv/bin/python -m mcplan.analyzer [--force]    # storico dell'analyzer (la web app lo aggiorna da sola ogni giorno)
+.venv/bin/python -m mcplan.botextract OUT.db     # estratto del DB del bot per il cloud, senza messaggi né chiavi
 ```
 
 ### Web app
 
-Interfaccia per uso personale in LAN. Partenza: la rete verificata (bot, lontano dal bot analyzer), un repeater esistente che
+La stessa applicazione gira in casa, in LAN, e su Google Cloud per altri utenti (vedi sotto).
+Partenza: la rete verificata (bot, lontano dal bot analyzer), un repeater esistente che
 il proprio nodo raggiunge, o un punto (companion). Arrivo: un punto (companion basso o nodo fisso con
-verifica solare) o un repeater esistente; i repeater si scelgono cliccandoli sulla mappa. Si impostano
-antenne, settore utile, raggio di ricerca, tempo a piedi e difficoltà. Il numero di nodi nuovi non si
+verifica solare) o un repeater esistente; i repeater si scelgono cliccandoli sulla mappa. In vista
+restano partenza, arrivo e altezza dell'antenna d'arrivo. Gli altri parametri (repeater nuovi e
+ricerca dei siti, antenne e orizzonte dell'arrivo, repeater esistenti) stanno in tre sezioni chiuse,
+e ognuna dice quanti valori sono diversi dai predefiniti. Il numero di nodi nuovi non si
 sceglie: la ricerca trova la catena che ne richiede meno e cerca alternative con un nodo in più, fino a
 6 (`[search].extra_new = 1`, dal motore 4.3).
+La pagina avvisa se attorno all'arrivo i siti non sono ancora pronti, con una stima del tempo in più.
 Partenza e arrivo devono stare fra 1 e 300 km in linea d'aria (con la rete verificata: il repeater
 verificato più vicino entro 300 km). Il primo calcolo in una zona nuova prepara i siti riquadro per
 riquadro e il log del job dice quanti minuti servono; fra reti lontane 100-200 km sono 15-30 minuti.
@@ -321,10 +350,16 @@ In produzione gira in Docker (`Dockerfile` nel repository; compose fuori dal rep
 `out/` e la cartella del DB del bot montati come volumi. Da sola non chiede nessun accesso: non esporla
 fuori dalla rete locale senza un proxy con autenticazione davanti.
 
-Con più utenti l'app sta dietro IAP di Google Cloud e si accende `MCPLAN_IAP_AUDIENCE`: ogni calcolo ha un
-proprietario, nasce privato e si condivide con un link segreto, con limiti per persona e per tutto il servizio.
-Si entra su invito oppure, con `open_to_all_google_accounts`, con qualunque account Google. Regole e variabili in
-[infra/README.md](infra/README.md).
+Con più utenti l'app gira su Cloud Run dietro IAP di Google Cloud e si accende `MCPLAN_IAP_AUDIENCE`. Ogni
+calcolo gira come esecuzione di un Cloud Run Job (`MCPLAN_CLOUD_JOB`). Ha un proprietario, nasce privato e si
+condivide con un link segreto (`/?calcolo=ID&chiave=…`): reso di nuovo privato, il link non vale più. Limiti nel
+cloud (default di Terraform): 1 calcolo alla volta e 10 al giorno per persona, 3 contemporanei e 30 al giorno per
+tutto il servizio; i calcoli si cancellano dopo 120 giorni. In casa non ci sono limiti e non scade niente.
+L'informativa sulla privacy è su `/privacy`, solo dove ci sono più utenti. A chi apre un report condiviso il report
+propone "Prova con il tuo punto" (`/?riusa=ID`): l'app si apre con le stesse impostazioni e l'arrivo da scegliere.
+Si entra su invito oppure, con `open_to_all_google_accounts`, con qualunque account Google. Il servizio ha un
+ambiente dev e uno prod, con lo stesso codice Terraform. Regole, variabili, job giornalieri (analyzer, estratto del
+bot, avvisi) e messa in servizio sono in [infra/README.md](infra/README.md).
 
 ## Configurazione di uno scenario
 
@@ -342,7 +377,7 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 | `[constraints]` | tempo massimo a piedi, fuori sentiero, difficoltà `sac_scale`, distanza massima di tratta, nodi nuovi (`max_new_nodes`), nodi intermedi in tutto (`max_relays`, default nodi nuovi + 1), margine minimo, frazione di bosco |
 | `[search]` | `engine`: `labels` (default, ricerca a etichette) o `enum` (elenco completo di tutte le catene, per confronto); `extra_new`: nodi nuovi oltre la catena più economica entro cui cercare le alternative (assente: fino a `max_new_nodes`) |
 | `[rf]` | rischio di sordità vicino ai trasmettitori: raggi per classe (alta potenza 300 m, sconosciuto 150 m, con filtro 50 m), `exclude` per scartare invece di penalizzare, voci `known` aggiuntive |
-| `[discreet]` | siti discreti: cime e dossi lontani da strutture e fuori dalle aree protette. `prefer` (attivo di default) li mette per primi in graduatoria, `enabled` scarta tutti gli altri |
+| `[discreet]` | siti discreti: cime e punti di quota lontani da strutture e fuori dalle aree protette. `prefer` (attivo di default) li mette per primi in graduatoria, `enabled` scarta tutti gli altri, `dem_points` aggiunge ai candidati i punti di quota senza nome del DEM, `kinds`, `exclude_protected` e `min_infra_m` dicono cosa conta come discreto |
 | `[hardware.*]` | profili radio: potenza, antenna (preset con provenienza), perdite, altezza, raggio di micro-siting, `rx_filter` (passa-banda a 869 MHz) |
 
 `config/transmitters.toml` raccoglie i siti trasmittenti verificati a mano. Vale per tutti gli scenari
@@ -363,6 +398,7 @@ mcplan/
   nodes.py         rete esistente dalla mappa MeshCore, freschezza
   observed.py      link osservati dal meshcore-bot
   analyzer.py      repeater sentiti dall'analyzer MeshCore Italia, storico giornaliero
+  botextract.py    estratto del DB del bot per il cloud (solo percorsi e repeater adiacenti)
   dem.py           tile Copernicus GLO-30, profili
   link.py          motore radio punto-punto
   antennas.py      preset d'antenna e limite ERP
@@ -372,20 +408,24 @@ mcplan/
   landcover.py     ESA WorldCover
   candidates.py    siti candidati
   prepare.py       siti di tutti i riquadri dell'archivio, in anticipo
+  tilestore.py     riquadri dei siti pronti e versioni delle cache (SITES_VERSION, CACHE_VERSION)
   files.py         scrittura sicura dei file in cache
   rf.py            trasmettitori vicini e rischio di desensibilizzazione
   search.py        ricerca e ordinamento delle catene
   solar.py         simulazione solare invernale
   report.py        report HTML (+ report_template.html)
-  webapp.py        web app FastAPI (+ web/index.html)
+  webapp.py        web app FastAPI (+ web/index.html, web/privacy.html)
   jobs.py          archivio dei calcoli della web app e comando che ne esegue uno
   launch.py        avvio di un calcolo: processo locale o Cloud Run Job
   auth.py          utente della web app: uno solo in casa, account Google dietro IAP
+  watch.py         job giornaliero nel cloud: legge l'analyzer, controlla che i dati di casa siano recenti
   calibrate.py     taratura su SNR e link osservati
   negatives.py     negativi deboli dal bot, capacità discriminante
   measurements.py  validazione delle misure sul campo
   fieldbot.py      estrazione dal DB del bot di una prova sul campo in solitaria
 scripts/           aggiornamento mensile dei dati locali e invio dei dati al cloud (cron)
+infra/             Terraform di Google Cloud: moduli in modules/, ambienti in envs/prod e envs/dev
+.github/workflows/ test e plan di Terraform su ogni pull request, immagine dopo il merge
 config/            scenari TOML e trasmettitori verificati (transmitters.toml)
 data/              misure e risultati di taratura versionati
 tests/             pytest (senza rete: le sorgenti esterne sono simulate)
@@ -396,6 +436,8 @@ cache/, out/       dati scaricati e risultati (non versionati)
 
 - [PLAN.md](PLAN.md): piano originale, decisioni, diario delle fasi e risultati dettagliati.
 - [ROADMAP.md](ROADMAP.md): percorso verso una web application affidabile, con i gate di ogni fase.
+- [LONG_RANGE_PLAN.md](LONG_RANGE_PLAN.md): piano per i collegamenti a lunga distanza (motori 4.0-4.2).
+- [infra/README.md](infra/README.md): servizio su Google Cloud, tappa per tappa, e operazioni.
 - [FIELD_TEST_PROTOCOL.md](FIELD_TEST_PROTOCOL.md): protocollo di misura sul campo, positivi e negativi.
 
 ## Limiti principali
