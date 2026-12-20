@@ -185,8 +185,10 @@ corrispondono a prestazioni misurate.
   restano invisibili.
 - [x] Verificare i repeater lontano dal bot con l'analyzer MeshCore Italia (2026-12-10, motore 3.3):
   sentiti in 3 giorni su 7, oltre 100 km dai verificati del bot; storico giornaliero della lista nodi.
-- [ ] Raccoglitore continuo degli archi dall'analyzer (hash ≥ 2 byte univoci, solo coppie aggregate in
-  SQLite), da concordare con MeshCore Italia: 4 654 archi in 48 ore contro 543 del bot.
+- [x] Raccoglitore continuo degli archi dall'analyzer (2026-12-20, `mcplan.edgecollect`): consenso di MeshCore Italia
+  all'interrogazione regolare dell'API. Solo aggregati in SQLite, servizio utente sull'host.
+- [ ] Dopo qualche settimana di raccolta: confronto con il bot su dati continui, poi uso degli archi dell'analyzer nel
+  motore (nuova `ENGINE_VERSION`; la regola dei 100 km dal bot va ripensata). Da decidere se il bot resta una fonte.
 - [ ] Usare come nodi anche i repeater presenti solo sull'analyzer (112 il 2026-12-10, 74 al Sud).
 - [x] Tempi di calcolo senza cambiare i risultati (2026-12-15): mappa dei nodi letta una volta, verifica solare
   con i dati di un sito letti una volta per le quattro varianti, processi dei link avviati una volta per calcolo.

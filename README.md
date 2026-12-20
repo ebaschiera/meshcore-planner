@@ -215,6 +215,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | [Open-Meteo](https://open-meteo.com) archive (ERA5) | temperatura oraria riportata alla quota del sito | `cache/solar/` |
 | DB SQLite del meshcore-bot (sola lettura) | percorsi reali dei pacchetti: link osservati, aggancio verificato | — |
 | [Analyzer MeshCore Italia](https://analyzer.meshcoreitalia.it) `api/nodes` | repeater sentiti dagli osservatori italiani: verifica lontano dal bot | `cache/analyzer_nodes/history.json`, 1 scaricamento al giorno, 14 giorni di storico |
+| [Analyzer MeshCore Italia](https://analyzer.meshcoreitalia.it) `api/packets` | collegamenti fra repeater sentiti dagli osservatori (per ora solo raccolti, il motore non li usa) | `cache/analyzer_edges/edges.db`, 1 richiesta ogni 8 minuti, solo aggregati |
 
 Tutto viene scaricato al primo uso e messo in cache sotto `cache/` (non versionata). Una zona nuova
 può richiedere qualche minuto: 8-17 s per riquadro di 0,25° con l'archivio OpenStreetMap locale, circa
@@ -263,6 +264,24 @@ Aggiornamento automatico, nel crontab dell'utente sull'host (non nel container):
 Scrive in `cache/update_local_data.log`. Se uno scaricamento fallisce resta in uso l'archivio precedente.
 Con `MCPLAN_CLOUD_CACHE` copia poi i dati nel cloud (passo 4.1 di [infra/README.md](infra/README.md)).
 
+### Raccolta dei collegamenti dall'analyzer
+
+Dal 2026-12-20 `mcplan.edgecollect` interroga l'API dei pacchetti dell'analyzer MeshCore Italia ogni 8 minuti (l'API
+conserva circa 10 minuti di pacchetti), con il loro consenso e con un carico limitato: una richiesta alla volta e pause
+sempre più lunghe dopo un errore. Dei pacchetti tiene solo aggregati: coppie di hash consecutive nei percorsi flood
+(hash di almeno 2 byte, risolti con la mappa solo in lettura), ore e osservatori in cui le ha viste, segnale dell'ultimo
+salto verso ogni osservatore, e l'elenco delle richieste per sapere dove la raccolta ha dei buchi. Le chiavi dei
+mittenti che non sono repeater non vengono salvate. Il motore non usa ancora questi dati.
+
+Gira sull'host come servizio utente di systemd:
+
+```bash
+cp scripts/mcplan-edges.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now mcplan-edges
+journalctl --user -u mcplan-edges -f              # registro
+.venv/bin/python -m mcplan.edgecollect --stats    # riepilogo: richieste, archi, buchi
+```
+
 ## Installazione
 
 Serve Python 3.12. Non servono privilegi di root.
@@ -284,6 +303,7 @@ Altre variabili d'ambiente, tutte facoltative:
 |---|---|---|
 | `MCPLAN_BOT_TZ` | `Europe/Rome` | fuso orario degli orari del DB del bot, che li salva senza fuso |
 | `MCPLAN_ANALYZER_HISTORY` | `cache/analyzer_nodes/history.json` | storico giornaliero dell'analyzer |
+| `MCPLAN_EDGES_DB` | `cache/analyzer_edges/edges.db` | collegamenti raccolti dall'analyzer |
 | `MCPLAN_CACHE` | `cache` | cartella in cui sta la cache del terreno (`dem/`); le altre cache restano in `cache/` |
 | `MCPLAN_OUT` | `out` | cartella dei calcoli della web app (`jobs/`) |
 | `MCPLAN_MEM_LIMIT_MB` | limite del container | memoria oltre la quale il calcolo si ferma (all'85%) |
@@ -398,6 +418,7 @@ mcplan/
   nodes.py         rete esistente dalla mappa MeshCore, freschezza
   observed.py      link osservati dal meshcore-bot
   analyzer.py      repeater sentiti dall'analyzer MeshCore Italia, storico giornaliero
+  edgecollect.py   raccolta continua dei collegamenti visti dall'analyzer (servizio dell'host)
   botextract.py    estratto del DB del bot per il cloud (solo percorsi e repeater adiacenti)
   dem.py           tile Copernicus GLO-30, profili
   link.py          motore radio punto-punto
@@ -423,7 +444,7 @@ mcplan/
   negatives.py     negativi deboli dal bot, capacità discriminante
   measurements.py  validazione delle misure sul campo
   fieldbot.py      estrazione dal DB del bot di una prova sul campo in solitaria
-scripts/           aggiornamento mensile dei dati locali e invio dei dati al cloud (cron)
+scripts/           aggiornamento mensile dei dati locali e invio dei dati al cloud (cron), servizio della raccolta
 infra/             Terraform di Google Cloud: moduli in modules/, ambienti in envs/prod e envs/dev
 .github/workflows/ test e plan di Terraform su ogni pull request, immagine dopo il merge
 config/            scenari TOML e trasmettitori verificati (transmitters.toml)

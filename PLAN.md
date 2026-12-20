@@ -1445,3 +1445,23 @@ Deciso: le immagini con solo codice del planner si provano sul container dell'ho
 fermo e senza costi, per Terraform, IAP e condivisione, avvio dei job, gcsfuse e variabili solo del cloud (elenco
 all'inizio di `infra/README.md`). Cosa fare dell'infrastruttura GCP si decide se il planner passa sulla VPS di MeshCore
 Italia, che lo vorrebbe senza account Google. Motore invariato (5.3).
+
+### 2026-12-20: raccolta continua dei collegamenti dall'analyzer MeshCore Italia
+
+MeshCore Italia offre una VPS (4 vCPU, 4 GB, 80 GB, Ubuntu 24.04, `planner.meshcoreitalia.it`) e consente di interrogare
+l'API dell'analyzer in modo continuo, con un carico ragionevole.
+
+- Confronto con la raccolta di 48 ore (2026-12-07/09), pacchetti flood, hash di almeno 2 byte univoci sulla mappa, archi
+  entro 150 km: l'analyzer ritrova 327 dei 343 archi del bot attivi in quella finestra (95%; 253 su 263 di quelli con
+  almeno 5 osservazioni) e nella stessa zona ne trova 976. Un arco condiviso è sentito in mediana da 40 osservatori.
+  Dei 16 archi visti solo dal bot, i 6 più osservati partono da Mirano, il repeater vicino al bot: è l'ultimo tratto di
+  rete intorno al bot, che nessun osservatore sente. La finestra del bot è approssimata (archi il cui intervallo di
+  osservazione copre le 48 ore) e gli hash sono risolti con la mappa di oggi.
+- `mcplan.edgecollect`: una richiesta a `api/packets` ogni 8 minuti con 2 minuti di sovrapposizione, ricezioni
+  deduplicate per id. Salva in `cache/analyzer_edges/edges.db` coppie di hash per giorno (conteggio e ore), osservatori
+  per coppia, segnale dell'ultimo salto per osservatore e giorno, posizioni degli osservatori ogni 6 ore e ogni
+  richiesta, così i buchi oltre la finestra dell'API restano noti. Dopo un errore la pausa raddoppia fino a un'ora.
+- In servizio sull'host dal 2026-12-20 20:33 UTC (`scripts/mcplan-edges.service`). Prima richiesta: 264 pacchetti, 3 667
+  ricezioni, 1 554 coppie di hash, 449 osservatori. Il server non comprime le risposte: 2-3 MB a richiesta, circa
+  500 MB al giorno. Con la compressione attiva sul loro Caddy sarebbero circa 10 volte meno; il raccoglitore la chiede già.
+- Il motore non usa ancora questi dati. Motore invariato (5.3). 233 test passano.
