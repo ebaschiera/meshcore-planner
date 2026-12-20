@@ -1433,3 +1433,15 @@ stesso calcolo è stato fermato dopo 30 minuti: il bucket di cache di dev non ha
 i 32 riquadri della zona si costruivano da Overpass, circa un minuto l'uno. In prod, con i riquadri pronti, 173 s e le
 stesse prime catene dell'host. Il primo `terraform apply` in prod non aveva cambiato nulla perché la copia sull'host non
 aveva ancora il merge: prima dell'apply serve `git pull`.
+
+### 2026-12-20: dev solo per le modifiche che in casa non si provano
+
+In cinque giorni ogni immagine è passata da dev prima di prod: 12 commit su `infra/envs/dev`, una PR e un `apply` in più a
+rilascio. Dev ha trovato un solo difetto, il link di condivisione nascosto dietro il calcolo in corso (2026-12-16), che in
+casa non si vede perché c'è un solo utente. I calcoli di prova valgono poco: il bucket di dev non ha i riquadri preparati
+(il 2026-12-19 Mirano → Masaryk si è fermato a 30 minuti).
+
+Deciso: le immagini con solo codice del planner si provano sul container dell'host e vanno direttamente in prod. Dev resta,
+fermo e senza costi, per Terraform, IAP e condivisione, avvio dei job, gcsfuse e variabili solo del cloud (elenco
+all'inizio di `infra/README.md`). Cosa fare dell'infrastruttura GCP si decide se il planner passa sulla VPS di MeshCore
+Italia, che lo vorrebbe senza account Google. Motore invariato (5.3).

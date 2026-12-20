@@ -1,6 +1,7 @@
 # Builds the planner image after a merge on main that touches what goes into it, and pushes it to the
-# registry of prod. Nothing runs it: the digest goes into infra/envs/dev/variables.tf first, then into
-# infra/envs/prod/variables.tf, each with a plan and an apply by hand.
+# registry of prod. Nothing runs it: the digest goes into infra/envs/prod/variables.tf with a plan and an
+# apply by hand, through infra/envs/dev/variables.tf first only for changes the home server cannot try
+# (see the start of infra/README.md).
 name: Immagine
 
 on:
@@ -67,7 +68,7 @@ jobs:
           {
             echo "### Immagine caricata"
             echo
-            echo "Commit \`${GITHUB_SHA::7}\`. Da mettere in \`infra/envs/dev/variables.tf\`, poi in prod:"
+            echo "Commit \`${GITHUB_SHA::7}\`. Da mettere in \`infra/envs/prod/variables.tf\` (prima in dev solo se in casa non si prova, vedi infra/README.md):"
             echo
             echo '```'
             echo '${{ steps.build.outputs.digest }}'
