@@ -15,6 +15,29 @@ Il server di casa resta in servizio: nulla di quanto segue lo tocca.
 Dal passo 5.1 (2026-12-15) i comandi `terraform` si lanciano in `infra/envs/prod`, e i file citati nelle tappe 1-4 sono
 in `infra/modules/` o in `infra/envs/prod/` (struttura nella tappa 5).
 
+## Come arriva in prod un'immagine nuova (dal 2026-12-20)
+
+Fino al 2026-12-19 ogni immagine passava prima da dev (tappa 5.2). Nei primi cinque giorni dev ha trovato un solo
+difetto, nella condivisione con più utenti; per il resto è stata una PR e un `apply` in più a ogni rilascio. Inoltre i
+calcoli di prova in dev valgono poco, perché il suo bucket non ha i riquadri preparati. Ora le strade sono due:
+
+- **Solo codice del planner** (ricerca, candidati, report, testi, pagina): si prova sul container dell'host
+  (`docker compose up -d --build`, poi un calcolo vero), e il digest che `image.yml` carica va direttamente in
+  `envs/prod/variables.tf`, con `plan` e `apply`.
+- **Prima in dev**, come prima, quando la modifica tocca qualcosa che in casa non gira:
+  - il codice Terraform (`infra/modules/`, `infra/envs/`);
+  - identità, condivisione con chiave, limiti per persona e informativa (`auth.py`, la parte multiutente di
+    `webapp.py`): in casa c'è un solo utente e niente IAP;
+  - l'avvio come Cloud Run Job (`launch.py`), la lettura dai bucket montati con gcsfuse, `watch.py`;
+  - variabili d'ambiente che esistono solo nel cloud.
+
+  Prima di usarlo, dev riceve il digest di prod, se è rimasto indietro, così la differenza fra i due è solo quella da
+  provare.
+
+Il progetto dev resta com'è: fermo non costa nulla, e `ci.yml` continua a farne il `plan` a ogni PR. Cosa fare di tutta
+l'infrastruttura GCP si deciderà se il planner si sposta sulla VPS offerta da MeshCore Italia, che lo vorrebbe aperto
+senza account Google: cambierebbero anche proprietà e condivisione dei calcoli.
+
 # Tappa 1 — le basi
 
 Alla fine: un progetto GCP con un avviso di spesa, lo stato di Terraform in un bucket e un registro che
@@ -764,7 +787,8 @@ terraform plan                          # No changes
 - **Le immagini** vengono dal registro di prod (`registry_access.tf`). Cloud Run le legge con un account che Google crea in
   ogni progetto quando si attiva l'API (il "service agent"), non con le identità del job e del servizio: è quello di dev che
   può leggere il registro di prod, e nient'altro di prod. Il digest è una variabile a sé: un'immagine nuova va prima in dev
-  e poi, se funziona, in prod. In prod arriva così esattamente l'immagine provata.
+  e poi, se funziona, in prod. In prod arriva così esattamente l'immagine provata. Dal 2026-12-20 questo vale solo per
+  le modifiche che in casa non si possono provare (vedi l'inizio della pagina).
 - **`depends_on` sul modulo intero**, questa volta: il job e il servizio non partono finché Cloud Run non può leggere
   l'immagine. Qui non fa danni, perché il modulo `planner` non ha data source da rimandare.
 - **La lettura serale dell'analyzer è in pausa** (`schedule_paused`): nessuno manda a dev i dati del bot, quindi il
@@ -871,8 +895,9 @@ Due workflow in `.github/workflows/`:
   `validate` e `plan`. Il riepilogo (`Plan: …` o `No changes.`) compare nella pagina dell'esecuzione. Il `plan` esce con
   errore solo se Terraform fallisce; se ci sono modifiche da applicare, le mostra e basta.
 - **`image.yml`**, dopo un merge su `main` che tocca quello che finisce nell'immagine: costruisce l'immagine e la carica
-  nel registro, con il commit come tag. Il digest compare nella pagina dell'esecuzione: va in `envs/dev/variables.tf`,
-  poi, se funziona, in `envs/prod/variables.tf`, ognuno con il suo `plan` e `apply` a mano. Si può avviare anche a mano,
+  nel registro, con il commit come tag. Il digest compare nella pagina dell'esecuzione: va in `envs/prod/variables.tf`,
+  passando prima da `envs/dev/variables.tf` solo se la modifica in casa non si prova (inizio della pagina), ognuno con
+  il suo `plan` e `apply` a mano. Si può avviare anche a mano,
   dalla scheda Actions.
 
 ### Senza chiavi: Workload Identity Federation
