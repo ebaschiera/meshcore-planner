@@ -8,6 +8,7 @@ from __future__ import annotations
 import math
 import os
 import sqlite3
+import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -20,6 +21,10 @@ BOT_DB = Path(os.environ.get("MCPLAN_BOT_DB",
 BOT_TZ = ZoneInfo(os.environ.get("MCPLAN_BOT_TZ", "Europe/Rome"))
 
 
+# repeaters moved to another place: what the bot saw of them before is not about where they are now
+MOVED = Path(__file__).resolve().parent.parent / "config" / "moved_repeaters.toml"
+
+
 def bot_time(value: str | None) -> datetime | None:
     """A bot timestamp (naive = the bot's local time) as an aware UTC datetime."""
     try:
@@ -27,6 +32,28 @@ def bot_time(value: str | None) -> datetime | None:
     except ValueError:
         return None
     return (t if t.tzinfo else t.replace(tzinfo=BOT_TZ)).astimezone(timezone.utc)
+
+
+def moved_repeaters(path: Path | None = None) -> dict[str, datetime]:
+    """Public key prefix (lower case) -> when the repeater was moved to its current place."""
+    path = path or MOVED
+    if not path.exists():
+        return {}
+    out = {}
+    for m in tomllib.loads(path.read_text()).get("moved", []):
+        if m["at"].tzinfo is None:
+            raise ValueError(f"{path.name}: 'at' needs a UTC offset ({m['key']})")
+        out[m["key"].lower()] = m["at"]
+    return out
+
+
+def before_move(public_key: str, seen: str | None, moved: dict[str, datetime]) -> bool:
+    """True when the bot's sighting ``seen`` of a moved repeater is older than its move (or undated)."""
+    at = next((t for k, t in moved.items() if public_key.lower().startswith(k)), None)
+    if at is None:
+        return False
+    t = bot_time(seen)
+    return t is None or t < at
 
 
 def _km(a, b):
@@ -43,7 +70,8 @@ def edges(db: Path = BOT_DB, min_prefix_hex: int = 4, max_km: float = 150.0):
                        "from mesh_connections").fetchall()
     lookup = nodes_mod.PrefixIndex(reps)
     merged: dict[tuple, dict] = {}
-    skipped = {"short_hash": 0, "ambiguous": 0, "too_far": 0}
+    skipped = {"short_hash": 0, "ambiguous": 0, "too_far": 0, "moved": 0}
+    moved = moved_repeaters()
     for f, t, cnt, fs, ls in rows:
         if len(f) < min_prefix_hex or len(t) < min_prefix_hex:
             skipped["short_hash"] += 1
@@ -53,6 +81,9 @@ def edges(db: Path = BOT_DB, min_prefix_hex: int = 4, max_km: float = 150.0):
             skipped["ambiguous"] += 1
             continue
         a, b = a[0], b[0]
+        if any(before_move(n["public_key"], ls, moved) for n in (a, b)):
+            skipped["moved"] += 1
+            continue
         km = _km(a, b)
         if km > max_km:
             skipped["too_far"] += 1

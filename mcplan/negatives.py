@@ -25,7 +25,7 @@ from pathlib import Path
 import multiprocessing as mp
 
 from . import nodes as nodes_mod
-from .observed import BOT_DB, _km
+from .observed import BOT_DB, _km, before_move, moved_repeaters
 
 ROOT = Path(__file__).resolve().parent.parent
 MARGIN_BINS = (-math.inf, 0.0, 10.0, 20.0, 30.0, math.inf)
@@ -80,6 +80,7 @@ def observations(reps: list[dict], db: Path = BOT_DB, min_bytes: int = 2) -> Obs
     nodes: dict[str, NodeActivity] = {}
     edges: dict[tuple, dict] = {}
     skipped = defaultdict(int)
+    moved = moved_repeaters()
     t0, t1 = "9999", "0000"
     for origin_key, path_hex, bph, cnt, fs, ls in rows:
         cnt = cnt or 1
@@ -93,7 +94,12 @@ def observations(reps: list[dict], db: Path = BOT_DB, min_bytes: int = 2) -> Obs
             if n is None:
                 skipped["unresolved_hop"] += 1
             seq.append((n, False))
-        days = {d[:10] for d in (fs, ls) if d}
+        # a repeater moved since then is a gap in the path, like a hash that does not resolve
+        for i, (n, is_origin) in enumerate(seq):
+            if n is not None and before_move(n["public_key"], ls or fs, moved):
+                skipped["moved"] += 1
+                seq[i] = (None, is_origin)
+        dates = [d for d in (fs, ls) if d]
         seen_here = set()
         for n, _ in seq:
             if n is None or n["public_key"] in seen_here:
@@ -101,7 +107,7 @@ def observations(reps: list[dict], db: Path = BOT_DB, min_bytes: int = 2) -> Obs
             seen_here.add(n["public_key"])
             act = nodes.setdefault(n["public_key"], NodeActivity(n))
             act.rows += 1
-            act.days |= days
+            act.days |= {d[:10] for d in dates if not before_move(n["public_key"], d, moved)}
             act.last = max(act.last, ls or fs or "")
         for (a, a_origin), (b, _) in zip(seq, seq[1:]):
             if a is None or b is None or a["public_key"] == b["public_key"]:

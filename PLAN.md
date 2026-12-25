@@ -1496,3 +1496,17 @@ scaricamento, un suo guasto faceva fallire ogni calcolo anche con la copia vecch
   ferma e dice quanti riquadri sono già pronti.
 - Prova su Santa Fosca: catene e siti identici prima e dopo, e anche con la mappa che risponde HTML e la copia di 3 giorni.
   Pagina e report si vedono senza Internet (manca solo lo sfondo OpenTopoMap). Motore invariato (5.3). 256 test passano.
+
+### 2026-12-25: motore 5.4, repeater spostati
+
+"Salzano In Test" (`678b66`) è rimasto accanto al bot di Mirano fino alle 12:00 di oggi (advert diretti a circa -19 dBm),
+poi è stato portato a Salzano, a 1,5 m dal suolo. La mappa lo dà già a Salzano, quindi il motore gli attribuiva lì
+cinque link visti da Mirano, compreso QDP RPT 1 Cesen a 46,7 km, e lo contava come repeater ben osservato
+(1 493 percorsi in 8 giorni).
+
+- `config/moved_repeaters.toml`: chiave e ora dello spostamento. Le osservazioni del bot precedenti non contano, né come
+  link osservati né come verifica del repeater. Una riga del bot rivista dopo lo spostamento torna valida.
+- Sul database del bot: archi da 759 a 754, repeater osservati da 202 a 201; cambia solo Salzano.
+- Scenari Santa Fosca (normale e discreto): identici, a parte il numero di versione. 260 test passano.
+- Da fare con il repeater sul tetto (circa 6 m): confronto dei vicini e degli SNR prima e dopo. A 1,5 m i link visti sono
+  validi, quelli non visti non dimostrano nulla.

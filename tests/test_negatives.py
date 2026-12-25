@@ -94,3 +94,61 @@ def test_summarize_counts_observed_fraction_and_bounds():
 def test_bin_labels_cover_all_margins():
     assert [negatives.bin_label(m) for m in (-50, 0, 12, 25, 99)] == [
         "< 0", "0..10", "10..20", "20..30", ">= 30"]
+
+
+def _moved(monkeypatch, tmp_path, at="2026-12-25T12:00:00+01:00"):
+    from mcplan import observed
+
+    path = tmp_path / "moved.toml"
+    path.write_text(f'[[moved]]\nkey = "BBBB0000"\nat = {at}\n')
+    monkeypatch.setattr(observed, "MOVED", path)
+
+
+def test_advert_paths_before_a_move_do_not_count_for_the_moved_repeater(monkeypatch, tmp_path):
+    _moved(monkeypatch, tmp_path)
+    db = _db(tmp_path, [
+        # A - B - C before the move (bot time, Europe/Rome): B is a gap, A and C still count
+        (None, "aaaabbbbcccc", 2, 5, "2026-12-20T10:00:00", "2026-12-25T11:59:00"),
+        # same row seen again after the move: only the day after it counts for B
+        (None, "aaaabbbb", 2, 2, "2026-12-20T10:00:00", "2026-12-26T09:00:00"),
+    ])
+    obs = negatives.observations(REPS, db)
+    a, b, c = (REPS[i]["public_key"] for i in range(3))
+    assert set(obs.edges) == {(a, b)} and obs.edges[a, b]["obs"] == 2
+    assert obs.nodes[b].rows == 1 and obs.nodes[b].days == {"2026-12-26"}
+    assert obs.nodes[a].rows == 2 and obs.nodes[c].rows == 1
+    assert obs.skipped["moved"] == 1
+
+
+def test_links_before_a_move_are_not_observed(monkeypatch, tmp_path):
+    from mcplan import observed
+
+    _moved(monkeypatch, tmp_path)
+    monkeypatch.setattr(observed.nodes_mod, "repeaters", lambda *a, **kw: REPS)
+    db = tmp_path / "links.db"
+    con = sqlite3.connect(db)
+    con.execute("create table mesh_connections (from_prefix, to_prefix, observation_count, first_seen, last_seen)")
+    con.executemany("insert into mesh_connections values (?,?,3,'2026-12-20T10:00:00',?)", [
+        ("aaaa", "bbbb", "2026-12-25T11:59:00"),    # before the move
+        ("bbbb", "cccc", "2026-12-25T12:01:00"),    # seen again after it
+        ("aaaa", "cccc", "2026-12-20T10:00:00"),    # not about the moved repeater
+    ])
+    con.commit()
+    con.close()
+    links, skipped = observed.edges(db)
+    assert {(e["a"]["adv_name"], e["b"]["adv_name"]) for e in links} == {("B", "C"), ("A", "C")}
+    assert skipped["moved"] == 1
+
+
+def test_a_move_needs_a_time_zone(monkeypatch, tmp_path):
+    from mcplan import observed
+
+    _moved(monkeypatch, tmp_path, at="2026-12-25T12:00:00")
+    with pytest.raises(ValueError, match="UTC offset"):
+        observed.moved_repeaters()
+
+
+def test_the_versioned_list_of_moved_repeaters_is_readable():
+    from mcplan import observed
+
+    assert observed.MOVED.exists() and observed.moved_repeaters()
