@@ -2,18 +2,18 @@ import urllib.error
 
 import numpy as np
 
-from mcplan import dem
+from mcplan import dem, files
 
 
 def test_unpublished_sea_tile_is_sea_level(tmp_path, monkeypatch):
     calls = []
 
-    def fake_retrieve(url, tmp):
+    def fake_open(url, timeout):
         calls.append(url)
         raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
 
     monkeypatch.setattr(dem, "CACHE", tmp_path)
-    monkeypatch.setattr(dem.urllib.request, "urlretrieve", fake_retrieve)
+    monkeypatch.setattr(dem.urllib.request, "urlopen", fake_open)
     dem._tile.cache_clear()
     try:
         z = dem.elevation([43.5, 43.6], [14.2, 14.9])
@@ -26,19 +26,19 @@ def test_unpublished_sea_tile_is_sea_level(tmp_path, monkeypatch):
 
 
 def test_other_http_errors_still_raise(tmp_path, monkeypatch):
-    def fake_retrieve(url, tmp):
+    def fake_open(url, timeout):
         raise urllib.error.HTTPError(url, 503, "Unavailable", None, None)
 
     monkeypatch.setattr(dem, "CACHE", tmp_path)
-    monkeypatch.setattr(dem.urllib.request, "urlretrieve", fake_retrieve)
+    monkeypatch.setattr(dem.urllib.request, "urlopen", fake_open)
     dem._tile.cache_clear()
     try:
         try:
             dem.elevation(43.5, 14.2)
-        except urllib.error.HTTPError as e:
-            assert e.code == 503
+        except files.Unavailable as e:
+            assert "503" in str(e)
         else:
-            raise AssertionError("expected HTTPError")
+            raise AssertionError("expected Unavailable")
         assert not list(tmp_path.glob("*.missing"))
     finally:
         dem._tile.cache_clear()

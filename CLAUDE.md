@@ -26,7 +26,7 @@ storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.
 - Ogni modifica che può cambiare le catene raccomandate incrementa `ENGINE_VERSION`
   (`mcplan/__init__.py`) e aggiunge una riga alla tabella "Versioni del motore" del README. Grafica,
   testi e ottimizzazioni con risultati identici non la toccano.
-- I test non devono usare la rete: simulare `nodes.fetch`, `cand_mod.build`, `compute_links`, il DB
+- I test non devono usare la rete: simulare `nodes.repeater_index`, `cand_mod.build`, `compute_links`, il DB
   del bot (SQLite temporaneo) con `monkeypatch`, come nei test esistenti.
 
 ## Trappole note

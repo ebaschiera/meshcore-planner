@@ -6,6 +6,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 
+class Unavailable(OSError):
+    """An outside service did not give data that are needed and not in the cache."""
+
+
 @contextmanager
 def replacing(path: Path):
     """Temporary path that takes the place of ``path`` when the block succeeds: readers never see half a

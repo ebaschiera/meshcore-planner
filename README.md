@@ -205,7 +205,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 
 | Fonte | Uso | Cache |
 |---|---|---|
-| [Mappa MeshCore](https://map.meshcore.io) `api/v1/nodes` | repeater esistenti, posizioni dichiarate, ultima ricezione | `cache/nodes.json`, 24 h |
+| [Mappa MeshCore](https://map.meshcore.io) `api/v1/nodes` | repeater esistenti, posizioni dichiarate, ultima ricezione | `cache/nodes.json`, 24 h; se la mappa non risponde vale la copia vecchia, con un avviso nel report |
 | [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/) (AWS open data) | profili, quote, accessibilità, rilievo del report | `cache/dem/` |
 | [Mapterhorn](https://mapterhorn.com/attribution) (terreno nudo da fonti aperte: TINITALY 10 m, LiDAR regionali e nazionali 1–5 m) | pendenza dell'ultimo tratto verso i siti | `cache/dem_fine/` |
 | OpenStreetMap, estratti [Geofabrik](https://download.geofabrik.de/europe.html) (Italia senza le isole, Austria, Slovenia, Svizzera) | candidati, strade, sentieri, impianti, aree protette | `cache/osm_local/`, aggiornamento mensile con cron (vedi sotto) |

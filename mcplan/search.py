@@ -511,6 +511,11 @@ BOT_NO_PAIRS = ("dati del bot non disponibili o vuoti (repeater adiacenti): le t
                 "reali contano come solo previste")
 
 
+def _map_stale(age_h: float) -> str:
+    age = f"{age_h:.0f} ore" if age_h < 48 else f"{age_h / 24:.0f} giorni"
+    return f"la mappa MeshCore non risponde: usata la copia dei repeater di {age} fa"
+
+
 def _evidence_problem(problems: list | None, text: str, error: Exception | None = None) -> None:
     """Record as (text, reason) that a kind of evidence is missing. The calculation goes on
     without it, but may recommend other chains: the user has to know."""
@@ -1425,7 +1430,7 @@ def run(cfg_path, top: int = 15, workers: int = 4, log=print):
     ``coverage`` says whether the existing network already reaches the arrival: when it does with no
     weak model-only hop, no new node can do better and the new-site search is skipped (unless
     ``[coverage].search_if_covered``); the chains are then the existing ones only. Its
-    ``warnings`` say which bot or analyzer data was missing.
+    ``warnings`` say which bot, analyzer or map data was missing or old.
     """
     try:
         return _run(cfg_path, top, workers, log)
@@ -1442,6 +1447,8 @@ def _run(cfg_path, top: int, workers: int, log):
     print("repeater esistenti dalla mappa MeshCore...")
     problems: list = []
     target, backbone, reusable, _ = load_nodes(cfg, log=print, with_sites=False, problems=problems)
+    if out := nodes_mod.outage():
+        problems.append((_map_stale(out[0]), out[1]))
     explicit_source = "source" in cfg
     source = backbone[0] if explicit_source else None
     print(f"rete di partenza: {len(backbone)} nodi; repeater dormienti {len(reusable)}  "
