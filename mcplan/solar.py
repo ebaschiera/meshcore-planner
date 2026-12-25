@@ -14,9 +14,12 @@ Battery model (Li-ion 18650, as SenseCAP P1-Pro):
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import math
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, asdict, field
 from pathlib import Path
@@ -24,6 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from . import dem
+from .files import replacing
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "cache" / "solar"
@@ -47,43 +51,76 @@ class SolarSystem:
     tau_h: float = 3.0              # thermal time constant of box/batteries
 
 
-def _get(url: str, cache_name: str, retries: int = 3) -> dict:
-    CACHE.mkdir(parents=True, exist_ok=True)
+class Unavailable(RuntimeError):
+    """The solar or weather data of a site cannot be had. ``down``: the service itself does not work, so
+    asking for another site is useless; otherwise it refused this site only."""
+
+    def __init__(self, msg: str, down: bool = True):
+        super().__init__(msg)
+        self.down = down
+
+
+def _parse(raw: bytes, key: str) -> dict | None:
+    """The answer, or None when it is not the expected JSON (PVGIS closed for maintenance redirects to an
+    HTML page with status 200)."""
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) and key in d else None
+
+
+def _get(url: str, cache_name: str, key: str, cached_only: bool = False, retries: int = 2) -> dict:
+    """The JSON at ``url``, which must have ``key``. Only valid answers enter the cache, and an invalid file
+    already there is downloaded again."""
     p = CACHE / cache_name
-    if p.exists():
-        return json.loads(p.read_text())
+    if p.exists() and (d := _parse(p.read_bytes(), key)) is not None:
+        return d
+    host = urllib.parse.urlsplit(url).hostname
+    if cached_only:
+        raise Unavailable(f"{host}: dati non in cache")
     last = None
     for i in range(retries):
+        if i:
+            time.sleep(5)
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "mcplan/0.1"})
-            with urllib.request.urlopen(req, timeout=300) as r:
+            with urllib.request.urlopen(req, timeout=90) as r:
                 raw = r.read()
-            p.write_bytes(raw)
-            return json.loads(raw)
-        except Exception as e:
+        except urllib.error.HTTPError as e:
+            if e.code == 400:                # e.g. a point outside the PVGIS maps
+                raise Unavailable(f"{host}: sito rifiutato (HTTP 400)", down=False) from e
             last = e
-            time.sleep(5 * (i + 1))
-    raise RuntimeError(f"download fallito {url}: {last}")
+        except (OSError, http.client.HTTPException) as e:
+            last = e
+        else:
+            d = _parse(raw, key)
+            if d is None:                    # a courtesy page: it will not change in a few seconds
+                raise Unavailable(f"{host}: risposta non valida, servizio forse in manutenzione")
+            with replacing(p) as tmp:
+                tmp.write_bytes(raw)
+            return d
+    raise Unavailable(f"{host}: download fallito ({last})")
 
 
-def pvgis_hourly(lat, lon, tilt, aspect, loss, years=YEARS):
+def pvgis_hourly(lat, lon, tilt, aspect, loss, years=YEARS, cached_only=False):
     """-> (keys 'YYYYmmddHH', P_W_per_kWp, G_poa) for 1 kWp."""
     url = ("https://re.jrc.ec.europa.eu/api/v5_3/seriescalc?"
            f"lat={lat:.5f}&lon={lon:.5f}&peakpower=1&loss={loss}&angle={tilt}&aspect={aspect}"
            f"&pvcalculation=1&startyear={years[0]}&endyear={years[1]}&usehorizon=1&outputformat=json")
     name = f"pvgis_{lat:.5f}_{lon:.5f}_{tilt}_{aspect}_{loss}_{years[0]}_{years[1]}.json"
-    d = _get(url, name)
+    d = _get(url, name, "outputs", cached_only)
     h = d["outputs"]["hourly"]
     keys = np.array([r["time"][:8] + r["time"][9:11] for r in h])
     return keys, np.array([r["P"] for r in h], float), np.array([r["G(i)"] for r in h], float), d["inputs"]
 
 
-def openmeteo_temp(lat, lon, elev, years=YEARS):
+def openmeteo_temp(lat, lon, elev, years=YEARS, cached_only=False):
     url = ("https://archive-api.open-meteo.com/v1/archive?"
            f"latitude={lat:.5f}&longitude={lon:.5f}&elevation={elev:.0f}"
            f"&start_date={years[0]}-01-01&end_date={years[1]}-12-31&hourly=temperature_2m&timezone=GMT")
     name = f"om_{lat:.5f}_{lon:.5f}_{elev:.0f}_{years[0]}_{years[1]}.json"
-    d = _get(url, name)
+    d = _get(url, name, "hourly", cached_only)
     t = d["hourly"]["time"]
     keys = np.array([s[0:4] + s[5:7] + s[8:10] + s[11:13] for s in t])
     return keys, np.array([np.nan if v is None else v for v in d["hourly"]["temperature_2m"]], float)
@@ -121,10 +158,12 @@ class SiteSeries:
     day: np.ndarray                      # 'YYYYmmdd'
 
 
-def site_series(lat, lon, sysp: SolarSystem, elev: float | None = None) -> SiteSeries:
+def site_series(lat, lon, sysp: SolarSystem, elev: float | None = None, cached_only: bool = False) -> SiteSeries:
+    """Raises ``Unavailable`` when a service does not give the data; ``cached_only``: do not ask it."""
     elev = float(dem.elevation(lat, lon)[0]) if elev is None else elev
-    kp, p_kw, g, _ = pvgis_hourly(lat, lon, sysp.tilt_deg, sysp.aspect_deg, sysp.pv_loss_pct)
-    kt, temp = openmeteo_temp(lat, lon, elev)
+    kp, p_kw, g, _ = pvgis_hourly(lat, lon, sysp.tilt_deg, sysp.aspect_deg, sysp.pv_loss_pct,
+                               cached_only=cached_only)
+    kt, temp = openmeteo_temp(lat, lon, elev, cached_only=cached_only)
     tmap = dict(zip(kt, temp))
     t_air = np.array([tmap.get(k, np.nan) for k in kp])
     # fill gaps by interpolation

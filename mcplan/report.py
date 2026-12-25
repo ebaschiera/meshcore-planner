@@ -308,6 +308,38 @@ def _alternatives_json(best, alt) -> dict | None:
     return out
 
 
+def _solar_checks(sites: dict, keys: list, west_wall: bool, log) -> tuple[dict, list]:
+    """Winter check of the sites ``keys`` -> (results by site, sites whose data could not be had). The
+    chains do not depend on it: when PVGIS or Open-Meteo is down the report goes on without."""
+    solar, missing, down = {}, [], False
+    for k in keys:
+        st = sites[k]
+        # a panel on a west wall (e.g. a terrace shaded to the east) only when the scenario says so
+        west = k == "target" and west_wall
+        ov = {"tilt_deg": 90.0, "aspect_deg": 90.0} if west else {}
+        res = {}
+        # the variants change the battery and the box, not the panel: one series for all of them
+        try:
+            series = solar_mod.site_series(st["lat"], st["lon"], solar_mod.SolarSystem(**ov),
+                                           cached_only=down)
+        except solar_mod.Unavailable as e:
+            missing.append(k)
+            if not down:
+                log(f"verifica solare non disponibile: {e}")
+            down = down or e.down
+            continue
+        for vname, v in solar_mod.VARIANTS.items():
+            r = solar_mod.simulate(st["name"], st["lat"], st["lon"], solar_mod.SolarSystem(**{**ov, **v}),
+                                   series=series)
+            res[vname[0]] = {"label": vname[2:], "off_h": r.downtime_h_by_month,
+                             "off_total": round(sum(r.downtime_h_by_month)),
+                             "worst": r.worst_outage_h, "blocked": r.blocked_frac_by_month,
+                             "pv": r.pv_wh_day_by_month, "t": r.t_mean_by_month}
+        solar[k] = {"orient": "verticale, rivolto a ovest" if west else "70°, rivolto a sud",
+                    "variants": res}
+    return solar, missing
+
+
 def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
     cfg = search_mod.load_cfg(cfg_path)
     best, L, (target, backbone, reusable, new, dropped, coverage), alt = search_mod.run(cfg, log=log)
@@ -376,28 +408,11 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
         for k in c["nodes"]:
             if sites[k]["role"] == "new" and k not in order:
                 order.append(k)
-    solar = {}
     log(f"verifica solare di {min(len(order), solar_top_sites) + (search_mod.endpoint_kind(target) == 'point')} siti...")
     # the arrival gets a solar check only when it is a station of its own (not a companion or a
     # mapped repeater)
     solar_keys = order[:solar_top_sites] + (["target"] if search_mod.endpoint_kind(target) == "point" else [])
-    for k in solar_keys:
-        st = sites[k]
-        # a panel on a west wall (e.g. a terrace shaded to the east) only when the scenario says so
-        west = k == "target" and bool(cfg["target"].get("solar_west_wall", False))
-        ov = {"tilt_deg": 90.0, "aspect_deg": 90.0} if west else {}
-        res = {}
-        # the variants change the battery and the box, not the panel: one series for all of them
-        series = solar_mod.site_series(st["lat"], st["lon"], solar_mod.SolarSystem(**ov))
-        for vname, v in solar_mod.VARIANTS.items():
-            r = solar_mod.simulate(st["name"], st["lat"], st["lon"], solar_mod.SolarSystem(**{**ov, **v}),
-                                   series=series)
-            res[vname[0]] = {"label": vname[2:], "off_h": r.downtime_h_by_month,
-                             "off_total": round(sum(r.downtime_h_by_month)),
-                             "worst": r.worst_outage_h, "blocked": r.blocked_frac_by_month,
-                             "pv": r.pv_wh_day_by_month, "t": r.t_mean_by_month}
-        solar[k] = {"orient": "verticale, rivolto a ovest" if west else "70°, rivolto a sud",
-                    "variants": res}
+    solar, solar_missing = _solar_checks(sites, solar_keys, bool(cfg["target"].get("solar_west_wall", False)), log)
     # the departure is in the data even when every chain starts from a repeater it reaches
     src_node = next((n for n in backbone if n.role == "source"), None)
     if src_node is not None:
@@ -453,7 +468,8 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                          "networkB": len(bnet)},
             "endpoints": {"source": search_mod.endpoint_kind(src_node),
                           "target": search_mod.endpoint_kind(target)},
-            "chains": chains, "alternatives": _alternatives_json(best, alt), "sites": sites, "existing": existing, "solar": solar, "radio": radio,
+            "chains": chains, "alternatives": _alternatives_json(best, alt), "sites": sites, "existing": existing, "solar": solar,
+            "solarMissing": solar_missing, "radio": radio,
             "isolated": [_node_json(n) for n in dropped],
             "img": img, "bounds": bounds,
             "stats": {"new_candidates": len(new), "backbone": coverage["network"],
