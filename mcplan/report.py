@@ -479,9 +479,10 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
 
 
 def render(data: dict, out: Path):
-    css = TEMPLATE.with_name("web").joinpath("leaflet-1.9.4.css").read_text()  # versioned, in the image
+    web = TEMPLATE.with_name("web")     # versioned, in the image: the report does not depend on a CDN
     html = TEMPLATE.read_text()
-    html = html.replace("/*__LEAFLET_CSS__*/", css)
+    for ext in ("css", "js"):
+        html = html.replace(f"/*__LEAFLET_{ext.upper()}__*/", (web / f"leaflet-1.9.4.{ext}").read_text())
     title = data.get("title") or "MeshCore Planner"
     html = html.replace("__TITLE__", title.replace("<", "").replace(">", ""))
     # JSON is embedded in a classic <script> element. Escape HTML-significant characters so a

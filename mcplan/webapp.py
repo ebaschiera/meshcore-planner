@@ -34,7 +34,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from .antennas import resolve as resolve_antenna
 from . import ENGINE_VERSION
 from . import auth, jobs, launch, tilestore
-from .files import replacing
+from .files import Unavailable, replacing
 from . import nodes as nodes_mod
 
 USERS = jobs.OUT / "users"      # <uid>.json: address, chosen name, calculations started today
@@ -494,6 +494,12 @@ def index(calcolo: str = "", chiave: str = "", user: auth.User = Depends(auth.cu
     return (WEB / "index.html").read_text().replace("__ENGINE__", ENGINE_VERSION)
 
 
+@app.get("/leaflet-1.9.4.{ext}")
+def leaflet(ext: Literal["js", "css"]):
+    """The map library, from here: with a CDN out of service the page would not work at all."""
+    return FileResponse(WEB / f"leaflet-1.9.4.{ext}", headers={"Cache-Control": "private, max-age=604800"})
+
+
 @app.get("/privacy", response_class=HTMLResponse)
 def privacy():
     """What is kept of the users and for how long. Only where there are users: not at home."""
@@ -509,10 +515,13 @@ def privacy():
 def repeaters(s: float, w: float, n: float, e: float):
     if (n - s) * (e - w) > MAX_MAP_DEG2:
         return []
+    try:
+        index = nodes_mod.repeater_index()
+    except Unavailable as err:
+        raise HTTPException(503, str(err)) from None
     out = []
     for r in nodes_mod.repeaters((s, w, n, e),
-                                 include_freshness={"active", "dormant", "unknown"},
-                                 nodes=nodes_mod.repeater_index()):
+                                 include_freshness={"active", "dormant", "unknown"}, nodes=index):
         out.append({"key": r["public_key"][:16], "name": r["adv_name"].replace("�", ""),
                     "lat": r["adv_lat"], "lon": r["adv_lon"],
                     "freshness": r["freshness"], "last": r["last_heard"][:10]})
@@ -665,6 +674,16 @@ REPORT_HEADERS = {
 }
 
 
+# reports made before 2026-12-25 load the map library from a CDN: it is put in when they are read
+CDN_LEAFLET = '<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>'
+
+
+def _own_leaflet(body: str) -> str:
+    if CDN_LEAFLET not in body:
+        return body
+    return body.replace(CDN_LEAFLET, f"<script>{(WEB / 'leaflet-1.9.4.js').read_text()}</script>", 1)
+
+
 def _invite(jid: str) -> str:
     """Bar on top of a report opened by a sharing link: most who open one stop there, so it offers to run
     the same calculation towards a point of their own. Plain link, no script: the report is sandboxed.
@@ -685,7 +704,7 @@ def report(jid: str, user: auth.User = Depends(auth.current_user)):
     p = jobs.folder(jid) / "report.html"
     if not p.exists():
         raise HTTPException(404, "report non ancora pronto")
-    body = p.read_text()
+    body = _own_leaflet(p.read_text())
     if _owner(st) != user.uid:
         body = _invite(jid) + body
     # the template is an artifact fragment: give it a document skeleton when served directly

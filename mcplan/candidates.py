@@ -14,7 +14,7 @@ from shapely.geometry import Point
 from scipy.ndimage import maximum_filter, minimum_filter
 
 from . import access, dem, landcover, osm, osm_local, rf
-from .files import replacing
+from .files import Unavailable, replacing
 from .tilestore import SITES_FOLDER, SITES_MAX_AGE_DAYS, TILE_SECONDS
 
 INFRA_KINDS = {"aerialway", "comm_tower", "mast", "alpine_hut", "wilderness_hut", "shelter", "hut",
@@ -303,7 +303,7 @@ def build(bbox, max_sac="mountain_hiking", with_dem_points=False, log=None, know
     for k, t in enumerate(tiles, 1):
         try:
             data = tile_sites(t, max_sac, log)
-        except RuntimeError as e:     # Overpass refused every endpoint: what is ready stays cached
+        except (RuntimeError, Unavailable) as e:     # OSM, terrain or land cover: what is ready stays cached
             ready = sum(_fresh(_cache_path(x, max_sac)) for x in tiles)
             raise RuntimeError(f"{e}. Riquadri della zona già pronti: {ready} su {len(tiles)}, restano in "
                                "cache: riprovando più tardi il calcolo riparte da lì") from e

@@ -4,19 +4,21 @@ fine_elevation: the best open terrain model of each area (Mapterhorn), for the s
 of ground only. Links and walking times stay on GLO-30, which is what the radio model is tuned on."""
 from __future__ import annotations
 
+import io
 import json
 import math
 import os
 import urllib.error
 import urllib.request
 from functools import lru_cache
+from http.client import HTTPException
 from pathlib import Path
 
 import numpy as np
 import rasterio
 from scipy.ndimage import map_coordinates
 
-from .files import replacing
+from .files import Unavailable, replacing
 
 CACHE = Path(os.environ.get("MCPLAN_CACHE", Path(__file__).resolve().parent.parent / "cache")) / "dem"
 URL = "https://copernicus-dem-30m.s3.amazonaws.com/{n}/{n}.tif"
@@ -38,13 +40,18 @@ def _tile_path(lat_i: int, lon_i: int) -> Path | None:
         return None
     if not p.exists():
         try:
-            with replacing(p) as tmp:
-                urllib.request.urlretrieve(URL.format(n=name), tmp)
-        except urllib.error.HTTPError as e:
-            if e.code != 404:
-                raise
-            missing.touch()
-            return None
+            with urllib.request.urlopen(URL.format(n=name), timeout=60) as r:
+                raw = r.read()
+            if raw[:4] not in (b"II*\0", b"MM\0*"):
+                raise OSError("la risposta non è un GeoTIFF")
+        except (OSError, HTTPException) as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code == 404:
+                CACHE.mkdir(parents=True, exist_ok=True)
+                missing.touch()
+                return None
+            raise Unavailable(f"Modello del terreno Copernicus non scaricabile ({e})") from e
+        with replacing(p) as tmp:
+            tmp.write_bytes(raw)
     return p
 
 
@@ -106,26 +113,43 @@ FINE_ZOOM = 13       # 512 px tiles: ~6.6 m per pixel in the Alps. Sources there
 FINE_MIN_ZOOM = 10   # where nothing finer is published the coarser tile is enlarged
 
 
+def _terrarium(raw: bytes) -> np.ndarray:
+    """Elevation (m) in a Mapterhorn tile. OSError when it is not an image."""
+    from PIL import Image
+
+    rgb = np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"), np.float32)
+    return rgb[..., 0] * 256 + rgb[..., 1] + rgb[..., 2] / 256 - 32768
+
+
 @lru_cache(maxsize=32)
 def _fine_tile(z: int, x: int, y: int) -> np.ndarray:
     from PIL import Image
 
     p = FINE_CACHE / f"{z}_{x}_{y}.webp"
     missing = p.with_suffix(".missing")
-    if not p.exists() and not missing.exists():
+    if p.exists():
+        try:
+            return _terrarium(p.read_bytes())
+        except OSError:                # a courtesy page saved before answers were checked: ask again
+            pass
+    if not missing.exists():
         try:
             req = urllib.request.Request(FINE_URL.format(z=z, x=x, y=y), headers={"User-Agent": "python-urllib"})
-            with replacing(p) as tmp, urllib.request.urlopen(req, timeout=30) as r:
-                tmp.write_bytes(r.read())
+            with urllib.request.urlopen(req, timeout=30) as r:
+                raw = r.read()
+            z_m = _terrarium(raw)
+            with replacing(p) as tmp:
+                tmp.write_bytes(raw)
+            return z_m
+        except HTTPException as e:     # an answer cut short
+            raise Unavailable(f"Mapterhorn: {e!r}") from e
         except urllib.error.HTTPError as e:
             if e.code != 404 or z <= FINE_MIN_ZOOM:
                 raise
+            FINE_CACHE.mkdir(parents=True, exist_ok=True)
             missing.touch()
-    if missing.exists():
-        up = _fine_tile(z - 1, x // 2, y // 2)[(y % 2) * 256:(y % 2) * 256 + 256, (x % 2) * 256:(x % 2) * 256 + 256]
-        return np.asarray(Image.fromarray(up).resize((512, 512), Image.BILINEAR), np.float32)
-    rgb = np.asarray(Image.open(p).convert("RGB"), np.float32)          # Terrarium encoding
-    return rgb[..., 0] * 256 + rgb[..., 1] + rgb[..., 2] / 256 - 32768
+    up = _fine_tile(z - 1, x // 2, y // 2)[(y % 2) * 256:(y % 2) * 256 + 256, (x % 2) * 256:(x % 2) * 256 + 256]
+    return np.asarray(Image.fromarray(up).resize((512, 512), Image.BILINEAR), np.float32)
 
 
 def fine_elevation(lat, lon) -> np.ndarray:

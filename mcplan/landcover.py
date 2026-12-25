@@ -12,10 +12,11 @@ from pathlib import Path
 
 import numpy as np
 import rasterio
+import rasterio.errors
 from rasterio.windows import from_bounds
 from scipy.ndimage import uniform_filter
 
-from .files import replacing
+from .files import Unavailable, replacing
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "cache" / "landcover"
@@ -49,22 +50,27 @@ def _window(bbox: tuple) -> tuple:
     tiles = {_tile(la, lo) for la in range(math.floor(s), math.floor(n) + 1)
              for lo in range(math.floor(w), math.floor(e) + 1)}
     env = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif",
-               GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="2")
-    with rasterio.Env(**env):
-        for t in sorted(tiles):
-            with rasterio.open(URL.format(tile=t)) as ds:
-                b = ds.bounds
-                iw, ie = max(w, b.left), min(e, b.right)
-                is_, in_ = max(s, b.bottom), min(n, b.top)
-                if iw >= ie or is_ >= in_:
-                    continue
-                win = from_bounds(iw, is_, ie, in_, ds.transform)
-                arr = ds.read(1, window=win)
-                c0 = int(round((iw - w) / res))
-                r0 = int(round((n - in_) / res))
-                h, wd = arr.shape
-                h, wd = min(h, height - r0), min(wd, width - c0)
-                out[r0:r0 + h, c0:c0 + wd] = arr[:h, :wd]
+               GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="2",
+               # a stalled connection is dropped, a slow one is not
+               GDAL_HTTP_CONNECTTIMEOUT="15", GDAL_HTTP_LOW_SPEED_TIME="30", GDAL_HTTP_LOW_SPEED_LIMIT="1000")
+    try:
+        with rasterio.Env(**env):
+            for t in sorted(tiles):
+                with rasterio.open(URL.format(tile=t)) as ds:
+                    b = ds.bounds
+                    iw, ie = max(w, b.left), min(e, b.right)
+                    is_, in_ = max(s, b.bottom), min(n, b.top)
+                    if iw >= ie or is_ >= in_:
+                        continue
+                    win = from_bounds(iw, is_, ie, in_, ds.transform)
+                    arr = ds.read(1, window=win)
+                    c0 = int(round((iw - w) / res))
+                    r0 = int(round((n - in_) / res))
+                    h, wd = arr.shape
+                    h, wd = min(h, height - r0), min(wd, width - c0)
+                    out[r0:r0 + h, c0:c0 + wd] = arr[:h, :wd]
+    except rasterio.errors.RasterioError as e:
+        raise Unavailable(f"Copertura del suolo WorldCover non scaricabile ({e})") from e
     with replacing(p) as tmp, open(tmp, "wb") as f:
         np.save(f, out)
     return out, w, n, res

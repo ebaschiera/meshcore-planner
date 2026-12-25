@@ -1479,3 +1479,20 @@ calcolo. In più `solar._get` salvava la risposta prima di leggerla: 7 pagine HT
 - Attese più corte: 2 tentativi da 90 s invece di 3 da 300 s (un calcolo aveva perso 7 minuti).
 - Prova sul container dell'host con PVGIS fermo, zona Cinque Torri: report completo in 21 s. Catene e motore invariati
   (5.3). 242 test passano.
+
+### 2026-12-25: guasti degli altri servizi esterni
+
+Dopo PVGIS, rivisti tutti i servizi esterni. Il più esposto era la mappa MeshCore: passate 24 ore dall'ultimo
+scaricamento, un suo guasto faceva fallire ogni calcolo anche con la copia vecchia sul disco, e una pagina HTML con stato
+200 la sovrascriveva.
+
+- **Mappa dei repeater**: la risposta entra in cache solo se è una lista con almeno un repeater. Altrimenti si usa la copia
+  vecchia, senza limite di età, con un avviso nel report; si richiede dopo 10 minuti. Senza alcuna copia l'errore è chiaro.
+- **Leaflet**: servito dalla web app e incluso nei report (circa 150 kB in più ciascuno), non più da cdnjs. Nei report
+  vecchi viene inserito quando si aprono dalla web app.
+- **Mapterhorn e Copernicus**: una risposta che non è un'immagine o un GeoTIFF non viene salvata; un riquadro Mapterhorn non
+  valido già in cache si riscarica. Copernicus ha un timeout (60 s): prima un collegamento bloccato teneva fermo il calcolo.
+- **WorldCover**: un collegamento fermo da 30 s viene chiuso. Se manca il terreno o il suolo di una zona nuova il calcolo si
+  ferma e dice quanti riquadri sono già pronti.
+- Prova su Santa Fosca: catene e siti identici prima e dopo, e anche con la mappa che risponde HTML e la copia di 3 giorni.
+  Pagina e report si vedono senza Internet (manca solo lo sfondo OpenTopoMap). Motore invariato (5.3). 256 test passano.

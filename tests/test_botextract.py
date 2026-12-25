@@ -20,7 +20,6 @@ PHONE = "dddd" * 8
 def bot(tmp_path, monkeypatch):
     """-> function that writes a bot database whose last sighting is ``last``."""
     monkeypatch.setattr(nodes, "repeater_index", lambda *a: REPEATERS)
-    monkeypatch.setattr(nodes, "fetch", lambda *a: REPEATERS)
 
     def write(last: str = "2026-12-14T12:30:00", paths: bool = True):
         db = tmp_path / "bot.db"
