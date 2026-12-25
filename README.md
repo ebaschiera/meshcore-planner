@@ -200,6 +200,7 @@ Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati s
 | 5.1 | 2026-12-12 | Web app: l'altezza dell'antenna dei repeater nuovi è un parametro del modulo, 1,5 m per default invece di 3 m fissi nel codice. Spiz Zuel: prime tre catene invariate, la terza scende da 11,9 a 11,2 dB; cambiano alcune alternative più in basso. Scenari Santa Fosca (altezza scritta nel file, 3 m): stesse catene e margini, anche rifatti a 1,5 m. Nuovo avviso nel report per i siti con bosco su almeno il 30% del suolo entro 100 m, senza effetto sulla graduatoria. |
 | 5.2 | 2026-12-13 | Aree protette: contano anche quelle mappate in OSM come relazione (gran parte dei parchi), prima ignorate per un errore nella query, e i contorni divisi in più linee vengono ricuciti. Su 14.406 siti confrontati quelli in area protetta passano da 812 a 3.271. Scenari Santa Fosca e Crot: identici. Spiz Zuel, Mirano → Alleghe e Mirano → Santa Fosca: la prima catena non cambia; escono i siti ora riconosciuti come protetti, quota 1694 (Area Wilderness Croseraz-Val Bona) e Monte Pavione (Parco Nazionale Dolomiti Bellunesi), e al posto di quota 1694 entra Cima delle Vacche (14,4 dB invece di 11,2-11,9). Mirano → Urbino: stesse 11 catene, Sasso Simone ora segnalato come protetto. |
 | 5.3 | 2026-12-19 | Punti di quota senza nome lontani dagli edifici: il modello Copernicus GLO-30 vede i tetti, e in pianura il punto più alto di un terrazzo era spesso un capannone. Un punto di quota su area edificata (ESA WorldCover, entro 30 m) o con più del 20% di costruito entro 100 m si sposta sul terreno aperto più alto entro 150 m che non ha né l'uno né l'altro, altrimenti è scartato. Sui 566 riquadri preparati cambiano o escono 1.632 punti di quota su 27.779 (630 sotto i 300 m, 917 fra 300 e 800, 85 sopra). Scenari Santa Fosca identici. Mirano → Milano (45 km): prime due catene invariate; esce quota 202, sul tetto di un capannone a Castelli Calepio, e Monte Linzone sale al terzo posto con un solo nodo nuovo (14,4 dB). |
+| 5.4 | 2026-12-25 | Repeater spostati (`config/moved_repeaters.toml`): quello che il bot ha visto prima dello spostamento (repeater adiacenti, percorsi degli advert) non vale più per il posto nuovo. Prima il motore attribuiva alla posizione attuale sulla mappa link osservati altrove. Scenari Santa Fosca: identici. |
 
 ## Dati esterni
 
@@ -403,6 +404,9 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 `config/transmitters.toml` raccoglie i siti trasmittenti verificati a mano. Vale per tutti gli scenari
 e per la web app e prevale sui tag OSM entro 50 m.
 
+`config/moved_repeaters.toml` elenca i repeater spostati, con l'inizio della chiave pubblica e l'ora dello
+spostamento: le osservazioni del bot precedenti vengono ignorate. Vale per tutti gli scenari e per la web app.
+
 Senza `[source]` la catena parte dalla rete verificata (lista `proven`, bot e, oltre 100 km dal bot, analyzer). Con `[source]` parte da
 A: contano come rete di partenza i repeater attivi che A raggiunge (link osservati dal bot o previsti,
 senza limite di salti); gli altri repeater attivi possono fare da relay. In entrambi i casi il primo
@@ -447,7 +451,7 @@ mcplan/
 scripts/           aggiornamento mensile dei dati locali e invio dei dati al cloud (cron), servizio della raccolta
 infra/             Terraform di Google Cloud: moduli in modules/, ambienti in envs/prod e envs/dev
 .github/workflows/ test e plan di Terraform su ogni pull request, immagine dopo il merge
-config/            scenari TOML e trasmettitori verificati (transmitters.toml)
+config/            scenari TOML e trasmettitori verificati (transmitters.toml), repeater spostati (moved_repeaters.toml)
 data/              misure e risultati di taratura versionati
 tests/             pytest (senza rete: le sorgenti esterne sono simulate)
 cache/, out/       dati scaricati e risultati (non versionati)

@@ -1,0 +1,9 @@
+# Repeater spostati in un altro posto. La mappa ne dà solo la posizione attuale: quello che il bot ha
+# visto prima dello spostamento (repeater adiacenti, percorsi degli advert) non vale per il posto nuovo e
+# viene ignorato. Vale per tutti gli scenari e per la web app.
+# key: inizio della chiave pubblica; at: data e ora dello spostamento, con il fuso orario
+
+[[moved]]
+key = "678b667928ef97c9"
+at = 2026-12-25T12:00:00+01:00
+note = "Salzano In Test: prima era accanto al bot di Mirano, ora a Salzano a 1,5 m dal suolo"
