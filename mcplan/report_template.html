@@ -673,7 +673,8 @@ function solarHTML(sol) {
   return `<ul class="solar-sum">${summary}</ul>${offTable}${star}${why}`;
 }
 function renderSites(c) {
-  const keys = c.nodes.filter(k => D.sites[k].role === "new").concat(D.solar.target ? ["target"] : []);
+  const noSolar = D.solarMissing || [];
+  const keys = c.nodes.filter(k => D.sites[k].role === "new").concat(D.solar.target || noSolar.includes("target") ? ["target"] : []);
   $("#sites-sec").hidden = !keys.length;
   $("#solar-opts").hidden = !keys.some(k => D.solar[k]);
   $("#sites").innerHTML = keys.map(k => {
@@ -689,6 +690,7 @@ function renderSites(c) {
            <div><b class="num">${s.infra == null ? "–" : s.infra + " m"}</b><span>da rifugi, impianti, tralicci</span></div>
          </div>
          <p class="coords">Coordinate: ${whereAll(s)}</p>${s.cross ? `<p class="pill warn" style="justify-self:start">Croce di vetta: cima frequentata, meglio qualche decina di metri sotto, fuori vista</p>` : ""}${s.protected?.length ? `<p class="pill warn" style="justify-self:start">Area protetta: ${esc(s.protected.join(", "))}</p>` : ""}${s.rf ? `<p class="pill warn" style="justify-self:start">Rischio di sordità: a ${s.rf.m} m da ${esc(s.rf.label)} (soglia ${s.rf.radius_m} m${s.rf.filtered ? ", già con filtro a 869 MHz" : ""}). ${s.rf.filtered ? "Verificare la ricezione sul posto." : "Prevedere un filtro passa-banda a 869 MHz e verificare la ricezione sul posto."}</p>` : ""}${s.notDiscreet?.length ? `<p class="muted" style="font-size:.82rem">Non discreto: ${esc(s.notDiscreet.join(", "))}. Serve l’accordo con chi gestisce la struttura.</p>` : ""}`;
+    if (noSolar.includes(k)) return `<article class="site">${head}<p class="pill warn" style="justify-self:start">Verifica solare non disponibile: i servizi con i dati di sole e temperatura non hanno risposto. Le catene non cambiano; per avere la verifica, ripetere il calcolo tra qualche giorno.</p></article>`;
     if (!sol) return `<article class="site">${head}<p class="muted">Verifica solare non calcolata.</p></article>`;
     return `<article class="site">${head}${solarHTML(sol)}</article>`;
   }).join("");

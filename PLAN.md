@@ -1465,3 +1465,17 @@ l'API dell'analyzer in modo continuo, con un carico ragionevole.
   ricezioni, 1 554 coppie di hash, 449 osservatori. Il server non comprime le risposte: 2-3 MB a richiesta, circa
   500 MB al giorno. Con la compressione attiva sul loro Caddy sarebbero circa 10 volte meno; il raccoglitore la chiede già.
 - Il motore non usa ancora questi dati. Motore invariato (5.3). 233 test passano.
+
+### 2026-12-25: PVGIS fermo, il report esce anche senza verifica solare
+
+In prod 12 calcoli su 14 finiti in errore nello stesso giorno. PVGIS è fuori servizio fino al 3 gennaio 2027 compreso e
+reindirizza a una pagina HTML con stato 200. La ricerca delle catene finiva, poi la verifica solare interrompeva il
+calcolo. In più `solar._get` salvava la risposta prima di leggerla: 7 pagine HTML in
+`gs://meshcore-planner-cache/solar/` avrebbero fatto fallire quei siti anche a servizio ripristinato.
+
+- In cache entrano solo risposte JSON con i dati attesi; un file non valido già presente viene riscaricato.
+- Se PVGIS o Open-Meteo non rispondono il report esce lo stesso, con una nota sui siti senza verifica. Dopo il primo
+  guasto si usano solo i dati già in cache, senza altre richieste. Un sito rifiutato (HTTP 400) non ferma gli altri.
+- Attese più corte: 2 tentativi da 90 s invece di 3 da 300 s (un calcolo aveva perso 7 minuti).
+- Prova sul container dell'host con PVGIS fermo, zona Cinque Torri: report completo in 21 s. Catene e motore invariati
+  (5.3). 242 test passano.
