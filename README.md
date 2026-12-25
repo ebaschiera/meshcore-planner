@@ -177,7 +177,8 @@ La versione cambia solo quando una modifica può cambiare le catene raccomandate
 empiriche, criteri e ordine della ricerca, regole su candidati, accessibilità o modello radio. Cambia
 la prima cifra per criteri nuovi o un modello fisico diverso, la seconda per parametri ritoccati.
 Grafica, testi e ottimizzazioni con risultati identici non la cambiano. I dati sul campo in
-`config/transmitters.toml` non sono parte del motore.
+`config/transmitters.toml` e `config/moved_repeaters.toml` non sono parte del motore: aggiungere una voce
+non cambia la versione.
 
 | Versione | Data | Modifiche |
 |---|---|---|
