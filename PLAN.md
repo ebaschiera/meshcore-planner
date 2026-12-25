@@ -1480,6 +1480,23 @@ calcolo. In più `solar._get` salvava la risposta prima di leggerla: 7 pagine HT
 - Prova sul container dell'host con PVGIS fermo, zona Cinque Torri: report completo in 21 s. Catene e motore invariati
   (5.3). 242 test passano.
 
+### 2026-12-25: guasti degli altri servizi esterni
+
+Dopo PVGIS, rivisti tutti i servizi esterni. Il più esposto era la mappa MeshCore: passate 24 ore dall'ultimo
+scaricamento, un suo guasto faceva fallire ogni calcolo anche con la copia vecchia sul disco, e una pagina HTML con stato
+200 la sovrascriveva.
+
+- **Mappa dei repeater**: la risposta entra in cache solo se è una lista con almeno un repeater. Altrimenti si usa la copia
+  vecchia, senza limite di età, con un avviso nel report; si richiede dopo 10 minuti. Senza alcuna copia l'errore è chiaro.
+- **Leaflet**: servito dalla web app e incluso nei report (circa 150 kB in più ciascuno), non più da cdnjs. Nei report
+  vecchi viene inserito quando si aprono dalla web app.
+- **Mapterhorn e Copernicus**: una risposta che non è un'immagine o un GeoTIFF non viene salvata; un riquadro Mapterhorn non
+  valido già in cache si riscarica. Copernicus ha un timeout (60 s): prima un collegamento bloccato teneva fermo il calcolo.
+- **WorldCover**: un collegamento fermo da 30 s viene chiuso. Se manca il terreno o il suolo di una zona nuova il calcolo si
+  ferma e dice quanti riquadri sono già pronti.
+- Prova su Santa Fosca: catene e siti identici prima e dopo, e anche con la mappa che risponde HTML e la copia di 3 giorni.
+  Pagina e report si vedono senza Internet (manca solo lo sfondo OpenTopoMap). Motore invariato (5.3). 256 test passano.
+
 ### 2026-12-25: motore 5.4, repeater spostati
 
 "Salzano In Test" (`678b66`) è rimasto accanto al bot di Mirano fino alle 12:00 di oggi (advert diretti a circa -19 dBm),
@@ -1490,6 +1507,6 @@ cinque link visti da Mirano, compreso QDP RPT 1 Cesen a 46,7 km, e lo contava co
 - `config/moved_repeaters.toml`: chiave e ora dello spostamento. Le osservazioni del bot precedenti non contano, né come
   link osservati né come verifica del repeater. Una riga del bot rivista dopo lo spostamento torna valida.
 - Sul database del bot: archi da 759 a 754, repeater osservati da 202 a 201; cambia solo Salzano.
-- Scenari Santa Fosca (normale e discreto): identici, a parte il numero di versione. 246 test passano.
+- Scenari Santa Fosca (normale e discreto): identici, a parte il numero di versione. 260 test passano.
 - Da fare con il repeater sul tetto (circa 6 m): confronto dei vicini e degli SNR prima e dopo. A 1,5 m i link visti sono
   validi, quelli non visti non dimostrano nulla.
