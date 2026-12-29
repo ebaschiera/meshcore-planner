@@ -1636,10 +1636,10 @@ def _run(cfg_path, top: int, workers: int, log):
         weight = {n.key: int(n.role == "new") for n in relay}
         print(f"margine minimo richiesto per i link previsti: {min_margin:.1f} dB")
 
-        def chains_within(k: int):
+        def chains_within(k: int, relays: int | None = None):
             """Chains with at most k new nodes: 1) arrival links (sector-filtered) and 2) network links
             to the relays that can still be part of one, then the chain search."""
-            mr = int(c.get("max_relays", k + 1))
+            mr = relays or int(c.get("max_relays", k + 1))
 
             def fits(n, lb):
                 return weight[n.key] + lb[n.key].new <= k and 1 + lb[n.key].relays <= mr
@@ -1678,6 +1678,15 @@ def _run(cfg_path, top: int, workers: int, log):
                       f"(massimo {max_new})")
                 if final > k:
                     chains = chains_within(final)
+                # the relay limit grows with the new nodes: a chain with fewer of them and more existing
+                # repeaters may have been left out
+                while need > 1 and "max_relays" not in c and need < SAVING_RELAYS:
+                    print(f"con più repeater esistenti bastano {need - 1} nodi nuovi?")
+                    fewer = chains_within(need - 1, SAVING_RELAYS)
+                    if not fewer:
+                        break
+                    chains = fewer + chains
+                    need = min(sum(n.role == "new" for n in ch) for ch in fewer)
         chains = [ch if ch[-1] is target else ch[:-1] + tails[ch[-1].key] for ch in chains]
         missing = {(a.key, b.key): (a, b) for ch in chains for a, b in zip(ch, ch[1:]) if (a.key, b.key) not in L}
         L.update(compute_links(list(missing.values()), workers))
@@ -1752,6 +1761,11 @@ def narrow_is_enough(score: ChainScore | None, alt: Alternatives) -> bool:
     """Whether the chains of the narrow corridor can be kept: a cheap one, and a second one sharing no
     relay with another. Otherwise the search is repeated on the whole corridor."""
     return score is not None and score.cost <= NARROW_MAX_COST and alt.redundant is not None
+
+
+# relays allowed when looking for a chain that saves a new node by using more existing repeaters. On 26
+# routes 6 cost 3% more links and saved a node on one; 8 cost 12% more and saved no other
+SAVING_RELAYS = 6
 
 
 ALT_HOOKS = 3    # alternative anchors kept per chain (same relays, another existing repeater)
