@@ -1,0 +1,2670 @@
+{
+ "note": "5.7; verso = one-way links below -10 dB not observed (5.8); +Ng = also seen on N different days",
+ "cases": {
+  "Belluno-Sappada": {
+   "5.7": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Monte Valinis [peak]",
+     "Monte Losa [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 10.5,
+    "solid": false,
+    "pairs": 131635
+   },
+   "verso": {
+    "chain": [
+     "IT-VEN-Sospirolo-L",
+     "Col Cornier [peak]",
+     "Monte Arvenis [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 12.5,
+    "solid": false,
+    "pairs": 131647
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-VEN-Sospirolo-L",
+     "Col Cornier [peak]",
+     "Monte Arvenis [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 12.5,
+    "solid": false,
+    "pairs": 131652
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-VEN-Sospirolo-L",
+     "Col Cornier [peak]",
+     "Monte Arvenis [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 12.5,
+    "solid": false,
+    "pairs": 131662
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-VEN-Sospirolo-L",
+     "Col Cornier [peak]",
+     "Monte Arvenis [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 12.5,
+    "solid": false,
+    "pairs": 131580
+   }
+  },
+  "Bologna-Rimini": {
+   "5.7": {
+    "chain": [
+     "IT-EMR-RA Faenza/Reda",
+     "quota 310 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 16.9,
+    "solid": false,
+    "pairs": 10107
+   },
+   "verso": {
+    "chain": [
+     "IT-EMR-RA Faenza/Reda",
+     "quota 310 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 16.9,
+    "solid": false,
+    "pairs": 10108
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-EMR-RA Faenza/Reda",
+     "quota 310 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 16.9,
+    "solid": false,
+    "pairs": 10123
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-EMR-RA Faenza/Reda",
+     "quota 310 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 16.9,
+    "solid": false,
+    "pairs": 10139
+   },
+   "verso+5g": {
+    "chain": [
+     "IL_NODO_GUARDONE_RA",
+     "quota 310 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 16.9,
+    "solid": false,
+    "pairs": 10159
+   }
+  },
+  "Chioggia-Ravenna": {
+   "5.7": {
+    "chain": [
+     "Partenza",
+     "Victoria Parfums [hut]",
+     "Polisportiva San Pietro in Volta Portosecco [hut]",
+     "IT-VEN-GOLIA VENEZIA ME",
+     "WPT-IRK Repeater Mestre",
+     "Mirano",
+     "IT-EMR-FE  Hathor 💘",
+     "IT-EMR-RA Faenza/Oriolo",
+     "LA MAGNA ROMAGNA - RPT ",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 10.0,
+    "solid": false,
+    "pairs": 26348
+   },
+   "verso": {
+    "chain": [],
+    "solid": false,
+    "pairs": 6474
+   },
+   "verso+2g": {
+    "chain": [],
+    "solid": false,
+    "pairs": 6475
+   },
+   "verso+3g": {
+    "chain": [],
+    "solid": false,
+    "pairs": 6477
+   },
+   "verso+5g": {
+    "chain": [],
+    "solid": false,
+    "pairs": 11981
+   }
+  },
+  "Feltre-Trento": {
+   "5.7": {
+    "chain": [
+     "IT-VEN-Mte Tom-D",
+     "La Fontanella [peak]",
+     "Dos de la Perina [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.3,
+    "solid": false,
+    "pairs": 53975
+   },
+   "verso": {
+    "chain": [
+     "IT-VEN-Mte Tom-D",
+     "La Fontanella [peak]",
+     "Dos de la Perina [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.3,
+    "solid": false,
+    "pairs": 53983
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-VEN-Mte Tom-D",
+     "La Fontanella [peak]",
+     "Dos de la Perina [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.3,
+    "solid": false,
+    "pairs": 53910
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-VEN-Mte Tom-D",
+     "La Fontanella [peak]",
+     "Dos de la Perina [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.3,
+    "solid": false,
+    "pairs": 53917
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-VEN-Mte Tom-D",
+     "La Fontanella [peak]",
+     "Dos de la Perina [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.3,
+    "solid": false,
+    "pairs": 53867
+   }
+  },
+  "Gorizia-Tolmezzo": {
+   "5.7": {
+    "chain": [
+     "SI-GO-Trnovo",
+     "IT-FVG-UD-R1HC",
+     "Monte Duron [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 12.4,
+    "solid": false,
+    "pairs": 14736
+   },
+   "verso": {
+    "chain": [
+     "SI-GO-Trnovo",
+     "IT-FVG-UD-R1HC",
+     "Monte Duron [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 12.4,
+    "solid": false,
+    "pairs": 14087
+   },
+   "verso+2g": {
+    "chain": [
+     "SI-GO-Trnovo",
+     "IT-FVG-UD-R1HC",
+     "Monte Duron [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 12.4,
+    "solid": false,
+    "pairs": 14095
+   },
+   "verso+3g": {
+    "chain": [
+     "SI-GO-Trnovo",
+     "IT-FVG-UD-R1HC",
+     "Monte Duron [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 12.4,
+    "solid": false,
+    "pairs": 14103
+   },
+   "verso+5g": {
+    "chain": [
+     "SI-GO-Trnovo",
+     "IT-FVG-UD-R1HC",
+     "Monte Duron [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 12.4,
+    "solid": false,
+    "pairs": 14109
+   }
+  },
+  "Maniago-Longarone": {
+   "5.7": {
+    "chain": [
+     "Partenza",
+     "Monte Valinis [peak]",
+     "Gabonzo",
+     "QDP RPT 1 Cesen TV",
+     "IT-VEN-Tomatico-D",
+     "GOLDRAKE One",
+     "Casera Busnich [wilderness_hut]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 17.6,
+    "solid": false,
+    "pairs": 8906
+   },
+   "verso": {
+    "chain": [
+     "Partenza",
+     "Monte Valinis [peak]",
+     "Gabonzo",
+     "QDP RPT 1 Cesen TV",
+     "IT-VEN-Tomatico-D",
+     "GOLDRAKE One",
+     "Casera Busnich [wilderness_hut]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 17.6,
+    "solid": false,
+    "pairs": 8908
+   },
+   "verso+2g": {
+    "chain": [
+     "Partenza",
+     "Monte Valinis [peak]",
+     "Gabonzo",
+     "QDP RPT 1 Cesen TV",
+     "IT-VEN-Tomatico-D",
+     "GOLDRAKE One",
+     "Casera Busnich [wilderness_hut]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 17.6,
+    "solid": false,
+    "pairs": 8910
+   },
+   "verso+3g": {
+    "chain": [
+     "Partenza",
+     "Monte Valinis [peak]",
+     "Gabonzo",
+     "QDP RPT 1 Cesen TV",
+     "IT-VEN-Tomatico-D",
+     "GOLDRAKE One",
+     "Casera Busnich [wilderness_hut]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 17.6,
+    "solid": false,
+    "pairs": 8915
+   },
+   "verso+5g": {
+    "chain": [
+     "Partenza",
+     "Monte Valinis [peak]",
+     "Gabonzo",
+     "QDP RPT 1 Cesen TV",
+     "IT-VEN-Tomatico-D",
+     "GOLDRAKE One",
+     "Casera Busnich [wilderness_hut]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 17.6,
+    "solid": false,
+    "pairs": 8918
+   }
+  },
+  "Mirano-Agordo": {
+   "5.7": {
+    "chain": [
+     "IT-VEN-Valmorel-Harlock",
+     "quota 1748 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 20.0,
+    "solid": false,
+    "pairs": 26913
+   },
+   "verso": {
+    "chain": [
+     "IT-VEN-Valmorel-Harlock",
+     "quota 1748 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 20.0,
+    "solid": false,
+    "pairs": 26926
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-VEN-Valmorel-Harlock",
+     "quota 1748 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 20.0,
+    "solid": false,
+    "pairs": 26484
+   },
+   "verso+3g": {
+    "chain": [
+     "QDP RPT 2 S.Gallo TV",
+     "Monte Pezza [peak]",
+     "quota 1748 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 18.6,
+    "solid": false,
+    "pairs": 26505
+   },
+   "verso+5g": {
+    "chain": [
+     "QDP RPT 2 S.Gallo TV",
+     "Monte Pezza [peak]",
+     "quota 1748 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 18.6,
+    "solid": false,
+    "pairs": 26240
+   }
+  },
+  "Mirano-Asiago": {
+   "5.7": {
+    "chain": [
+     "Greyhound",
+     "Monte Bertiaga [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 15.1,
+    "solid": false,
+    "pairs": 19640
+   },
+   "verso": {
+    "chain": [
+     "Greyhound",
+     "Monte Bertiaga [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 15.1,
+    "solid": false,
+    "pairs": 19653
+   },
+   "verso+2g": {
+    "chain": [
+     "Greyhound",
+     "Monte Bertiaga [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 15.1,
+    "solid": false,
+    "pairs": 19540
+   },
+   "verso+3g": {
+    "chain": [
+     "Greyhound",
+     "Monte Bertiaga [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 15.1,
+    "solid": false,
+    "pairs": 19561
+   },
+   "verso+5g": {
+    "chain": [
+     "AndreaMi_Repeater📻",
+     "Monte Bertiaga [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 15.1,
+    "solid": false,
+    "pairs": 19448
+   }
+  },
+  "Mirano-Auronzo": {
+   "5.7": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Col Gentile [peak]",
+     "Col di Sola [peak]",
+     "Monte Campedelle [peak]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 14.7,
+    "solid": false,
+    "pairs": 100091
+   },
+   "verso": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Col Gentile [peak]",
+     "Col di Sola [peak]",
+     "Monte Campedelle [peak]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 14.7,
+    "solid": false,
+    "pairs": 100109
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Col Gentile [peak]",
+     "Col di Sola [peak]",
+     "Monte Campedelle [peak]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 14.7,
+    "solid": false,
+    "pairs": 100135
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Col Gentile [peak]",
+     "Col di Sola [peak]",
+     "Monte Campedelle [peak]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 14.7,
+    "solid": false,
+    "pairs": 100159
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Col Gentile [peak]",
+     "Col di Sola [peak]",
+     "Monte Campedelle [peak]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 14.7,
+    "solid": false,
+    "pairs": 100104
+   }
+  },
+  "Mirano-Bologna": {
+   "5.7": {
+    "chain": [
+     "IT-EMR-BO-SARAGOZZA-01",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 26.5,
+    "solid": true,
+    "pairs": 1815
+   },
+   "verso": {
+    "chain": [
+     "IT-EMR-BO-SARAGOZZA-01",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 26.5,
+    "solid": true,
+    "pairs": 1817
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-EMR-BO-SARAGOZZA-01",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 26.5,
+    "solid": true,
+    "pairs": 1858
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-EMR-BO-SARAGOZZA-01",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 26.5,
+    "solid": true,
+    "pairs": 1887
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-EMR-BO-SARAGOZZA-01",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 26.5,
+    "solid": true,
+    "pairs": 1929
+   }
+  },
+  "Mirano-Predazzo": {
+   "5.7": {
+    "chain": [
+     "IT-VEN-Mte Tom-D",
+     "Schliverai Spitz [peak]",
+     "Viezzena - Viesena [peak]",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 16.0,
+    "solid": false,
+    "pairs": 210526
+   },
+   "verso": {
+    "chain": [
+     "IT-VEN-Mte Tom-D",
+     "Schliverai Spitz [peak]",
+     "Viezzena - Viesena [peak]",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 16.0,
+    "solid": false,
+    "pairs": 210539
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-VEN-Mte Tom-D",
+     "Schliverai Spitz [peak]",
+     "Viezzena - Viesena [peak]",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 16.0,
+    "solid": false,
+    "pairs": 210230
+   },
+   "verso+3g": {
+    "chain": [
+     "QDP RPT 1 Cesen TV",
+     "Cima Kempel [peak]",
+     "Viezzena - Viesena [peak]",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 16.1,
+    "solid": false,
+    "pairs": 210251
+   },
+   "verso+5g": {
+    "chain": [
+     "QDP RPT 1 Cesen TV",
+     "Cima Kempel [peak]",
+     "Viezzena - Viesena [peak]",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 16.1,
+    "solid": false,
+    "pairs": 210035
+   }
+  },
+  "Mirano-Ravenna": {
+   "5.7": {
+    "chain": [
+     "IL_NODO_GUARDONE_RA",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 11.0,
+    "solid": true,
+    "pairs": 987
+   },
+   "verso": {
+    "chain": [
+     "IL_NODO_GUARDONE_RA",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 0,
+    "weak": 1,
+    "margin_db": 11.0,
+    "solid": false,
+    "pairs": 2977
+   },
+   "verso+2g": {
+    "chain": [
+     "IL_NODO_GUARDONE_RA",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 0,
+    "weak": 1,
+    "margin_db": 11.0,
+    "solid": false,
+    "pairs": 3005
+   },
+   "verso+3g": {
+    "chain": [
+     "IL_NODO_GUARDONE_RA",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 0,
+    "weak": 1,
+    "margin_db": 11.0,
+    "solid": false,
+    "pairs": 3027
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-EMR-RA Faenza/Oriolo",
+     "quota 301 [dem_point]",
+     "IT-EMR-Ravenna1",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 1,
+    "weak": 2,
+    "margin_db": 11.5,
+    "solid": false,
+    "pairs": 5534
+   }
+  },
+  "Mirano-Sappada": {
+   "5.7": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Monte Valinis [peak]",
+     "Monte Losa [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 10.5,
+    "solid": false,
+    "pairs": 138199
+   },
+   "verso": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Monte Valinis [peak]",
+     "Monte Losa [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 10.5,
+    "solid": false,
+    "pairs": 138217
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Monte Valinis [peak]",
+     "Monte Losa [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 10.5,
+    "solid": false,
+    "pairs": 138243
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Monte Valinis [peak]",
+     "Monte Losa [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 10.5,
+    "solid": false,
+    "pairs": 138267
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Monte Valinis [peak]",
+     "Monte Losa [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 10.5,
+    "solid": false,
+    "pairs": 138208
+   }
+  },
+  "Mirano-Tarvisio": {
+   "5.7": {
+    "chain": [
+     "IT-FVG-UD-Pla",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 21.8,
+    "solid": false,
+    "pairs": 28352
+   },
+   "verso": {
+    "chain": [
+     "IT-FVG-UD-Pla",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 21.8,
+    "solid": false,
+    "pairs": 28025
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-FVG-UD-Pla",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 21.8,
+    "solid": false,
+    "pairs": 28059
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-FVG-GO-RONCHI DEI L.",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 15.3,
+    "solid": false,
+    "pairs": 28093
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-FVG-GO-RONCHI DEI L.",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 15.3,
+    "solid": false,
+    "pairs": 28127
+   }
+  },
+  "Mirano-Tolmezzo": {
+   "5.7": {
+    "chain": [
+     "Argo",
+     "IT-FVG-UD-R1HC",
+     "Monte Duron [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 11.1,
+    "solid": false,
+    "pairs": 14927
+   },
+   "verso": {
+    "chain": [
+     "Argo",
+     "IT-FVG-UD-R1HC",
+     "Monte Duron [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 11.1,
+    "solid": false,
+    "pairs": 14300
+   },
+   "verso+2g": {
+    "chain": [
+     "Argo",
+     "IT-FVG-UD-R1HC",
+     "Monte Duron [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 11.1,
+    "solid": false,
+    "pairs": 13976
+   },
+   "verso+3g": {
+    "chain": [
+     "Argo",
+     "IT-FVG-UD-R1HC",
+     "Monte Duron [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 11.1,
+    "solid": false,
+    "pairs": 14000
+   },
+   "verso+5g": {
+    "chain": [
+     "Argo",
+     "IT-FVG-UD-R1HC",
+     "Monte Duron [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 11.1,
+    "solid": false,
+    "pairs": 14026
+   }
+  },
+  "Mirano-Trento": {
+   "5.7": {
+    "chain": [
+     "IT-VEN-Mte Tom-D",
+     "La Fontanella [peak]",
+     "Dos de la Perina [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.3,
+    "solid": false,
+    "pairs": 58786
+   },
+   "verso": {
+    "chain": [
+     "IT-VEN-Mte Tom-D",
+     "La Fontanella [peak]",
+     "Dos de la Perina [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.3,
+    "solid": false,
+    "pairs": 58799
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-VEN-Mte Tom-D",
+     "La Fontanella [peak]",
+     "Dos de la Perina [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.3,
+    "solid": false,
+    "pairs": 58735
+   },
+   "verso+3g": {
+    "chain": [
+     "QDP RPT 1 Cesen TV",
+     "Monte Spil [peak]",
+     "Becco di Filadonna [peak]",
+     "IN3ESY-RPT",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 18.6,
+    "solid": false,
+    "pairs": 58756
+   },
+   "verso+5g": {
+    "chain": [
+     "QDP RPT 1 Cesen TV",
+     "Monte Spil [peak]",
+     "Becco di Filadonna [peak]",
+     "IN3ESY-RPT",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 18.6,
+    "solid": false,
+    "pairs": 58732
+   }
+  },
+  "Mirano-Trieste": {
+   "5.7": {
+    "chain": [
+     "IT-FVG-TS Altair",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 45.3,
+    "solid": true,
+    "pairs": 1485
+   },
+   "verso": {
+    "chain": [
+     "IT-FVG-TS Altair",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 45.3,
+    "solid": true,
+    "pairs": 1493
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-FVG-TS Altair",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 45.3,
+    "solid": true,
+    "pairs": 1517
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-FVG-TS Altair",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 45.3,
+    "solid": true,
+    "pairs": 1540
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-FVG-TS Altair",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 45.3,
+    "solid": true,
+    "pairs": 1568
+   }
+  },
+  "Mirano-Verona": {
+   "5.7": {
+    "chain": [
+     "IT-VEN-PD M.Castello",
+     "quota 163 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 1,
+    "weak": 1,
+    "margin_db": 13.2,
+    "solid": false,
+    "pairs": 3234
+   },
+   "verso": {
+    "chain": [
+     "IT-VEN-PD M.Castello",
+     "quota 163 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 1,
+    "weak": 1,
+    "margin_db": 13.2,
+    "solid": false,
+    "pairs": 3234
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-VEN-PD M.Castello",
+     "quota 163 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 1,
+    "weak": 1,
+    "margin_db": 13.2,
+    "solid": false,
+    "pairs": 3134
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-VEN-PD M.Castello",
+     "quota 163 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 1,
+    "weak": 1,
+    "margin_db": 13.2,
+    "solid": false,
+    "pairs": 3147
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-VEN-PD M.Castello",
+     "quota 163 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 1,
+    "weak": 1,
+    "margin_db": 13.2,
+    "solid": false,
+    "pairs": 3168
+   }
+  },
+  "Padova-Asiago": {
+   "5.7": {
+    "chain": [
+     "IZ3EAW-RPT",
+     "Houston",
+     "Crocetta [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.6,
+    "solid": false,
+    "pairs": 17807
+   },
+   "verso": {
+    "chain": [
+     "IZ3EAW-RPT",
+     "Houston",
+     "Crocetta [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.6,
+    "solid": false,
+    "pairs": 17820
+   },
+   "verso+2g": {
+    "chain": [
+     "IZ3EAW-RPT",
+     "Houston",
+     "Crocetta [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.6,
+    "solid": false,
+    "pairs": 17702
+   },
+   "verso+3g": {
+    "chain": [
+     "IZ3EAW-RPT",
+     "Houston",
+     "Crocetta [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.6,
+    "solid": false,
+    "pairs": 17723
+   },
+   "verso+5g": {
+    "chain": [
+     "IZ3EAW-RPT",
+     "Houston",
+     "Crocetta [peak]",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.6,
+    "solid": false,
+    "pairs": 17609
+   }
+  },
+  "Rovigo-Bologna": {
+   "5.7": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [mast]",
+     "IT-VEN-PD M.Castello",
+     "IT-EMR-FE  Anubi 🐺",
+     "IT-EMR-FE  Osiride 👳",
+     "IT-EMR-BO-SAFFI-01",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.0,
+    "solid": false,
+    "pairs": 6911
+   },
+   "verso": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [mast]",
+     "IT-VEN-PD M.Castello",
+     "IT-EMR-FE  Anubi 🐺",
+     "IT-EMR-BO Corazzata P.",
+     "IT-EMR-BO-SAFFI-01",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.0,
+    "solid": false,
+    "pairs": 6882
+   },
+   "verso+2g": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [mast]",
+     "IT-VEN-PD M.Castello",
+     "IT-EMR-FE  Anubi 🐺",
+     "IT-EMR-BO Corazzata P.",
+     "IT-EMR-BO-SAFFI-01",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.0,
+    "solid": false,
+    "pairs": 6896
+   },
+   "verso+3g": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [mast]",
+     "IT-VEN-PD M.Castello",
+     "IT-EMR-FE  Anubi 🐺",
+     "IT-EMR-BO Corazzata P.",
+     "IT-EMR-BO-SAFFI-01",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.0,
+    "solid": false,
+    "pairs": 6909
+   },
+   "verso+5g": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [mast]",
+     "Monte Venda RAI [comm_tower]",
+     "MemPeater",
+     "Floreale",
+     "IT-EMR-FE ARIFE SE3",
+     "IT-EMR-BO Corazzata P.",
+     "IT-EMR-BO-SAFFI-01",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 10.0,
+    "solid": false,
+    "pairs": 6816
+   }
+  },
+  "Schio-Predazzo": {
+   "5.7": {
+    "chain": [
+     "Partenza",
+     "Monte Novegno [peak]",
+     "Repeater_miki_sgb📡",
+     "IT-VEN-Mte Tom-D",
+     "Schliverai Spitz [peak]",
+     "Viezzena - Viesena [peak]",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 4.0,
+    "new": 4,
+    "weak": 0,
+    "margin_db": 16.0,
+    "solid": false,
+    "pairs": 213320
+   },
+   "verso": {
+    "chain": [
+     "Partenza",
+     "Monte Novegno [peak]",
+     "Repeater_miki_sgb📡",
+     "IT-VEN-Mte Tom-D",
+     "Schliverai Spitz [peak]",
+     "Viezzena - Viesena [peak]",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 4.0,
+    "new": 4,
+    "weak": 0,
+    "margin_db": 16.0,
+    "solid": false,
+    "pairs": 213321
+   },
+   "verso+2g": {
+    "chain": [
+     "Partenza",
+     "Monte Novegno [peak]",
+     "Repeater_miki_sgb📡",
+     "IT-VEN-Mte Tom-D",
+     "Schliverai Spitz [peak]",
+     "Viezzena - Viesena [peak]",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 4.0,
+    "new": 4,
+    "weak": 0,
+    "margin_db": 16.0,
+    "solid": false,
+    "pairs": 213325
+   },
+   "verso+3g": {
+    "chain": [
+     "Partenza",
+     "Monte Novegno [peak]",
+     "Repeater_miki_sgb📡",
+     "IT-VEN-Mte Tom-D",
+     "Schliverai Spitz [peak]",
+     "Viezzena - Viesena [peak]",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 4.0,
+    "new": 4,
+    "weak": 0,
+    "margin_db": 16.0,
+    "solid": false,
+    "pairs": 213326
+   },
+   "verso+5g": {
+    "chain": [
+     "Partenza",
+     "Monte Novegno [peak]",
+     "Repeater_miki_sgb📡",
+     "IT-VEN-Mte Tom-D",
+     "Schliverai Spitz [peak]",
+     "Viezzena - Viesena [peak]",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 4.0,
+    "new": 4,
+    "weak": 0,
+    "margin_db": 16.0,
+    "solid": false,
+    "pairs": 213330
+   }
+  },
+  "Treviso-Auronzo": {
+   "5.7": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Col Gentile [peak]",
+     "Col di Sola [peak]",
+     "Monte Campedelle [peak]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 14.7,
+    "solid": false,
+    "pairs": 98818
+   },
+   "verso": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Col Gentile [peak]",
+     "Col di Sola [peak]",
+     "Monte Campedelle [peak]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 14.7,
+    "solid": false,
+    "pairs": 98836
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Col Gentile [peak]",
+     "Col di Sola [peak]",
+     "Monte Campedelle [peak]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 14.7,
+    "solid": false,
+    "pairs": 98860
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Col Gentile [peak]",
+     "Col di Sola [peak]",
+     "Monte Campedelle [peak]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 14.7,
+    "solid": false,
+    "pairs": 98883
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Col Gentile [peak]",
+     "Col di Sola [peak]",
+     "Monte Campedelle [peak]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 14.7,
+    "solid": false,
+    "pairs": 98826
+   }
+  },
+  "Udine-Tarvisio": {
+   "5.7": {
+    "chain": [
+     "IT-FVG-UD-Pla",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 21.8,
+    "solid": false,
+    "pairs": 21151
+   },
+   "verso": {
+    "chain": [
+     "IT-FVG-UD-Pla",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 21.8,
+    "solid": false,
+    "pairs": 20817
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-FVG-UD-Pla",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 21.8,
+    "solid": false,
+    "pairs": 20820
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-FVG-UD-Pla",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 21.8,
+    "solid": false,
+    "pairs": 20818
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-FVG-UD-Pla",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 21.8,
+    "solid": false,
+    "pairs": 20818
+   }
+  },
+  "Verona-Trento": {
+   "5.7": {
+    "chain": [
+     "IT-VEN-VR City",
+     "quota 1540 [dem_point]",
+     "CMC_rpt",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.8,
+    "solid": false,
+    "pairs": 34287
+   },
+   "verso": {
+    "chain": [
+     "IT-VEN-VR City",
+     "quota 1540 [dem_point]",
+     "CMC_rpt",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.8,
+    "solid": false,
+    "pairs": 34288
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-VEN-VR City",
+     "quota 1540 [dem_point]",
+     "CMC_rpt",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.8,
+    "solid": false,
+    "pairs": 33286
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-VEN-VR City",
+     "quota 1540 [dem_point]",
+     "CMC_rpt",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.8,
+    "solid": false,
+    "pairs": 33286
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-VEN-VR City",
+     "quota 1540 [dem_point]",
+     "CMC_rpt",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 1,
+    "weak": 0,
+    "margin_db": 10.8,
+    "solid": false,
+    "pairs": 33286
+   }
+  },
+  "collegata": {
+   "5.7": {
+    "chain": [
+     "IT-VEN-VE-LV62-V4.3",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 50.1,
+    "solid": true,
+    "pairs": 2249
+   },
+   "verso": {
+    "chain": [
+     "IT-VEN-VE-LV62-V4.3",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 50.1,
+    "solid": true,
+    "pairs": 2264
+   },
+   "verso+2g": {
+    "chain": [
+     "RUDE-VE02",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 38.7,
+    "solid": true,
+    "pairs": 2290
+   },
+   "verso+3g": {
+    "chain": [
+     "MAZINGA",
+     "APOLLO 26 🪐",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 13.7,
+    "solid": false,
+    "pairs": 13186
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-VEN-Sospirolo-L",
+     "APOLLO 26 🪐",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 10.0,
+    "solid": false,
+    "pairs": 13066
+   }
+  },
+  "lunga_innsbruck": {
+   "5.7": {
+    "chain": [
+     "Eagle repeater",
+     "Monte Mondeval [peak]",
+     "quota 2499 [dem_point]",
+     "IT-BZ-Bruneck-Sambock",
+     "Tatschspitze - Montaccio di Pennes [peak]",
+     "Blaser [peak]",
+     "AT-I-INNSTR",
+     "Arrivo"
+    ],
+    "cost": 4.0,
+    "new": 4,
+    "weak": 0,
+    "margin_db": 15.5,
+    "solid": false,
+    "pairs": 386524
+   },
+   "verso": {
+    "chain": [
+     "Eagle repeater",
+     "Monte Mondeval [peak]",
+     "quota 2499 [dem_point]",
+     "IT-BZ-Bruneck-Sambock",
+     "Tatschspitze - Montaccio di Pennes [peak]",
+     "Blaser [peak]",
+     "AT-I-INNSTR",
+     "Arrivo"
+    ],
+    "cost": 4.0,
+    "new": 4,
+    "weak": 0,
+    "margin_db": 15.5,
+    "solid": false,
+    "pairs": 386532
+   },
+   "verso+2g": {
+    "chain": [
+     "Eagle repeater",
+     "Monte Mondeval [peak]",
+     "quota 2499 [dem_point]",
+     "IT-BZ-Bruneck-Sambock",
+     "Tatschspitze - Montaccio di Pennes [peak]",
+     "Blaser [peak]",
+     "AT-I-INNSTR",
+     "Arrivo"
+    ],
+    "cost": 4.0,
+    "new": 4,
+    "weak": 0,
+    "margin_db": 15.5,
+    "solid": false,
+    "pairs": 386537
+   },
+   "verso+3g": {
+    "chain": [
+     "Eagle repeater",
+     "Monte Mondeval [peak]",
+     "quota 2499 [dem_point]",
+     "IT-BZ-Bruneck-Sambock",
+     "Tatschspitze - Montaccio di Pennes [peak]",
+     "Blaser [peak]",
+     "AT-I-INNSTR",
+     "Arrivo"
+    ],
+    "cost": 4.0,
+    "new": 4,
+    "weak": 0,
+    "margin_db": 15.5,
+    "solid": false,
+    "pairs": 386543
+   },
+   "verso+5g": {
+    "chain": [
+     "Eagle repeater",
+     "Monte Mondeval [peak]",
+     "quota 2499 [dem_point]",
+     "IT-BZ-Bruneck-Sambock",
+     "Tatschspitze - Montaccio di Pennes [peak]",
+     "Blaser [peak]",
+     "AT-I-INNSTR",
+     "Arrivo"
+    ],
+    "cost": 4.0,
+    "new": 4,
+    "weak": 0,
+    "margin_db": 15.5,
+    "solid": false,
+    "pairs": 386556
+   }
+  },
+  "montagna": {
+   "5.7": {
+    "chain": [
+     "GOLDRAKE One",
+     "Col Mat [peak]",
+     "Monte Pore [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.6,
+    "solid": false,
+    "pairs": 18197
+   },
+   "verso": {
+    "chain": [
+     "IT-VEN-Sommaval_BL",
+     "Col Mat [peak]",
+     "Monte Pore [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.6,
+    "solid": false,
+    "pairs": 18210
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-VEN-Sommaval_BL",
+     "Col Mat [peak]",
+     "Monte Pore [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.6,
+    "solid": false,
+    "pairs": 18115
+   },
+   "verso+3g": {
+    "chain": [
+     "AndreaMi_Repeater📻",
+     "Col Mat [peak]",
+     "Monte Pore [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 14.2,
+    "solid": false,
+    "pairs": 18136
+   },
+   "verso+5g": {
+    "chain": [
+     "AndreaMi_Repeater📻",
+     "Col Mat [peak]",
+     "Monte Pore [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 14.2,
+    "solid": false,
+    "pairs": 18131
+   }
+  },
+  "montagna_brunico": {
+   "5.7": {
+    "chain": [
+     "Eagle repeater",
+     "Monte Mondeval [peak]",
+     "Megón / I Migógn [peak]",
+     "IT-BZ-Bruneck-Sambock",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 15.5,
+    "solid": false,
+    "pairs": 132529
+   },
+   "verso": {
+    "chain": [
+     "Eagle repeater",
+     "Monte Mondeval [peak]",
+     "Megón / I Migógn [peak]",
+     "IT-BZ-Bruneck-Sambock",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 15.5,
+    "solid": false,
+    "pairs": 132536
+   },
+   "verso+2g": {
+    "chain": [
+     "Eagle repeater",
+     "Monte Mondeval [peak]",
+     "Megón / I Migógn [peak]",
+     "IT-BZ-Bruneck-Sambock",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 15.5,
+    "solid": false,
+    "pairs": 132365
+   },
+   "verso+3g": {
+    "chain": [
+     "Eagle repeater",
+     "Monte Mondeval [peak]",
+     "Megón / I Migógn [peak]",
+     "IT-BZ-Bruneck-Sambock",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 15.5,
+    "solid": false,
+    "pairs": 132371
+   },
+   "verso+5g": {
+    "chain": [
+     "Eagle repeater",
+     "Monte Mondeval [peak]",
+     "Megón / I Migógn [peak]",
+     "IT-BZ-Bruneck-Sambock",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 15.5,
+    "solid": false,
+    "pairs": 132275
+   }
+  },
+  "nessuna": {
+   "5.7": {
+    "chain": [],
+    "solid": false,
+    "pairs": 2221
+   },
+   "verso": {
+    "chain": [],
+    "solid": false,
+    "pairs": 2221
+   },
+   "verso+2g": {
+    "chain": [],
+    "solid": false,
+    "pairs": 2222
+   },
+   "verso+3g": {
+    "chain": [],
+    "solid": false,
+    "pairs": 2222
+   },
+   "verso+5g": {
+    "chain": [],
+    "solid": false,
+    "pairs": 2222
+   }
+  },
+  "osservati_bologna": {
+   "5.7": {
+    "chain": [
+     "IT-EMR-BO-SARAGOZZA-01",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 26.5,
+    "solid": true,
+    "pairs": 857
+   },
+   "verso": {
+    "chain": [
+     "IT-EMR-BO-SARAGOZZA-01",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 26.5,
+    "solid": true,
+    "pairs": 859
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-EMR-BO-SARAGOZZA-01",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 26.5,
+    "solid": true,
+    "pairs": 877
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-EMR-BO-SARAGOZZA-01",
+     "Arrivo"
+    ],
+    "cost": 0.0,
+    "new": 0,
+    "weak": 0,
+    "margin_db": 26.5,
+    "solid": true,
+    "pairs": 893
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-EMR-BO-SARAGOZZA-01",
+     "Arrivo"
+    ],
+    "cost": 1.0,
+    "new": 0,
+    "weak": 1,
+    "margin_db": 26.5,
+    "solid": false,
+    "pairs": 7425
+   }
+  },
+  "osservati_ravenna": {
+   "5.7": {
+    "chain": [
+     "Partenza",
+     "Victoria Parfums [hut]",
+     "Polisportiva San Pietro in Volta Portosecco [hut]",
+     "IT-VEN-GOLIA VENEZIA ME",
+     "WPT-IRK Repeater Mestre",
+     "Mirano",
+     "IT-EMR-FE  Hathor 💘",
+     "IT-EMR-RA Faenza/Oriolo",
+     "LA MAGNA ROMAGNA - RPT ",
+     "IL_NODO_GUARDONE_RA",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 10.0,
+    "solid": false,
+    "pairs": 26348
+   },
+   "verso": {
+    "chain": [],
+    "solid": false,
+    "pairs": 6475
+   },
+   "verso+2g": {
+    "chain": [],
+    "solid": false,
+    "pairs": 6476
+   },
+   "verso+3g": {
+    "chain": [],
+    "solid": false,
+    "pairs": 6478
+   },
+   "verso+5g": {
+    "chain": [],
+    "solid": false,
+    "pairs": 11982
+   }
+  },
+  "osservati_sappada": {
+   "5.7": {
+    "chain": [
+     "IT-FVG-PN-CORDENONS",
+     "Monte Valinis [peak]",
+     "Monte Losa [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 10.5,
+    "solid": false,
+    "pairs": 131632
+   },
+   "verso": {
+    "chain": [
+     "IT-VEN-Sospirolo-L",
+     "Col Cornier [peak]",
+     "Monte Arvenis [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 12.5,
+    "solid": false,
+    "pairs": 131644
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-VEN-Sospirolo-L",
+     "Col Cornier [peak]",
+     "Monte Arvenis [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 12.5,
+    "solid": false,
+    "pairs": 131649
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-VEN-Sospirolo-L",
+     "Col Cornier [peak]",
+     "Monte Arvenis [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 12.5,
+    "solid": false,
+    "pairs": 131659
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-VEN-Sospirolo-L",
+     "Col Cornier [peak]",
+     "Monte Arvenis [peak]",
+     "quota 2229 [dem_point]",
+     "Arrivo"
+    ],
+    "cost": 3.0,
+    "new": 3,
+    "weak": 0,
+    "margin_db": 12.5,
+    "solid": false,
+    "pairs": 131577
+   }
+  },
+  "osservati_tarvisio": {
+   "5.7": {
+    "chain": [
+     "IT-FVG-UD-Pla",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 21.8,
+    "solid": false,
+    "pairs": 18595
+   },
+   "verso": {
+    "chain": [
+     "IT-FVG-UD-Pla",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 21.8,
+    "solid": false,
+    "pairs": 18596
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-FVG-UD-Pla",
+     "Mali vrh [peak]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 21.8,
+    "solid": false,
+    "pairs": 18598
+   },
+   "verso+3g": {
+    "chain": [
+     "SI-GO-Trnovo",
+     "Stol 1673m [mast]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.8,
+    "solid": false,
+    "pairs": 18599
+   },
+   "verso+5g": {
+    "chain": [
+     "SI-GO-Trnovo",
+     "Stol 1673m [mast]",
+     "Vrh Krnice [peak]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 16.8,
+    "solid": false,
+    "pairs": 18599
+   }
+  },
+  "pianura_alessandria": {
+   "5.7": {
+    "chain": [
+     "IT-LOM Cremona Centro",
+     "quota 657 [dem_point]",
+     "IT-LOM-PV-BertagninaOmn",
+     "Mongualdone (868) RPT�",
+     "RP2  EDO",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 1,
+    "weak": 1,
+    "margin_db": 13.7,
+    "solid": false,
+    "pairs": 27518
+   },
+   "verso": {
+    "chain": [
+     "IT-LOM Cremona Centro",
+     "quota 657 [dem_point]",
+     "IT-LOM-PV-BertagninaOmn",
+     "Mongualdone (868) RPT�",
+     "RP2  EDO",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 1,
+    "weak": 1,
+    "margin_db": 13.7,
+    "solid": false,
+    "pairs": 27518
+   },
+   "verso+2g": {
+    "chain": [
+     "IT-LOM Cremona Centro",
+     "quota 657 [dem_point]",
+     "IT-LOM-PV-BertagninaOmn",
+     "Mongualdone (868) RPT�",
+     "RP2  EDO",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 1,
+    "weak": 1,
+    "margin_db": 13.7,
+    "solid": false,
+    "pairs": 27518
+   },
+   "verso+3g": {
+    "chain": [
+     "IT-LOM Cremona Centro",
+     "quota 657 [dem_point]",
+     "IT-LOM-PV-BertagninaOmn",
+     "Mongualdone (868) RPT�",
+     "RP2  EDO",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 1,
+    "weak": 1,
+    "margin_db": 13.7,
+    "solid": false,
+    "pairs": 27518
+   },
+   "verso+5g": {
+    "chain": [
+     "IT-LOM Cremona Centro",
+     "quota 657 [dem_point]",
+     "IT-LOM-PV-BertagninaOmn",
+     "Mongualdone (868) RPT�",
+     "RP2  EDO",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 1,
+    "weak": 1,
+    "margin_db": 13.7,
+    "solid": false,
+    "pairs": 27518
+   }
+  },
+  "pianura_cremona": {
+   "5.7": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [comm_tower]",
+     "Monte di Brognedolo [peak]",
+     "(senza nome) [mast]",
+     "(senza nome) [mast]",
+     "(senza nome) [shelter]",
+     "Arrivo"
+    ],
+    "cost": 5.0,
+    "new": 5,
+    "weak": 0,
+    "margin_db": 10.8,
+    "solid": false,
+    "pairs": 42078
+   },
+   "verso": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [comm_tower]",
+     "Monte di Brognedolo [peak]",
+     "(senza nome) [mast]",
+     "(senza nome) [mast]",
+     "(senza nome) [shelter]",
+     "Arrivo"
+    ],
+    "cost": 5.0,
+    "new": 5,
+    "weak": 0,
+    "margin_db": 10.8,
+    "solid": false,
+    "pairs": 42078
+   },
+   "verso+2g": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [comm_tower]",
+     "Monte di Brognedolo [peak]",
+     "(senza nome) [mast]",
+     "(senza nome) [mast]",
+     "(senza nome) [shelter]",
+     "Arrivo"
+    ],
+    "cost": 5.0,
+    "new": 5,
+    "weak": 0,
+    "margin_db": 10.8,
+    "solid": false,
+    "pairs": 42078
+   },
+   "verso+3g": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [comm_tower]",
+     "Monte di Brognedolo [peak]",
+     "(senza nome) [mast]",
+     "(senza nome) [mast]",
+     "(senza nome) [shelter]",
+     "Arrivo"
+    ],
+    "cost": 5.0,
+    "new": 5,
+    "weak": 0,
+    "margin_db": 10.8,
+    "solid": false,
+    "pairs": 42078
+   },
+   "verso+5g": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [comm_tower]",
+     "Monte di Brognedolo [peak]",
+     "(senza nome) [mast]",
+     "(senza nome) [mast]",
+     "(senza nome) [shelter]",
+     "Arrivo"
+    ],
+    "cost": 5.0,
+    "new": 5,
+    "weak": 0,
+    "margin_db": 10.8,
+    "solid": false,
+    "pairs": 42078
+   }
+  },
+  "pianura_ferrara": {
+   "5.7": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [mast]",
+     "IT-VEN-PD M.Castello",
+     "IU4AZC RPT v5.0",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 14.0,
+    "solid": false,
+    "pairs": 2989
+   },
+   "verso": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [mast]",
+     "IT-VEN-PD M.Castello",
+     "IU4AZC RPT v5.0",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 14.0,
+    "solid": false,
+    "pairs": 2990
+   },
+   "verso+2g": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [mast]",
+     "IT-VEN-PD M.Castello",
+     "IU4AZC RPT v5.0",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 14.0,
+    "solid": false,
+    "pairs": 3002
+   },
+   "verso+3g": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [mast]",
+     "IT-VEN-PD M.Castello",
+     "IU4AZC RPT v5.0",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 14.0,
+    "solid": false,
+    "pairs": 3004
+   },
+   "verso+5g": {
+    "chain": [
+     "Partenza",
+     "(senza nome) [mast]",
+     "IT-VEN-PD M.Castello",
+     "IU4AZC RPT v5.0",
+     "(senza nome) [mast]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 14.0,
+    "solid": false,
+    "pairs": 3008
+   }
+  },
+  "relay_longarone": {
+   "5.7": {
+    "chain": [
+     "Partenza",
+     "Monte Valinis [peak]",
+     "Gabonzo",
+     "QDP RPT 1 Cesen TV",
+     "IT-VEN-Tomatico-D",
+     "MAZINGA",
+     "Casera Busnich [wilderness_hut]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 17.6,
+    "solid": false,
+    "pairs": 8906
+   },
+   "verso": {
+    "chain": [
+     "Partenza",
+     "Monte Valinis [peak]",
+     "Gabonzo",
+     "QDP RPT 1 Cesen TV",
+     "IT-VEN-Tomatico-D",
+     "MAZINGA",
+     "Casera Busnich [wilderness_hut]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 17.6,
+    "solid": false,
+    "pairs": 8908
+   },
+   "verso+2g": {
+    "chain": [
+     "Partenza",
+     "Monte Valinis [peak]",
+     "Gabonzo",
+     "QDP RPT 1 Cesen TV",
+     "IT-VEN-Tomatico-D",
+     "MAZINGA",
+     "Casera Busnich [wilderness_hut]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 17.6,
+    "solid": false,
+    "pairs": 8910
+   },
+   "verso+3g": {
+    "chain": [
+     "Partenza",
+     "Monte Valinis [peak]",
+     "Gabonzo",
+     "QDP RPT 1 Cesen TV",
+     "IT-VEN-Tomatico-D",
+     "MAZINGA",
+     "Casera Busnich [wilderness_hut]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 17.6,
+    "solid": false,
+    "pairs": 8915
+   },
+   "verso+5g": {
+    "chain": [
+     "Partenza",
+     "Monte Valinis [peak]",
+     "Gabonzo",
+     "QDP RPT 1 Cesen TV",
+     "IT-VEN-Tomatico-D",
+     "MAZINGA",
+     "Casera Busnich [wilderness_hut]",
+     "Arrivo"
+    ],
+    "cost": 2.0,
+    "new": 2,
+    "weak": 0,
+    "margin_db": 17.6,
+    "solid": false,
+    "pairs": 8918
+   }
+  }
+ }
+}

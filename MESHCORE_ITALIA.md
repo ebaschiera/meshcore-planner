@@ -214,7 +214,7 @@ fra i casi fissi, che diventano dodici. Fuori dal Nord-Est il bot non ascolta e 
 ### Come ripetere le misure
 
 ```bash
-.venv/bin/python -m mcplan.bench --radius 30 --save out/prova.json --compare data/bench_2026-12-29_5.7.json
+.venv/bin/python -m mcplan.bench --radius 30 --save out/prova.json --compare data/bench_2026-12-29_5.8.json
 ```
 
 I casi sono in [config/bench.toml](config/bench.toml). Il confronto avvisa se mappa, link osservati o dati
@@ -292,7 +292,8 @@ anche per preparare i dati OSM. Il costo dipende molto dalla distanza residua tr
   vecchie, sole previsioni e dati discordanti. Tenere separati margine fisico e valore usato
   in graduatoria. Fino al motore 5.4 una sola osservazione bastava a portare il margine di un link ad almeno 10 dB.
   Dal motore 5.5 servono almeno 3 osservazioni ([misure](#link-osservati-quante-osservazioni-servono)) e il
-  report mostra conteggi, versi e ultima ricezione. Dal 2026-12-29 il report segnala i link osservati
+  report mostra conteggi, versi e ultima ricezione. Dal motore 5.8 non conta come osservato un link
+  visto in un solo verso e previsto sotto −10 dB. Dal 2026-12-29 il report segnala i link osservati
   che il modello mette sotto 0 dB, il verso mai visto e i repeater con posizione dubbia sulla mappa.
   Partire da numero di osservazioni ed età: il verso mancante è un indizio debole, perché il bot
   scarta i duplicati del flood. Verificare con test una singola ricezione, un verso mancante e un link storico.
@@ -525,3 +526,4 @@ sono ipotesi di lavoro da rivedere dopo P0.1 sulla macchina di destinazione.
 | 2026-12-29 | P1.3 | Riaccodamento al riavvio e durata massima di 30 minuti, provati in un container separato con arresto, kill e tempo scaduto. | [Progetto](ANONYMOUS_ACCESS_PLAN.md#calcoli-riavvio-e-durata-massima) |
 | 2026-12-29 | P0.4, P0.6 | Modalità anonima con cookie, limiti per IP e per servizio, cancellazione alla scadenza. Provata con due browser isolati; attiva solo con `MCPLAN_ACCESS=anonymous`. | [Progetto](ANONYMOUS_ACCESS_PLAN.md) |
 | 2026-12-29 | P0.3 | Avvisi nel report sui link osservati sotto 0 dB e sui repeater forse fuori posto. Le catene non cambiano. | [Diario](PLAN.md) |
+| 2026-12-29 | P0.3 | Motore 5.8: i link visti in un solo verso e previsti sotto −10 dB non contano come osservati. Le soglie sui giorni diversi non aiutano. | [Riferimento 5.8](data/bench_2026-12-29_5.8.json) |

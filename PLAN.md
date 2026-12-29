@@ -1609,3 +1609,14 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
   Mirano → Hathor, −26 dB, visto 7 volte in un solo verso. Mirano → Ravenna non risulta più collegata senza salti deboli.
 - Mirano → Santa Fosca cambia aggancio, con gli stessi siti nuovi, lo stesso costo e lo stesso margine (16,6 dB).
 - Alternativa da misurare: tenere questi link, ma contarli come salti deboli.
+
+### 2026-12-29: motore 5.8, i link visti in un solo verso e molto sotto la previsione non contano
+
+- Caso che ha deciso: Mirano → Hathor (96 km, −26 dB) era "osservato" con 7 osservazioni. Nei percorsi salvati sono 4 pacchetti, 3 nella
+  notte fra il 25 e il 26 dicembre, sempre da Hathor verso Mirano. Tre trace `0221,afd0,0221` del 29 dicembre: Mirano li ha ritrasmessi,
+  da Hathor nessuna risposta. Probabile propagazione eccezionale.
+- Regola: visto in un solo verso **e** previsto sotto −10 dB (`search.ONE_WAY_MIN_DB`). Un link visto nei due versi conta sempre.
+- I giorni diversi non separano i link: in un solo verso sono sotto 0 dB il 30% di quelli visti in 1 giorno e il 30% di quelli
+  visti in 5-9 giorni. Hathor ne conta 3. Aggiungere almeno 2 giorni non cambia nessuno dei 24 collegamenti; con 3 giorni cambiano 7
+  catene e Mirano → Agordo richiede un nodo in più; con 5 ne cambiano 10. Dati in `data/observed_rules_days_2026-12-29.json`.
+- Effetti: riga 5.8 della tabella "Versioni del motore" nel README. Tredici casi fissi in `data/bench_2026-12-29_5.8.json`. 303 test passano.

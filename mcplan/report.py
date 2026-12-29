@@ -404,7 +404,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                                                               observed_floor=min_margin_db),
                        "uncertaintyScenarios": uncertainty})
     shown = [best[i][2] for i in search_mod.shown_indices(best, top, alt)]
-    misplaced = doubts.annotate(shown, by_key, observed, cfg["hardware"]["existing"], log) if observed else {}
+    misplaced = doubts.annotate(shown, by_key, coverage["seen_enough"], cfg["hardware"]["existing"], log) if observed else {}
     # solar for new sites: the first chain, then the alternatives, then the others; + target
     order = []
     for c in sorted(chains, key=lambda c: (c["rank"] > 1 and not c["tags"], c["rank"])):
