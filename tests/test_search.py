@@ -1763,3 +1763,29 @@ def test_narrow_is_enough_only_up_to_two_nodes():
     assert not search.narrow_is_enough(NS(cost=3.0), pair)
     assert not search.narrow_is_enough(NS(cost=1.0), alone)
     assert not search.narrow_is_enough(None, alone)
+
+
+def _long_way_run(monkeypatch, **constraints):
+    """Three new sites in a row, or two joined by four existing repeaters of no network."""
+    from mcplan import search
+
+    olds = ["e1e1e1e1", "e2e2e2e2", "e3e3e3e3", "e4e4e4e4"]
+    short, long = ["source", "a", "b", "c", "target"], ["source", "n1", *olds, "n2", "target"]
+    links = {frozenset(p): 20 for way in (short, long) for p in zip(way, way[1:])}
+    _fake_network(monkeypatch, [_rep(k, k, 12.12 + i * 0.06) for i, k in enumerate(olds)], links,
+                  sites=[_site(k, 46.0 + 0.01 * i, 12.1 + 0.05 * i) for i, k in enumerate(("a", "b", "c", "n1", "n2"))])
+    cfg = _two_point_cfg()
+    cfg["target"].update(lon=12.48, hardware="companion")
+    cfg["constraints"] = {**cfg["constraints"], "max_new_nodes": 6, **constraints}
+    cfg["search"] = {"extra_new": 1}
+    return [[n.key for n in b[2]] for b in search.run(cfg, log=lambda _: None)[0]], short, long
+
+
+def test_more_existing_repeaters_can_save_a_new_node(monkeypatch):
+    chains, short, long = _long_way_run(monkeypatch)
+    assert chains[0] == long and short in chains       # 2 new nodes and 6 relays before 3 and 3
+
+
+def test_an_explicit_relay_limit_is_respected(monkeypatch):
+    chains, short, long = _long_way_run(monkeypatch, max_relays=5)
+    assert chains[0] == short and long not in chains

@@ -1558,3 +1558,12 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
 - Scenari Santa Fosca identici (non usano `start_km`). 271 test passano.
 - Trovato un limite preesistente, non corretto: `max_relays` cresce con i nodi nuovi e a Maniago → Longarone esclude la catena da 2
   nodi nuovi con 6 relay (P1.8 in `MESHCORE_ITALIA.md`).
+
+### 2026-12-29: motore 5.7, meno nodi nuovi con più repeater esistenti
+
+- Il limite ai relay cresceva con i nodi nuovi (uno in più): Maniago → Longarone proponeva 3 nodi nuovi, ne bastano 2 con 6 relay.
+  Ora, trovata una catena da N nodi nuovi, si prova N−1 con al massimo 6 relay (`search.SAVING_RELAYS`).
+- Provati 6 e 8 relay sui collegamenti di prova: 3% e 12% di coppie in più, stesso unico caso risolto. Alzare il limite per
+  tutte le ricerche costava molto di più, senza altri vantaggi.
+- Tredici casi fissi (`data/bench_2026-12-29_5.7.json`) e scenari Santa Fosca: nessun'altra catena cambia. 273 test passano.
+- GCP aggiornato alla 5.6 (PR #36).

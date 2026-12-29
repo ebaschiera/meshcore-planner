@@ -214,7 +214,7 @@ fra i casi fissi, che diventano dodici. Fuori dal Nord-Est il bot non ascolta e 
 ### Come ripetere le misure
 
 ```bash
-.venv/bin/python -m mcplan.bench --radius 30 --save out/prova.json --compare data/bench_2026-12-29_5.6.json
+.venv/bin/python -m mcplan.bench --radius 30 --save out/prova.json --compare data/bench_2026-12-29_5.7.json
 ```
 
 I casi sono in [config/bench.toml](config/bench.toml). Il confronto avvisa se mappa, link osservati o dati
@@ -364,9 +364,17 @@ lascia aperta la verifica di quel verso. Questi conteggi riguardano il campione 
   Prima del rilascio centralizzare la soglia nel backend, comunicarla al browser, aggiornare
   [test](tests/test_webapp.py) e README e provare entrambi i tipi di partenza ai confini del limite.
 
-- [ ] **P1.8 · Limite ai relay esistenti.** Il numero massimo di relay è legato ai nodi nuovi provati (uno in più).
-  Maniago → Longarone costa 3 a 30 km, ma 2 con `max_relays = 6`: la catena più economica usa più repeater
-  esistenti e resta esclusa. Provare un limite indipendente e misurare tempi e catene su tutti i casi.
+- [x] **P1.8 · Limite ai relay esistenti.** Il numero massimo di relay era legato ai nodi nuovi provati (uno in più)
+  e poteva escludere la catena più economica. Dal motore 5.7, trovata una catena da N nodi nuovi, si cerca se
+  ne bastano N−1 con al massimo 6 relay. Misure su 26 collegamenti con siti nuovi, rispetto al motore 5.6:
+
+  | Regola | Coppie in più | Catene con meno nodi nuovi |
+  |---|---:|---:|
+  | Verifica mirata, 6 relay | 3% | 1 (Maniago → Longarone, da 3 a 2) |
+  | Verifica mirata, 8 relay | 12% | 1 (la stessa, 2 dB in più ma 8 relay) |
+
+  Alzare il limite per ogni ricerca dava lo stesso vantaggio a un costo molto maggiore: Chioggia → Ravenna da
+  26.000 a 129.000 coppie con 6 relay, Innsbruck da 387.000 a 748.000 con 8.
 
 ## P2 — Migliorie da validare con esperimenti
 
@@ -511,3 +519,5 @@ sono ipotesi di lavoro da rivedere dopo P0.1 sulla macchina di destinazione.
 | 2026-12-29 | P0.3 | Motore 5.5: almeno 3 osservazioni. Rilanciati dodici casi fissi, 24 collegamenti e scenari Santa Fosca. Nessun costo o margine cambiato. Brunico cambia un sito perché è cambiata la mappa: stesso risultato anche con la regola vecchia. | [Riferimento 5.5](data/bench_2026-12-29_5.5.json) |
 | 2026-12-29 | P0.2 | Motore 5.6: corridoio adattivo da 15 km al raggio scelto. Costi invariati su tutti i casi, 10 collegamenti su 24 con il 70% di coppie in meno. Restano da provare raggi oltre 30 km e l'allargamento per autonomia invernale. | [Misure](#corridoio-adattivo-quando-basta-la-fascia-stretta) |
 | 2026-12-29 | P1.8 | Trovato un limite preesistente: poche tratte fra repeater esistenti ammesse quando servono pochi nodi nuovi. | [P1.8](#p1--riuso-dei-calcoli-servizio-e-affidabilità) |
+| 2026-12-29 | P1.6 | GCP aggiornato al motore 5.6 (PR #36), piano con sole 3 modifiche di immagine. | [GCP](#gcp-come-riserva) |
+| 2026-12-29 | P1.8 | Motore 5.7: verifica mirata con 6 relay. Tredici casi fissi, tutti gli altri costi invariati. | [Riferimento 5.7](data/bench_2026-12-29_5.7.json) |
