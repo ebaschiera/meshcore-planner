@@ -1680,3 +1680,23 @@ def test_dem_points_move_to_open_ground_away_from_buildings(monkeypatch):
     assert cand._open_ground(field, box) is field
     arr[:] = landcover.BUILT
     assert cand._open_ground(roof, box) is None
+
+
+def test_observed_pairs_can_ask_for_repeated_and_recent_sightings(monkeypatch):
+    from mcplan import observed, search
+
+    def edge(a, b, obs, last):
+        return {"a": {"public_key": a * 8}, "b": {"public_key": b * 8}, "obs": obs, "last": last}
+
+    # the newest sighting is weeks before today: ages count from it, not from now
+    monkeypatch.setattr(observed, "edges", lambda *_: ([
+        edge("a", "b", 9, "2026-11-20 10:00:00"), edge("a", "c", 1, "2026-11-19 10:00:00"),
+        edge("a", "d", 9, "2026-11-01 10:00:00"), edge("a", "e", 9, "")], {}))
+
+    def seen(*rule):
+        return {min(p - {"a" * 8})[0] for p in search.observed_pairs(None, *rule)}
+
+    assert seen() == {"b", "c", "d", "e"}
+    assert seen(2) == {"b", "d", "e"}
+    assert seen(1, 14) == {"b", "c"}
+    assert seen(2, 14) == {"b"}

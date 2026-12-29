@@ -580,8 +580,11 @@ def anchor_evidence(node) -> int:
     return 1 if rows > 0 else 2
 
 
-def observed_pairs(problems: list | None = None) -> set[frozenset]:
-    """Repeater pairs (8-char key prefixes) seen adjacent in real packet paths by the bot."""
+def observed_pairs(problems: list | None = None, min_count: int = 1,
+                   max_age_days: float | None = None) -> set[frozenset]:
+    """Repeater pairs (8-char key prefixes) seen adjacent in real packet paths by the bot, at least
+    ``min_count`` times and last within ``max_age_days`` of the newest observation (not of now: a bot
+    that is off must not make every link old). The others are left to the model's prediction."""
     try:
         from .observed import edges
         es, _ = edges()
@@ -590,13 +593,17 @@ def observed_pairs(problems: list | None = None) -> set[frozenset]:
         return set()
     if not es:
         _evidence_problem(problems, BOT_NO_PAIRS)
-    return {frozenset((e["a"]["public_key"][:8], e["b"]["public_key"][:8])) for e in es}
+    if max_age_days is not None:
+        last = [bot_time(e["last"]) for e in es]
+        newest = max((t for t in last if t is not None), default=None)
+        es = [e for e, t in zip(es, last) if t is not None and (newest - t).total_seconds() <= max_age_days * 86400]
+    return {frozenset((e["a"]["public_key"][:8], e["b"]["public_key"][:8])) for e in es if e["obs"] >= min_count}
 
 
-def observed_keys(endpoints, problems: list | None = None) -> set[frozenset]:
+def observed_keys(endpoints, problems: list | None = None, *rule) -> set[frozenset]:
     """observed_pairs() as node keys: a departure or arrival that is a mapped repeater has the key
-    "source" or "target", so its pairs are added under that key too."""
-    pairs = observed_pairs(problems)
+    "source" or "target", so its pairs are added under that key too. ``rule``: as in observed_pairs()."""
+    pairs = observed_pairs(problems, *rule)
     alias = {n.info["public_key"][:8]: n.key for n in endpoints if endpoint_kind(n) == "repeater"}
     if not alias:
         return pairs
@@ -1462,7 +1469,9 @@ def _run(cfg_path, top: int, workers: int, log):
     sector = cfg["target"].get("sector_deg", [0, 360])
     source_sector = cfg.get("source", {}).get("sector_deg", [0, 360])
     maxkm = c["max_link_km"]
-    obs = observed_keys([n for n in (source, target) if n is not None], problems)
+    rule = cfg.get("observed", {})
+    obs = observed_keys([n for n in (source, target) if n is not None], problems,
+                        int(rule.get("min_count", 1)), rule.get("max_age_days"))
     for text, reason in problems:
         print(f"ATTENZIONE: {text} [{reason}]")
     L: dict = {}

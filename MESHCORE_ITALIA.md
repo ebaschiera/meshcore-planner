@@ -147,6 +147,27 @@ Il costo somma i nodi nuovi e le penalità per i salti deboli solo previsti.
 - Innsbruck a 30 km, con parte dei dati da scaricare, ha richiesto 478 s: fuori dall'archivio OSM
   locale pesa più la preparazione della ricerca.
 
+### Link osservati: quante osservazioni servono
+
+Margine previsto dal modello per le 787 coppie viste dal bot (29 dicembre, antenne e altezze standard).
+Un margine sotto 0 dB indica un link che il modello ritiene impossibile: errore del modello o attribuzione sbagliata.
+
+| Coppie | Numero | Margine mediano | Sotto 0 dB |
+|---|---:|---:|---:|
+| 1 osservazione | 137 | 9,4 dB | 42% |
+| 2 osservazioni | 94 | 11,9 dB | 32% |
+| 3–4 osservazioni | 90 | 11,4 dB | 34% |
+| 5–9 osservazioni | 120 | 14,3 dB | 24% |
+| 10 o più | 346 | 14,0 dB | 20% |
+| Ultima oltre 14 giorni fa | 264 | 11,7 dB | 34% |
+| 1 osservazione, oltre 14 giorni fa | 85 | 3,1 dB | 46% |
+
+Sette regole (minimo 1, 2, 3 o 5 osservazioni; 1, 2 o 3 negli ultimi 14 giorni) provate sugli otto casi
+e sui due scenari Santa Fosca, a dati identici. I siti nuovi, il costo e il margine della prima catena
+non cambiano mai. Nel solo caso web Mirano → Santa Fosca, con almeno 3 osservazioni o con 2 negli
+ultimi 14 giorni, l'aggancio passa da IT-VEN-BL Tambre a GOLDRAKE One. Tambre è legato alla rete da due
+link, visti 2 volte (ultima il 1° dicembre) e 1 volta. GOLDRAKE One ne ha uno visto 15 volte e uno 10.
+
 ### Come ripetere le misure
 
 ```bash
@@ -227,6 +248,8 @@ anche per preparare i dati OSM. Il costo dipende molto dalla distanza residua tr
   e al report. Distinguere osservazioni ripetute bidirezionali, unidirezionali, sporadiche o
   vecchie, sole previsioni e dati discordanti. Tenere separati margine fisico e valore usato
   in graduatoria. Oggi una sola osservazione basta a portare il margine di un link ad almeno 10 dB.
+  Le soglie `[observed]` sono pronte e disattivate, [misure qui](#link-osservati-quante-osservazioni-servono):
+  resta da scegliere la regola (motore 5.5) e mostrare conteggi, versi e date nel report.
   Partire da numero di osservazioni ed età: il verso mancante è un indizio debole, perché il bot
   scarta i duplicati del flood. Verificare con test una singola ricezione, un verso mancante e un link storico.
 - [ ] **P0.4 · Identità anonima e proprietà.** Separare in [auth.py](mcplan/auth.py)
@@ -435,3 +458,4 @@ sono ipotesi di lavoro da rivedere dopo P0.1 sulla macchina di destinazione.
 | 2026-12-29 | P0.7, P1.1, P1.3 | Associazione tramite QR rinviata a dopo l'apertura, cache radio dopo P0.2, coda in versione minima per l'apertura. | [P1](#p1--riuso-dei-calcoli-servizio-e-affidabilità) |
 | 2026-12-29 | P0.1 | Forma ridotta pronta: `mcplan.bench`, otto casi fissi, coppie, tempo, memoria e catena. Mancano cache fredda, coda, solare, HTML e più ripetizioni. | [Casi](config/bench.toml), [test](tests/test_bench.py) |
 | 2026-12-29 | P0.2 | Un corridoio fisso di 15 km peggiora tre casi su otto. Default a 30 km, serve una regola di allargamento basata sulla qualità. | [Misure](#casi-fissi-15-km-non-bastano-in-pianura-e-sulle-tratte-lunghe) |
+| 2026-12-29 | P0.3 | Soglie `min_count` e `max_age_days` aggiunte senza cambiare il default. Sette regole provate su dieci casi: cambia solo un aggancio. Regola da scegliere. | [Misure](#link-osservati-quante-osservazioni-servono) |

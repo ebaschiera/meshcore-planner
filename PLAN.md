@@ -1523,3 +1523,11 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
   Alessandria da 2 a 5 e Sospirolo → Innsbruck non trova più nulla (a 30 km 4 nodi nuovi, 15,5 dB). Il raggio
   iniziale resta 30 km: per restringerlo serve una regola che allarghi anche quando la catena trovata è costosa.
 - 265 test passano.
+
+### 2026-12-29: quante osservazioni servono a un link del bot (P0.3, misure)
+
+- Nuova sezione facoltativa `[observed]` degli scenari: `min_count` e `max_age_days`. Default come prima, motore 5.4.
+- Su 787 coppie il modello mette sotto 0 dB il 42% di quelle viste una volta e il 20% di quelle viste almeno 10 volte.
+- Sette regole su otto casi fissi e due scenari Santa Fosca: stessi siti nuovi, costi e margini. Cambia solo l'aggancio di
+  Mirano → Santa Fosca (web), da Tambre (link visti 2 e 1 volte) a GOLDRAKE One (15 e 10), con almeno 3 osservazioni
+  o con 2 negli ultimi 14 giorni. Tabella in `MESHCORE_ITALIA.md`. 266 test passano.
