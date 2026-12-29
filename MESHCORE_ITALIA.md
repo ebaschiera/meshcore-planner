@@ -168,6 +168,29 @@ non cambiano mai. Nel solo caso web Mirano → Santa Fosca, con almeno 3 osserva
 ultimi 14 giorni, l'aggancio passa da IT-VEN-BL Tambre a GOLDRAKE One. Tambre è legato alla rete da due
 link, visti 2 volte (ultima il 1° dicembre) e 1 volta. GOLDRAKE One ne ha uno visto 15 volte e uno 10.
 
+Quei dieci casi mettevano poco alla prova la regola: nessuna prima catena conteneva un salto osservato.
+La prova è stata ripetuta su **24 collegamenti** nella zona ascoltata dal bot (12 dalla rete verificata, 12 fra
+due località, da Verona a Trieste e da Tarvisio a Rimini). Dieci poggiano su link osservati, tre di questi
+su link visti al massimo 2 volte.
+
+| Regola | Prima catena cambiata | Costo cambiato | Margine peggiorato |
+|---|---:|---:|---:|
+| Almeno 2 osservazioni | 0 su 24 | 0 | 0 |
+| Almeno 3 | 1 (Chioggia → Ravenna) | 0 | 0 |
+| Almeno 5 | 2 (anche Tarvisio) | 0 | 1 (Tarvisio, da 21,8 a 16,8 dB) |
+| Almeno 2 negli ultimi 14 giorni | 1 (Tarvisio) | 0 | 1 (Tarvisio, da 21,8 a 16,8 dB) |
+
+Con almeno 3 osservazioni i percorsi fragili passano a link più visti, a parità di siti nuovi, costo e margine:
+
+| Collegamento | Osservazioni del link più debole: oggi | Con almeno 3 |
+|---|---:|---:|
+| Chioggia → Ravenna | 2 | 7, con due relay esistenti in più |
+| Belluno → Sappada | 1 | 10 |
+| Rovigo → Bologna | 1 | 12 |
+
+I quattro collegamenti più sensibili (Chioggia–Ravenna, Tarvisio, Belluno–Sappada, Rovigo–Bologna) sono ora
+fra i casi fissi, che diventano dodici. Fuori dal Nord-Est il bot non ascolta e la regola non ha effetto.
+
 ### Come ripetere le misure
 
 ```bash
@@ -459,3 +482,4 @@ sono ipotesi di lavoro da rivedere dopo P0.1 sulla macchina di destinazione.
 | 2026-12-29 | P0.1 | Forma ridotta pronta: `mcplan.bench`, otto casi fissi, coppie, tempo, memoria e catena. Mancano cache fredda, coda, solare, HTML e più ripetizioni. | [Casi](config/bench.toml), [test](tests/test_bench.py) |
 | 2026-12-29 | P0.2 | Un corridoio fisso di 15 km peggiora tre casi su otto. Default a 30 km, serve una regola di allargamento basata sulla qualità. | [Misure](#casi-fissi-15-km-non-bastano-in-pianura-e-sulle-tratte-lunghe) |
 | 2026-12-29 | P0.3 | Soglie `min_count` e `max_age_days` aggiunte senza cambiare il default. Sette regole provate su dieci casi: cambia solo un aggancio. Regola da scegliere. | [Misure](#link-osservati-quante-osservazioni-servono) |
+| 2026-12-29 | P0.3 | Regole ripetute su 24 collegamenti del Nord-Est. Almeno 3 osservazioni: stessi costi e margini, link più solidi in tre casi. Quattro casi aggiunti ai benchmark. Regola proposta, da approvare. | [Misure](#link-osservati-quante-osservazioni-servono) |

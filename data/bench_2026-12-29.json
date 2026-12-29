@@ -384,7 +384,111 @@
    "walk_q": 6,
    "seconds": 75.5,
    "observed": "786-77a2f5bd"
+  },
+  {
+   "case": "osservati_ravenna",
+   "radius_km": 30.0,
+   "extra_new": null,
+   "workers": 4,
+   "peak_mb": 511,
+   "pairs": 25657,
+   "sites": 565,
+   "selected": 6,
+   "pareto": 1,
+   "redundant": false,
+   "chain": [
+    "Partenza",
+    "Victoria Parfums [hut]",
+    "Polisportiva San Pietro in Volta Portosecco [hut]",
+    "IT-VEN-GOLIA VENEZIA ME",
+    "ORSON",
+    "IT-EMR-RA Faenza/Oriolo",
+    "LA MAGNA ROMAGNA - RPT ",
+    "IL_NODO_GUARDONE_RA",
+    "Arrivo"
+   ],
+   "cost": 2.0,
+   "new": 2,
+   "weak": 0,
+   "margin_db": 10.0,
+   "walk_q": 0,
+   "seconds": 7.6,
+   "observed": "788-2f9f1a88"
+  },
+  {
+   "case": "osservati_tarvisio",
+   "radius_km": 30.0,
+   "extra_new": null,
+   "workers": 4,
+   "peak_mb": 479,
+   "pairs": 67756,
+   "sites": 657,
+   "selected": 7,
+   "pareto": 3,
+   "redundant": true,
+   "chain": [
+    "IT-FVG-UD-Pla",
+    "Mali vrh [peak]",
+    "Vrh Krnice [peak]",
+    "Arrivo"
+   ],
+   "cost": 2.0,
+   "new": 2,
+   "weak": 0,
+   "margin_db": 21.8,
+   "walk_q": 4,
+   "seconds": 15.4,
+   "observed": "788-2f9f1a88"
+  },
+  {
+   "case": "osservati_sappada",
+   "radius_km": 30.0,
+   "extra_new": null,
+   "workers": 4,
+   "peak_mb": 568,
+   "pairs": 128109,
+   "sites": 711,
+   "selected": 16,
+   "pareto": 12,
+   "redundant": true,
+   "chain": [
+    "IT-FVG-PN-CORDENONS",
+    "Monte Valinis [peak]",
+    "Monte Losa [peak]",
+    "quota 2229 [dem_point]",
+    "Arrivo"
+   ],
+   "cost": 3.0,
+   "new": 3,
+   "weak": 0,
+   "margin_db": 10.5,
+   "walk_q": 3,
+   "seconds": 25.3,
+   "observed": "788-2f9f1a88"
+  },
+  {
+   "case": "osservati_bologna",
+   "radius_km": 30.0,
+   "extra_new": null,
+   "workers": 4,
+   "peak_mb": 464,
+   "pairs": 804,
+   "sites": 0,
+   "selected": 2,
+   "pareto": 1,
+   "redundant": true,
+   "chain": [
+    "IT-EMR-BO-SARAGOZZA-01",
+    "Arrivo"
+   ],
+   "cost": 0.0,
+   "new": 0,
+   "weak": 0,
+   "margin_db": 26.5,
+   "walk_q": 0,
+   "seconds": 2.6,
+   "observed": "788-2f9f1a88"
   }
  ],
- "note": "lunga_innsbruck measured again at 15:02 once its map tiles were in cache, with one more observed pair (786)"
+ "note": "lunga_innsbruck measured again at 15:02 once its map tiles were in cache, with one more observed pair (786); the osservati_* cases were added later the same day, at the default 30 km only (788 observed pairs)"
 }

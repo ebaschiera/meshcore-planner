@@ -1531,3 +1531,7 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
 - Sette regole su otto casi fissi e due scenari Santa Fosca: stessi siti nuovi, costi e margini. Cambia solo l'aggancio di
   Mirano → Santa Fosca (web), da Tambre (link visti 2 e 1 volte) a GOLDRAKE One (15 e 10), con almeno 3 osservazioni
   o con 2 negli ultimi 14 giorni. Tabella in `MESHCORE_ITALIA.md`. 266 test passano.
+- I primi dieci casi contenevano pochi link osservati, quindi prova ripetuta su 24 collegamenti del Nord-Est, 10 dei quali
+  poggiano su link osservati. Con almeno 3 osservazioni costi e margini restano uguali e tre percorsi fragili passano a
+  link più visti (Belluno → Sappada da 1 a 10, Rovigo → Bologna da 1 a 12, Chioggia → Ravenna da 2 a 7). Con almeno 5, o 2
+  negli ultimi 14 giorni, Tarvisio perde 5 dB. Quattro casi aggiunti a `config/bench.toml`.
