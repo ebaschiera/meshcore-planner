@@ -202,6 +202,7 @@ non cambia la versione.
 | 5.2 | 2026-12-13 | Aree protette: contano anche quelle mappate in OSM come relazione (gran parte dei parchi), prima ignorate per un errore nella query, e i contorni divisi in più linee vengono ricuciti. Su 14.406 siti confrontati quelli in area protetta passano da 812 a 3.271. Scenari Santa Fosca e Crot: identici. Spiz Zuel, Mirano → Alleghe e Mirano → Santa Fosca: la prima catena non cambia; escono i siti ora riconosciuti come protetti, quota 1694 (Area Wilderness Croseraz-Val Bona) e Monte Pavione (Parco Nazionale Dolomiti Bellunesi), e al posto di quota 1694 entra Cima delle Vacche (14,4 dB invece di 11,2-11,9). Mirano → Urbino: stesse 11 catene, Sasso Simone ora segnalato come protetto. |
 | 5.3 | 2026-12-19 | Punti di quota senza nome lontani dagli edifici: il modello Copernicus GLO-30 vede i tetti, e in pianura il punto più alto di un terrazzo era spesso un capannone. Un punto di quota su area edificata (ESA WorldCover, entro 30 m) o con più del 20% di costruito entro 100 m si sposta sul terreno aperto più alto entro 150 m che non ha né l'uno né l'altro, altrimenti è scartato. Sui 566 riquadri preparati cambiano o escono 1.632 punti di quota su 27.779 (630 sotto i 300 m, 917 fra 300 e 800, 85 sopra). Scenari Santa Fosca identici. Mirano → Milano (45 km): prime due catene invariate; esce quota 202, sul tetto di un capannone a Castelli Calepio, e Monte Linzone sale al terzo posto con un solo nodo nuovo (14,4 dB). |
 | 5.4 | 2026-12-25 | Repeater spostati (`config/moved_repeaters.toml`): quello che il bot ha visto prima dello spostamento (repeater adiacenti, percorsi degli advert) non vale più per il posto nuovo. Prima il motore attribuiva alla posizione attuale sulla mappa link osservati altrove. Scenari Santa Fosca: identici. |
+| 5.5 | 2026-12-29 | Un link fra repeater vale come osservato solo se il bot lo ha visto almeno 3 volte (`[observed].min_count`); prima ne bastava una. Gli altri valgono quanto prevede il modello. Il report dice quante volte, in quanti versi e quando il bot ha visto ogni tratta. Scenari Santa Fosca identici. Su 24 collegamenti del Nord-Est costi e margini invariati, cambia una catena (Chioggia → Ravenna, link visti almeno 7 volte invece di 2); nel caso web Mirano → Santa Fosca l'aggancio passa da Tambre a GOLDRAKE One. |
 
 ## Dati esterni
 
@@ -398,6 +399,7 @@ Gli scenari sono file TOML in `config/`. Sezioni principali:
 | `[gap]` | riquadro in cui cercare siti nuovi e repeater dormienti riutilizzabili |
 | `[constraints]` | tempo massimo a piedi, fuori sentiero, difficoltà `sac_scale`, distanza massima di tratta, nodi nuovi (`max_new_nodes`), nodi intermedi in tutto (`max_relays`, default nodi nuovi + 1), margine minimo, frazione di bosco |
 | `[search]` | `engine`: `labels` (default, ricerca a etichette) o `enum` (elenco completo di tutte le catene, per confronto); `extra_new`: nodi nuovi oltre la catena più economica entro cui cercare le alternative (assente: fino a `max_new_nodes`) |
+| `[observed]` | facoltativa: `min_count` osservazioni minime (default 3) e `max_age_days` età massima, contata dall'ultima osservazione del bot (default nessun limite), perché un link visto dal bot valga come osservato; gli altri restano previsti dal modello |
 | `[rf]` | rischio di sordità vicino ai trasmettitori: raggi per classe (alta potenza 300 m, sconosciuto 150 m, con filtro 50 m), `exclude` per scartare invece di penalizzare, voci `known` aggiuntive |
 | `[discreet]` | siti discreti: cime e punti di quota lontani da strutture e fuori dalle aree protette. `prefer` (attivo di default) li mette per primi in graduatoria, `enabled` scarta tutti gli altri, `dem_points` aggiunge ai candidati i punti di quota senza nome del DEM, `kinds`, `exclude_protected` e `min_infra_m` dicono cosa conta come discreto |
 | `[hardware.*]` | profili radio: potenza, antenna (preset con provenienza), perdite, altezza, raggio di micro-siting, `rx_filter` (passa-banda a 869 MHz) |
@@ -445,6 +447,7 @@ mcplan/
   launch.py        avvio di un calcolo: processo locale o Cloud Run Job
   auth.py          utente della web app: uno solo in casa, account Google dietro IAP
   watch.py         job giornaliero nel cloud: legge l'analyzer, controlla che i dati di casa siano recenti
+  bench.py         misure ripetibili della ricerca su casi fissi (config/bench.toml)
   calibrate.py     taratura su SNR e link osservati
   negatives.py     negativi deboli dal bot, capacità discriminante
   measurements.py  validazione delle misure sul campo
@@ -452,7 +455,8 @@ mcplan/
 scripts/           aggiornamento mensile dei dati locali e invio dei dati al cloud (cron), servizio della raccolta
 infra/             Terraform di Google Cloud: moduli in modules/, ambienti in envs/prod e envs/dev
 .github/workflows/ test e plan di Terraform su ogni pull request, immagine dopo il merge
-config/            scenari TOML e trasmettitori verificati (transmitters.toml), repeater spostati (moved_repeaters.toml)
+config/            scenari TOML e trasmettitori verificati (transmitters.toml), repeater spostati (moved_repeaters.toml),
+                   casi fissi delle misure (bench.toml)
 data/              misure e risultati di taratura versionati
 tests/             pytest (senza rete: le sorgenti esterne sono simulate)
 cache/, out/       dati scaricati e risultati (non versionati)
@@ -462,6 +466,7 @@ cache/, out/       dati scaricati e risultati (non versionati)
 
 - [PLAN.md](PLAN.md): piano originale, decisioni, diario delle fasi e risultati dettagliati.
 - [ROADMAP.md](ROADMAP.md): percorso verso una web application affidabile, con i gate di ogni fase.
+- [MESHCORE_ITALIA.md](MESHCORE_ITALIA.md): misure delle prestazioni, priorità e verifiche per il passaggio alla VPS.
 - [LONG_RANGE_PLAN.md](LONG_RANGE_PLAN.md): piano per i collegamenti a lunga distanza (motori 4.0-4.2).
 - [infra/README.md](infra/README.md): servizio su Google Cloud, tappa per tappa, e operazioni.
 - [FIELD_TEST_PROTOCOL.md](FIELD_TEST_PROTOCOL.md): protocollo di misura sul campo, positivi e negativi.

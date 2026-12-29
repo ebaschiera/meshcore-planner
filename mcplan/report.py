@@ -367,6 +367,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
         for (a, b), h in zip(zip(ch, ch[1:]), hops):
             hj.append({"from": a.key, "to": b.key, "km": round(h.dist_km, 1),
                        "observed": frozenset((a.key, b.key)) in observed,
+                       "seen": coverage.get("sightings", {}).get(frozenset((a.key, b.key))),
                        "f1": round(h.min_fresnel_ratio, 2), "cls": h.los_class,
                        "margin": round(h.margin_db["bull"], 1),
                        "verdict": verdict(h.margin_db["bull"]),

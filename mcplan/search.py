@@ -580,8 +580,18 @@ def anchor_evidence(node) -> int:
     return 1 if rows > 0 else 2
 
 
-def observed_pairs(problems: list | None = None) -> set[frozenset]:
-    """Repeater pairs (8-char key prefixes) seen adjacent in real packet paths by the bot."""
+# sightings that make a link "observed". Of the links seen once the model puts 42% below 0 dB, of those
+# seen 10 times or more 20%: some are hash collisions or rare propagation (MESHCORE_ITALIA.md, P0.3)
+OBSERVED_MIN_COUNT = 3
+
+
+def observed_pairs(problems: list | None = None, min_count: int = OBSERVED_MIN_COUNT,
+                   max_age_days: float | None = None, sightings: dict | None = None) -> set[frozenset]:
+    """Repeater pairs (8-char key prefixes) seen adjacent in real packet paths by the bot, at least
+    ``min_count`` times and last within ``max_age_days`` of the newest observation (not of now: a bot
+    that is off must not make every link old). The others are left to the model's prediction.
+    ``sightings`` is filled with what the bot saw of every pair, for the report: {"n": times,
+    "dirs": 1 or 2 directions, "last": date}."""
     try:
         from .observed import edges
         es, _ = edges()
@@ -590,22 +600,32 @@ def observed_pairs(problems: list | None = None) -> set[frozenset]:
         return set()
     if not es:
         _evidence_problem(problems, BOT_NO_PAIRS)
-    return {frozenset((e["a"]["public_key"][:8], e["b"]["public_key"][:8])) for e in es}
+    if sightings is not None:
+        sightings.update({frozenset((e["a"]["public_key"][:8], e["b"]["public_key"][:8])):
+                          {"n": e["obs"], "dirs": len(e["directions"]), "last": (e["last"] or "")[:10]} for e in es})
+    if max_age_days is not None:
+        last = [bot_time(e["last"]) for e in es]
+        newest = max((t for t in last if t is not None), default=None)
+        es = [e for e, t in zip(es, last) if t is not None and (newest - t).total_seconds() <= max_age_days * 86400]
+    return {frozenset((e["a"]["public_key"][:8], e["b"]["public_key"][:8])) for e in es if e["obs"] >= min_count}
 
 
-def observed_keys(endpoints, problems: list | None = None) -> set[frozenset]:
+def observed_keys(endpoints, problems: list | None = None, min_count: int = OBSERVED_MIN_COUNT,
+                  max_age_days: float | None = None, sightings: dict | None = None) -> set[frozenset]:
     """observed_pairs() as node keys: a departure or arrival that is a mapped repeater has the key
-    "source" or "target", so its pairs are added under that key too."""
-    pairs = observed_pairs(problems)
+    "source" or "target", so its pairs are added under that key too. The other arguments: as in observed_pairs()."""
+    pairs = observed_pairs(problems, min_count, max_age_days, sightings)
     alias = {n.info["public_key"][:8]: n.key for n in endpoints if endpoint_kind(n) == "repeater"}
     if not alias:
         return pairs
-    out = set(pairs)
-    for p in pairs:
+
+    def renamed(p):
         keys = frozenset(alias.get(k, k) for k in p)
-        if keys != p and len(keys) == 2:
-            out.add(keys)
-    return out
+        return keys if keys != p and len(keys) == 2 else None
+
+    if sightings:
+        sightings.update({k: v for p, v in list(sightings.items()) if (k := renamed(p))})
+    return set(pairs) | {k for p in pairs if (k := renamed(p))}
 
 
 def _companion(n) -> bool:
@@ -1462,7 +1482,10 @@ def _run(cfg_path, top: int, workers: int, log):
     sector = cfg["target"].get("sector_deg", [0, 360])
     source_sector = cfg.get("source", {}).get("sector_deg", [0, 360])
     maxkm = c["max_link_km"]
-    obs = observed_keys([n for n in (source, target) if n is not None], problems)
+    rule = cfg.get("observed", {})
+    sightings: dict = {}
+    obs = observed_keys([n for n in (source, target) if n is not None], problems,
+                        int(rule.get("min_count", OBSERVED_MIN_COUNT)), rule.get("max_age_days"), sightings)
     for text, reason in problems:
         print(f"ATTENZIONE: {text} [{reason}]")
     L: dict = {}
@@ -1543,7 +1566,11 @@ def _run(cfg_path, top: int, workers: int, log):
     search = not solid or bool(cfg.get("coverage", {}).get("search_if_covered", False))
     # where the two networks come closest: the gap new repeaters have to bridge
     ga, gb = min(((a, b) for a in backbone for b in [target] + bnet), key=lambda p: _km(*p))
-    coverage = {"covered": covered, "solid": solid, "searched": search, "observed": obs,
+    for n in backbone + bnet:
+        for reach in (n.info.get("reach"), n.info.get("reach_b")):
+            if reach and (seen := sightings.get(frozenset((n.key, reach.get("via"))))):
+                reach["seen"] = seen
+    coverage = {"covered": covered, "solid": solid, "searched": search, "observed": obs, "sightings": sightings,
                 "network": len(backbone) - explicit_source, "bnet": bnet,
                 "warnings": [text for text, _ in problems],
                 "gap": {"a": ga.name, "b": gb.name, "km": round(_km(ga, gb), 1)}}
