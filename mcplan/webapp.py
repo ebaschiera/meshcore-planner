@@ -4,17 +4,18 @@ Run: uvicorn mcplan.webapp:app --host 0.0.0.0 --port 8099
 The calculations run in a process of their own (jobs.py) started by launch.py: one at a time at home, as
 Cloud Run jobs on Google Cloud. Their files are in out/jobs/<id>/.
 
-One user at home, many behind Google's IAP (auth.py). With many users a calculation belongs to who
+One user at home, many behind Google's IAP or with a cookie and no account (auth.py). With many users a calculation belongs to who
 started it and is private until its owner shares it. Sharing makes a link with a secret key: whoever
 opens the link may read the calculation from then on, until the owner makes it private again (a new share
 makes a new key). Nobody else sees it, not even in a list: to them it does not exist (404). Calculations with no owner, saved before this rule, belong to the home user.
-Where MCPLAN_KEEP_DAYS is set, a calculation that old is gone for everybody: the bucket deletes its files.
+Where MCPLAN_KEEP_DAYS is set, a calculation that old is gone for everybody: the bucket deletes its files, or _purge() where there is no bucket.
 """
 from __future__ import annotations
 
 import hmac
 import html
 import json
+import logging
 import math
 import os
 import secrets
@@ -27,16 +28,17 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .antennas import resolve as resolve_antenna
 from . import ENGINE_VERSION
-from . import auth, jobs, launch, tilestore
+from . import auth, jobs, launch, sessions, tilestore
 from .files import Unavailable, replacing
 from . import nodes as nodes_mod
 
+SOLAR = jobs.ROOT / "cache" / "solar"          # solar.CACHE, without loading numpy
 USERS = jobs.OUT / "users"      # <uid>.json: address, chosen name, calculations started today
 # <uid>.opened.json: the calculations of others the user opened by a link, with their key. Apart from the
 # profile: opening one must not lengthen the life of the address (KEEP_DAYS)
@@ -55,9 +57,15 @@ OPEN_TO_ALL = os.environ.get("MCPLAN_OPEN_TO_ALL", "") == "1"
 # Days a calculation lasts, 0 = for ever (home). The files are deleted by a rule of the bucket
 # (infra/modules/planner/data.tf, the same number), each one that long after it was last written and
 # not at once: the app only stops showing the calculation, so that nobody finds one half deleted
-KEEP_DAYS = int(os.environ.get("MCPLAN_KEEP_DAYS", 0))
+KEEP_DAYS = sessions.KEEP_DAYS
 # who answers for the data of the users, shown in the privacy notice. Personal: never in the code
 CONTACT = os.environ.get("MCPLAN_CONTACT", "").strip()
+# without accounts: who runs the server and where, for the same notice
+HOSTING = os.environ.get("MCPLAN_HOSTING", "").strip()
+# without accounts: no new calculations with less free disk than this
+MIN_FREE_GB = float(os.environ.get("MCPLAN_MIN_FREE_GB", 5))
+# a report this old says to run the calculation again before going there: repeaters come and go
+OLD_REPORT_DAYS = 60
 # one answer for the map: the page asks for its view enlarged to a grid (see loadRepeaters)
 MAX_MAP_DEG2 = 14
 MAX_MAP_REPEATERS = 4000
@@ -84,6 +92,7 @@ LAT_RANGE, LON_RANGE = (34.0, 72.0), (-25.0, 45.0)
 # the dependency on the whole app: no page or API answers a request without a valid user
 app = FastAPI(title="MeshCore planner", dependencies=[Depends(auth.current_user)],
               docs_url=None, redoc_url=None, openapi_url=None)
+app.add_middleware(auth.CookieMiddleware)
 launcher = launch.choose()
 _lock = threading.Lock()
 _create_lock = threading.Lock()     # the limits are checked and the calculation saved in one step
@@ -395,7 +404,7 @@ def _profile(uid: str) -> dict:
 
 def _save_profile(user: auth.User, **kw) -> dict:
     with _lock:
-        prof = {**_profile(user.uid), "email": user.email, **kw}
+        prof = {**_profile(user.uid), **({"email": user.email} if user.email else {}), **kw}
         USERS.mkdir(parents=True, exist_ok=True)
         p = USERS / f"{user.uid}.json"
         tmp = p.with_suffix(".tmp")
@@ -444,8 +453,14 @@ def _used_today(user: auth.User) -> int:
     return int(prof.get("day_count", 0)) if prof.get("day") == date.today().isoformat() else 0
 
 
-def _check_limits(user: auth.User) -> None:
+def _check_limits(user: auth.User, ip: str) -> None:
     """429 when the user, or the service, has no room for another calculation."""
+    if auth.anonymous():        # deleting the cookie makes a new user: the address does not change
+        if why := sessions.ips.refusal(ip):
+            raise HTTPException(429, why)
+        if shutil.disk_usage(jobs.JOBS).free < MIN_FREE_GB * 1e9:
+            print("disk almost full: calculations refused", flush=True)
+            raise HTTPException(503, "il servizio ha finito lo spazio per nuovi calcoli: riprova più avanti")
     active = [st for st in _all_states() if st.get("status") in jobs.ACTIVE]
     if sum(_owner(st) == user.uid for st in active) >= MAX_ACTIVE_PER_USER:
         raise HTTPException(429, "hai già un calcolo in corso: aspetta che finisca")
@@ -460,15 +475,60 @@ def _check_limits(user: auth.User) -> None:
 @app.on_event("startup")
 def _startup():
     auth.check_config()
+    if auth.anonymous():
+        missing = [name for name, value in (("MCPLAN_CONTACT", CONTACT), ("MCPLAN_HOSTING", HOSTING),
+                   ("MCPLAN_KEEP_DAYS", KEEP_DAYS), ("MCPLAN_MAX_TOTAL_PER_DAY", MAX_TOTAL_PER_DAY)) if not value]
+        if missing:
+            raise RuntimeError(f"MCPLAN_ACCESS=anonymous needs {', '.join(missing)}")
+        logging.getLogger("uvicorn.access").disabled = True     # addresses, and the keys of the sharing links
     jobs.JOBS.mkdir(parents=True, exist_ok=True)
     launcher.startup()
     if isinstance(launcher, launch.Local):      # on Cloud Run no thread works between two requests
         threading.Thread(target=_analyzer_refresher, daemon=True).start()
+        if KEEP_DAYS:                           # and there the bucket deletes
+            threading.Thread(target=_purger, daemon=True).start()
 
 
 @app.on_event("shutdown")
 def _shutdown():
     launcher.shutdown()
+
+
+def _purger():
+    while True:
+        try:
+            _purge()
+        except Exception:   # never let the thread die
+            traceback.print_exc()
+        time.sleep(6 * 3600)
+
+
+def _purge() -> None:
+    """Delete what is older than KEEP_DAYS. Files of the last day are never touched when they look out of
+    place: they may be on their way."""
+    def older(p: Path, days: float) -> bool:
+        try:
+            return time.time() - p.stat().st_mtime >= days * 86400
+        except OSError:
+            return False
+
+    for d in list(jobs.JOBS.glob("*")):
+        try:
+            st = jobs.load(d.name)
+            gone = _expired(st) and st.get("status") not in jobs.ACTIVE
+        except (OSError, ValueError, jobs.NotFound):
+            gone = older(d, max(1, KEEP_DAYS))              # not a calculation any more
+        if gone:
+            shutil.rmtree(d, ignore_errors=True)
+            _changed(d.name)
+    for p in list(SOLAR.glob("*")):
+        if p.is_file() and older(p, KEEP_DAYS):             # coordinates of the sites proposed
+            p.unlink(missing_ok=True)
+    if auth.anonymous():
+        alive = sessions.purge()
+        for p in list(USERS.glob("*")):
+            if p.name != SERVICE_DAY and p.name.split(".")[0] not in alive and older(p, 1):
+                p.unlink(missing_ok=True)
 
 
 def _analyzer_refresher():
@@ -485,15 +545,16 @@ def _analyzer_refresher():
 
 # ---------- API ----------
 @app.get("/", response_class=HTMLResponse)
-def index(calcolo: str = "", chiave: str = "", user: auth.User = Depends(auth.current_user)):
+def index(request: Request, calcolo: str = "", chiave: str = "", user: auth.User = Depends(auth.current_user)):
     """The app, or a sharing link (/?calcolo=ID&chiave=KEY): a good one goes straight to the report, and
     the key leaves the address bar. A bad one gets the page, which says so."""
     if calcolo and chiave:
         try:
-            _open(calcolo, chiave[:64], user)
+            _open(calcolo, chiave[:64], user, request)
             return RedirectResponse(f"/r/{calcolo}", status_code=303)
-        except HTTPException:
-            pass
+        except HTTPException as e:
+            if e.status_code != 404:
+                raise
     return (WEB / "index.html").read_text().replace("__ENGINE__", ENGINE_VERSION)
 
 
@@ -508,6 +569,9 @@ def privacy():
     """What is kept of the users and for how long. Only where there are users: not at home."""
     if not auth.multi_user() or not KEEP_DAYS:
         raise HTTPException(404)
+    if auth.anonymous():
+        return ((WEB / "privacy_anonymous.html").read_text().replace("__DAYS__", str(KEEP_DAYS))
+                .replace("__CONTACT__", html.escape(CONTACT)).replace("__HOSTING__", html.escape(HOSTING)))
     contact = html.escape(CONTACT) or "<b>[Da completare prima del primo invito: nome del gestore e contatto.]</b>"
     who = "aperto a chiunque abbia un account Google" if OPEN_TO_ALL else "riservato a chi ha ricevuto un invito"
     return ((WEB / "privacy.html").read_text().replace("__DAYS__", str(KEEP_DAYS)).replace("__CONTACT__", contact)
@@ -563,20 +627,44 @@ class Profile(BaseModel):
 def me(user: auth.User = Depends(auth.current_user)):
     if not auth.multi_user():
         return {"multi": False}
-    return {"multi": True, "name": _profile(user.uid).get("name", ""), "used_today": _used_today(user),
-            "max_per_day": MAX_PER_DAY}
+    return {"multi": True, "anonymous": auth.anonymous(), "known": user != auth.GUEST, "days": KEEP_DAYS,
+            "name": _profile(user.uid).get("name", ""), "used_today": _used_today(user), "max_per_day": MAX_PER_DAY}
 
 
 @app.put("/api/me")
-def set_me(p: Profile, user: auth.User = Depends(auth.current_user)):
-    return {"name": _save_profile(user, name=p.name)["name"]}
+def set_me(request: Request, p: Profile, user: auth.User = Depends(auth.current_user)):
+    return {"name": _save_profile(auth.remembered_user(request, user), name=p.name)["name"]}
+
+
+@app.delete("/api/me")
+def delete_me(request: Request, user: auth.User = Depends(auth.current_user)):
+    """Everything kept of a user without an account: calculations, profile, session."""
+    if not auth.anonymous():
+        raise HTTPException(404)
+    if user == auth.GUEST:
+        return {"ok": True}
+    with _create_lock:
+        mine = [st for st in _all_states() if _owner(st) == user.uid]
+        if any(st.get("status") in jobs.ACTIVE for st in mine):
+            raise HTTPException(409, "hai un calcolo in corso: aspetta che finisca")
+        for st in mine:
+            shutil.rmtree(jobs.folder(st["id"]))
+            _changed(st["id"])
+        with _lock:
+            for name in (f"{user.uid}.json", f"{user.uid}.opened.json"):
+                (USERS / name).unlink(missing_ok=True)
+        auth.forget(request, user)
+    return {"ok": True}
 
 
 @app.post("/api/jobs")
-def create_job(p: JobParams, user: auth.User = Depends(auth.current_user)):
+def create_job(request: Request, p: JobParams, user: auth.User = Depends(auth.current_user)):
+    ip = auth.client_ip(request)
     with _create_lock:
         if auth.multi_user():
-            _check_limits(user)
+            _check_limits(user, ip)
+            user = auth.remembered_user(request, user)
+            sessions.ips.count(ip)
             # counted apart from the calculations: deleting one does not give it back
             _save_profile(user, day=date.today().isoformat(), day_count=_used_today(user) + 1)
             _count_service(+1)
@@ -597,6 +685,7 @@ def create_job(p: JobParams, user: auth.User = Depends(auth.current_user)):
             if auth.multi_user():
                 _save_profile(user, day_count=max(0, _used_today(user) - 1))
                 _count_service(-1)
+                sessions.ips.uncount(ip)
         raise HTTPException(503, "non riesco ad avviare il calcolo: riprova fra poco") from None
     return {"id": jid}
 
@@ -644,18 +733,18 @@ class Opening(BaseModel):
 
 
 @app.post("/api/jobs/{jid}/open")
-def open_job(jid: str, p: Opening, user: auth.User = Depends(auth.current_user)):
+def open_job(request: Request, jid: str, p: Opening, user: auth.User = Depends(auth.current_user)):
     """Open a sharing link: from then on the calculation is in the user's list, while it stays shared
     with that key. A wrong key gets the same answer as a calculation that does not exist."""
-    return _view(_open(jid, p.key, user), user)
+    return _view(_open(jid, p.key, user, request), user)
 
 
-def _open(jid: str, key: str, user: auth.User) -> dict:
+def _open(jid: str, key: str, user: auth.User, request: Request) -> dict:
     st = _state(jid)
     if _owner(st) != user.uid:
         if not (st.get("shared") and hmac.compare_digest(key.encode(), st["key"].encode())):
             raise HTTPException(404, "calcolo non trovato")
-        _remember_opened(user, jid, st["key"])
+        _remember_opened(auth.remembered_user(request, user), jid, st["key"])
     return st
 
 
@@ -674,6 +763,7 @@ def delete_job(jid: str, user: auth.User = Depends(auth.current_user)):
 REPORT_HEADERS = {
     "Content-Security-Policy": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
     "Cache-Control": "private, no-cache",      # a report made private again must not stay around
+    "X-Robots-Tag": "noindex",
 }
 
 
@@ -687,33 +777,54 @@ def _own_leaflet(body: str) -> str:
     return body.replace(CDN_LEAFLET, f"<script>{(WEB / 'leaflet-1.9.4.js').read_text()}</script>", 1)
 
 
-def _invite(jid: str) -> str:
-    """Bar on top of a report opened by a sharing link: most who open one stop there, so it offers to run
-    the same calculation towards a point of their own. Plain link, no script: the report is sandboxed.
-    The colours are the report's own variables, with fallbacks."""
+def _bar(text: str, href: str = "", button: str = "") -> str:
+    """Bar on top of a report. Plain link, no script: the report is sandboxed. The colours are the report's
+    own variables, with fallbacks."""
+    link = (f'<a href="{html.escape(href)}" style="padding:6px 14px;border-radius:6px;'
+            'background:var(--accent,#c41e2a);color:var(--accent-ink,#fff);text-decoration:none;font-weight:600">'
+            f'{button}</a>') if href else ""
     return ('<div style="display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:center;'
             'margin:0 0 20px;padding:10px 16px;text-align:center;background:var(--surface,#fbfbf8);'
             'color:var(--fg,#1c241f);border:1px solid var(--line,#d3d9d0);border-radius:8px;'
-            'font:500 .95rem/1.35 var(--f-body,system-ui,sans-serif)">'
-            '<span>Ti hanno condiviso questo calcolo. Vuoi sapere come collegare un punto tuo?</span>'
-            f'<a href="/?riusa={html.escape(jid)}" style="padding:6px 14px;border-radius:6px;'
-            'background:var(--accent,#c41e2a);color:var(--accent-ink,#fff);text-decoration:none;font-weight:600">'
-            'Prova con il tuo punto</a></div>')
+            f'font:500 .95rem/1.35 var(--f-body,system-ui,sans-serif)"><span>{text}</span>{link}</div>')
+
+
+def _old_notice(st: dict, mine: bool) -> str:
+    """A plan made in winter is often carried out in summer: say that the network may have changed."""
+    try:
+        made = datetime.fromisoformat(st["created"])
+    except (KeyError, TypeError, ValueError):
+        return ""
+    if datetime.now() - made < timedelta(days=OLD_REPORT_DAYS):
+        return ""
+    text = (f"Questo calcolo è del {made:%d/%m/%Y}: da allora i repeater possono essere cambiati. "
+            "Prima di andare sul posto conviene rifarlo.")
+    return _bar(text, f"/?rifai={st['id']}", "Rifai il calcolo") if mine else _bar(text)
+
+
+def _invite(jid: str) -> str:
+    """Bar on top of a report opened by a sharing link: most who open one stop there, so it offers to run
+    the same calculation towards a point of their own."""
+    return _bar("Ti hanno condiviso questo calcolo. Vuoi sapere come collegare un punto tuo?", f"/?riusa={jid}",
+                "Prova con il tuo punto")
 
 
 @app.get("/r/{jid}", response_class=HTMLResponse)
-def report(jid: str, user: auth.User = Depends(auth.current_user)):
+def report(jid: str, scarica: bool = False, user: auth.User = Depends(auth.current_user)):
+    """The report, or with ``scarica`` a file to keep: without the bars, whose links work only here."""
     st = _readable(jid, user)
-    p = jobs.folder(jid) / "report.html"
-    if not p.exists():
+    body = jobs.read_report(jid)
+    if body is None:
         raise HTTPException(404, "report non ancora pronto")
-    body = _own_leaflet(p.read_text())
-    if _owner(st) != user.uid:
-        body = _invite(jid) + body
+    body, headers, mine = _own_leaflet(body), dict(REPORT_HEADERS), _owner(st) == user.uid
+    if scarica:
+        headers["Content-Disposition"] = f'attachment; filename="meshcore-{(st.get("created") or "")[:10]}-{jid}.html"'
+    else:
+        body = _old_notice(st, mine) + ("" if mine else _invite(jid)) + body
     # the template is an artifact fragment: give it a document skeleton when served directly
     return HTMLResponse('<!doctype html><html lang="it"><head><meta charset="utf-8">'
                         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-                        '</head><body>' + body + '</body></html>', headers=REPORT_HEADERS)
+                        '</head><body>' + body + '</body></html>', headers=headers)
 
 
 @app.get("/api/jobs/{jid}/params")

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Informativa sulla privacy · MeshCore planner</title>
+<style>
+:root { --bg: #f6f7f4; --fg: #1d2620; --muted: #5c6a61; --line: #d5dbd3; --accent: #b3131b; color-scheme: light }
+@media (prefers-color-scheme: dark) { :root { --bg: #111613; --fg: #e3e9e4; --muted: #98a59c; --line: #2a332d; --accent: #ff7b80; color-scheme: dark } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 system-ui, sans-serif }
+main { max-width: 44rem; margin: 0 auto; padding: 28px 18px 56px }
+h1 { font-size: 1.7rem; line-height: 1.2; margin: 14px 0 4px } h2 { font-size: 1.15rem; margin: 30px 0 6px }
+a { color: var(--accent) } .muted { color: var(--muted) } li { margin: 6px 0 } ul { padding-left: 1.2rem }
+.scroll { overflow-x: auto } table { border-collapse: collapse; width: 100%; font-size: .94rem }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line) }
+.box { border: 1px solid var(--line); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 4px }
+</style>
+</head>
+<body>
+<main>
+<a href="/">← Torna al planner</a>
+<h1>Informativa sulla privacy</h1>
+<p class="muted">Aggiornata il 2026-12-29</p>
+
+<p>Il MeshCore planner è un servizio gratuito e amatoriale. Si usa senza registrarsi. Non ha
+pubblicità, non traccia chi lo usa e non usa i dati per altri scopi. I pochi servizi esterni coinvolti sono elencati
+qui sotto.</p>
+
+<p class="box"><b>La cosa più importante:</b> i punti che scegli sulla mappa possono rivelare dove abiti. Un calcolo è
+privato finché non decidi tu di condividerlo. Se lo condividi, chiunque riceva il link ne vede le coordinate esatte.</p>
+
+<h2>Chi è responsabile dei dati</h2>
+<p>__CONTACT__</p>
+
+<h2>Quali dati si conservano, e per quanto</h2>
+<div class="scroll"><table>
+<tr><th>Dato</th><th>A cosa serve</th><th>Durata</th></tr>
+<tr><td>Codice casuale nel cookie, che da noi è salvato solo come impronta</td><td>Farti ritrovare i tuoi calcoli, applicare i limiti</td>
+  <td>__DAYS__ giorni dall’ultimo uso</td></tr>
+<tr><td>Nome che scegli, se lo scegli, numero di calcoli del giorno, elenco dei calcoli condivisi che hai aperto da un link</td>
+  <td>Firmare i calcoli condivisi, applicare i limiti, ritrovare i link</td><td>__DAYS__ giorni dall’ultimo uso</td></tr>
+<tr><td>Calcoli: nomi e coordinate dei punti, parametri, report</td><td>Mostrarti il risultato</td>
+  <td>__DAYS__ giorni, o finché li elimini</td></tr>
+<tr><td>Dati di sole e temperatura dei punti verificati, con le coordinate ma senza il tuo nome</td><td>Non riscaricarli a ogni calcolo</td>
+  <td>__DAYS__ giorni, anche se elimini il calcolo</td></tr>
+<tr><td>Indirizzo IP, come impronta e solo in memoria</td><td>Evitare che pochi occupino tutto il servizio</td><td>Fino a mezzanotte, o al riavvio</td></tr>
+<tr><td>Registri del server: indirizzo IP, ora, pagina chiesta senza le chiavi dei link</td><td>Sicurezza e ricerca dei guasti</td><td>30 giorni al massimo</td></tr>
+</table></div>
+<p>Quello che elimini sparisce subito. La cancellazione alla scadenza può avvenire con un giorno di ritardo.</p>
+
+<h2>Chi li vede</h2>
+<ul>
+<li><b>Chi riceve il link</b> di un calcolo che condividi ne vede report, coordinate, parametri e il nome che hai scelto,
+  e può passare il link ad altri. Gli altri utenti non vedono i tuoi calcoli, nemmeno in un elenco. Se rendi di nuovo privato un calcolo il link smette di funzionare, ma chi l’ha già
+  aperto potrebbe averne una copia.</li>
+<li><b>Il gestore</b> può tecnicamente vedere tutto, compresi i calcoli privati. Lo fa solo per risolvere un guasto o per
+  rispondere a una tua richiesta.</li>
+<li><b>Chi ospita il servizio</b>: __HOSTING__</li>
+</ul>
+
+<h2>Servizi esterni</h2>
+<p>Il tuo browser scarica alcuni contenuti da altri siti, che vedono quindi il tuo indirizzo IP:</p>
+<ul>
+<li><b>OpenTopoMap</b>: lo sfondo della mappa. Vede anche la zona che stai guardando.</li>
+<li><b>Google Fonts</b>: i caratteri.</li>
+</ul>
+<p>Durante un calcolo è il nostro server a chiedere dati ad altri siti, che non vedono né il tuo indirizzo IP né chi sei:</p>
+<ul>
+<li><b>PVGIS</b> (Commissione europea) e <b>Open-Meteo</b>: sole e temperatura. Ricevono le coordinate precise dei siti
+  proposti e, solo se l’arrivo è un “nodo fisso”, anche quelle dell’arrivo.</li>
+<li><b>OpenStreetMap</b> (servizi Overpass) e gli archivi di <b>terreno e suolo</b>: ricevono solo riquadri larghi, mai i tuoi punti.</li>
+</ul>
+<p>Alcuni di questi servizi possono trattare i dati fuori dall’Unione europea.</p>
+
+<h2>Cookie</h2>
+<p>Uno solo, tecnico: riconosce il tuo browser per mostrarti i tuoi calcoli. Nasce quando fai il primo calcolo, scegli un
+nome o apri un link condiviso, non quando guardi la pagina. Chi usa il tuo browser vede i tuoi calcoli. Se cancelli il
+cookie non possiamo più collegarli a te: restano da noi fino alla scadenza, e nessuno li vede. Per eliminarli usa prima il
+pulsante «Elimina tutti i miei dati». Nessun cookie di statistica o pubblicità.</p>
+
+<h2>Cosa puoi fare</h2>
+<ul>
+<li>Eliminare tutto con il pulsante «Elimina tutti i miei dati», in fondo alla pagina principale.</li>
+<li>Eliminare un calcolo, o renderlo di nuovo privato, dall’elenco dei calcoli.</li>
+<li>Chiedere una copia dei tuoi dati, la loro correzione o la cancellazione. Senza account possiamo
+  trovarli solo se indichi l’indirizzo di un tuo report.</li>
+<li>Presentare un reclamo al <a href="https://www.garanteprivacy.it" rel="noopener">Garante per la protezione dei dati personali</a>.</li>
+</ul>
+<p>I dati sono trattati per fornirti il servizio che chiedi (art. 6, par. 1, lett. b del GDPR) e, per i registri, per
+tenerlo sicuro e funzionante (lett. f). Senza questi dati il servizio non può funzionare.</p>
+
+<h2>Attenzione ai risultati</h2>
+<p>I risultati sono previsioni di un modello. Prima di salire in quota o installare qualcosa verifica sempre sul posto
+sicurezza, permessi e copertura reale.</p>
+</main>
+</body>
+</html>

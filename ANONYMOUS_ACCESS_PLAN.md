@@ -33,6 +33,7 @@ Il limite per utente si aggira cancellando i cookie, quindi contano soprattutto 
 |---|---:|---|
 | Per utente | 1 calcolo attivo, 10 al giorno | già presenti, oggi attivi solo con IAP |
 | Per indirizzo IP | 5 all'ora, 20 al giorno | alto perché molti utenti possono condividere un IP; IPv6 per blocco /64 |
+| Nuove sessioni per indirizzo IP | 30 al giorno | chi apre lo stesso link senza cookie non può riempire il disco |
 | In coda, tutti insieme | 10 | oltre, la pagina invita a riprovare |
 | Al giorno, tutti insieme | 100 | da rivedere con i tempi misurati sulla VPS |
 
@@ -61,10 +62,17 @@ Mappa, report e storico restano disponibili anche a limiti raggiunti.
 | Passo | Contenuto | Verifica |
 |---|---|---|
 | A (fatto il 2026-12-29) | Riaccodamento e durata massima (utili anche in casa) | riavvio con calcoli in attesa e in corso, processo bloccato |
-| B | Identità, CSRF, limiti, pulizia, informativa, eliminazione dei dati | due browser isolati su storico, log, parametri e report; link revocato; cookie cancellati; coda piena; scadenza |
+| B (codice fatto il 2026-12-29) | Identità, CSRF, limiti, pulizia, informativa, eliminazione dei dati | due browser isolati su storico, log, parametri e report; link revocato; cookie cancellati; coda piena; scadenza |
 | C | Compose per la VPS e collaudo | lista della VPS in `MESHCORE_ITALIA.md` |
 
 Ogni passo è una PR. A e B si provano in casa su una porta separata, senza toccare il servizio attuale.
+
+## Da rispettare nel passo C
+
+- Il reverse proxy passa `Host` e `X-Forwarded-For`, usa HTTPS e non scrive nei log i parametri degli indirizzi
+  (`chiave=`). I suoi log durano al massimo 30 giorni, come dice l'informativa.
+- La porta dell'app risponde solo al proxy, e `FORWARDED_ALLOW_IPS` contiene solo il suo indirizzo.
+- `MCPLAN_MAX_ACTIVE=10`, `MCPLAN_MAX_TOTAL_PER_DAY=100`, `MCPLAN_KEEP_DAYS=365`.
 
 ## Decisioni (2026-12-29)
 
@@ -76,7 +84,9 @@ Ogni passo è una PR. A e B si provano in casa su una porta separata, senza tocc
 Da definire con MeshCore Italia prima dell'apertura: responsabile dei dati, contatto e conferma dei 365 giorni.
 
 **Spazio su disco.** Un report occupa circa 0,7 MB. Al limite di 100 calcoli al giorno, un anno farebbe circa 25 GB,
-oltre ai 29 GB di cache, su un disco da 80 GB. Compressi con gzip i report si dimezzano. Nel passo B: report compressi e
-rifiuto di nuovi calcoli quando lo spazio libero scende sotto una soglia.
+oltre ai 29 GB di cache, su un disco da 80 GB. Compressi con gzip i report si dimezzano. Per questo i report si
+salvano compressi, e sotto 5 GB liberi (`MCPLAN_MIN_FREE_GB`) il servizio non accetta nuovi calcoli.
+
+**Report vecchi.** Dopo 60 giorni il report avvisa che la rete può essere cambiata e propone di rifare il calcolo.
 
 Fuori da questo progetto: associazione dei dispositivi con QR, account, apertura anonima di GCP.

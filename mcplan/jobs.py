@@ -9,6 +9,7 @@ on only this command writes the state, until the calculation is over.
 from __future__ import annotations
 
 import argparse
+import gzip
 import json
 import os
 import signal
@@ -88,6 +89,25 @@ class Log:
             self.path.write_text(self.text)
 
 
+def compress(page: Path) -> None:
+    """report.html becomes report.html.gz, half the size: with many users they fill the disk."""
+    with replacing(page.with_name(page.name + ".gz")) as tmp:
+        tmp.write_bytes(gzip.compress(page.read_bytes(), 6))
+    page.unlink()
+
+
+def read_report(jid: str) -> str | None:
+    """The page of a finished calculation, None when there is none. Before 2026-12-29 it was not compressed."""
+    try:
+        return gzip.decompress((folder(jid) / "report.html.gz").read_bytes()).decode()
+    except FileNotFoundError:
+        pass
+    try:
+        return (folder(jid) / "report.html").read_text()
+    except FileNotFoundError:
+        return None
+
+
 def _summary(data: dict, place_label) -> dict:
     c1 = data["chains"][0]
     return {"new": c1["new"], "worst": c1["worst"], "verdict": c1["worstVerdict"],
@@ -122,7 +142,9 @@ def run(jid: str) -> str:
         from . import report, search
         try:
             data = report.build(json.loads((folder(jid) / "config.json").read_text()), log=log)
-            report.render(data, folder(jid) / "report.html")
+            page = folder(jid) / "report.html"
+            report.render(data, page)
+            compress(page)
             return finish("done", summary=_summary(data, report.place_label))
         except report.NoChain as e:
             log(e)
