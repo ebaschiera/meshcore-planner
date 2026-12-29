@@ -296,7 +296,7 @@ anche per preparare i dati OSM. Il costo dipende molto dalla distanza residua tr
   ritiene impossibili e da distinguere quelli visti in un solo verso.
   Partire da numero di osservazioni ed età: il verso mancante è un indizio debole, perché il bot
   scarta i duplicati del flood. Verificare con test una singola ricezione, un verso mancante e un link storico.
-- [ ] **P0.4 · Identità anonima e proprietà.** Separare in [auth.py](mcplan/auth.py)
+- [ ] **P0.4 · Identità anonima e proprietà.** [Progetto](ANONYMOUS_ACCESS_PLAN.md) da approvare. Separare in [auth.py](mcplan/auth.py)
   le modalità domestica, pubblica anonima e IAP. Impedire che un servizio
   pubblico assegni a tutti l'identità locale. Usare sessioni revocabili lato server, cookie Secure,
   HttpOnly e SameSite e protezione CSRF. Conservare le sessioni come i [profili](mcplan/webapp.py#L395)
@@ -521,3 +521,4 @@ sono ipotesi di lavoro da rivedere dopo P0.1 sulla macchina di destinazione.
 | 2026-12-29 | P1.8 | Trovato un limite preesistente: poche tratte fra repeater esistenti ammesse quando servono pochi nodi nuovi. | [P1.8](#p1--riuso-dei-calcoli-servizio-e-affidabilità) |
 | 2026-12-29 | P1.6 | GCP aggiornato al motore 5.6 (PR #36), piano con sole 3 modifiche di immagine. | [GCP](#gcp-come-riserva) |
 | 2026-12-29 | P1.8 | Motore 5.7: verifica mirata con 6 relay. Tredici casi fissi, tutti gli altri costi invariati. | [Riferimento 5.7](data/bench_2026-12-29_5.7.json) |
+| 2026-12-29 | P0.4, P0.6, P1.3 | Scritto il progetto dell'accesso anonimo, con riaccodamento e durata massima dei calcoli. Da approvare. | [Progetto](ANONYMOUS_ACCESS_PLAN.md) |
