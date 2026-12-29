@@ -1,5 +1,9 @@
 from mcplan.webapp import JobParams, make_cfg
 
+from starlette.requests import Request
+
+REQUEST = Request({"type": "http", "method": "POST", "headers": [], "client": ("127.0.0.1", 1)})
+
 
 def test_make_cfg_bbox_and_sector():
     cfg = make_cfg(JobParams(name="Thule", lat=46.44574, lon=12.0612, sector_from=180, sector_to=360,
@@ -122,7 +126,7 @@ def test_discreet_preference_is_on_by_default():
 def test_page_and_reports_show_the_engine_version(tmp_path):
     from mcplan import ENGINE_VERSION, report, webapp
 
-    page = webapp.index()
+    page = webapp.index(REQUEST)
     assert "__ENGINE__" not in page and f'const ENGINE = "{ENGINE_VERSION}"' in page
     out = report.render({"title": "t", "engine": ENGINE_VERSION}, tmp_path / "r.html")
     assert f'"engine":"{ENGINE_VERSION}"' in out.read_text()
@@ -136,7 +140,7 @@ def test_job_list_keeps_the_departure_name(tmp_path, monkeypatch):
 
     monkeypatch.setattr(jobs, "JOBS", tmp_path)
     monkeypatch.setattr(webapp.launcher, "start", lambda jid: None)
-    jid = webapp.create_job(JobParams(name="Arrivo", lat=46.0, lon=12.0, source={
+    jid = webapp.create_job(REQUEST, JobParams(name="Arrivo", lat=46.0, lon=12.0, source={
         "name": "Casa", "lat": 45.8, "lon": 11.8}), LOCAL)["id"]
     assert webapp.job(jid, LOCAL)["source"] == "Casa"
     # jobs saved before the departure was stored: recovered from params.json
@@ -145,7 +149,7 @@ def test_job_list_keeps_the_departure_name(tmp_path, monkeypatch):
     del old["source"]
     st.write_text(json.dumps(old))
     assert [j["source"] for j in webapp.list_jobs(LOCAL)] == ["Casa"]
-    jid = webapp.create_job(JobParams(name="Solo", lat=46.0, lon=12.0), LOCAL)["id"]
+    jid = webapp.create_job(REQUEST, JobParams(name="Solo", lat=46.0, lon=12.0), LOCAL)["id"]
     assert webapp.job(jid, LOCAL)["source"] is None
 
 

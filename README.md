@@ -314,6 +314,21 @@ Altre variabili d'ambiente, tutte facoltative:
 | `MCPLAN_MEM_LIMIT_MB` | limite del container | memoria oltre la quale il calcolo si ferma (all'85%) |
 | `MCPLAN_CONTACT` | vuoto | contatto mostrato nell'informativa sulla privacy (`/privacy`) |
 
+Per aprire la web app al pubblico senza account (`MCPLAN_ACCESS=anonymous`, progetto in
+[ANONYMOUS_ACCESS_PLAN.md](ANONYMOUS_ACCESS_PLAN.md)). Senza le variabili segnate con * il servizio non parte:
+
+| Variabile | Default | Uso |
+|---|---|---|
+| `MCPLAN_ACCESS` | vuoto | `home` (un solo utente), `anonymous` (un cookie per browser) o `iap` (account Google); vuoto: `iap` se c'è `MCPLAN_IAP_AUDIENCE`, altrimenti `home` |
+| `FORWARDED_ALLOW_IPS` * | | indirizzo del reverse proxy, l'unico di cui si crede l'IP del visitatore; `*` non è ammesso. Il proxy deve passare anche `Host` |
+| `MCPLAN_CONTACT` *, `MCPLAN_HOSTING` * | | responsabile dei dati e chi ospita il server, mostrati nell'informativa |
+| `MCPLAN_KEEP_DAYS` * | | giorni di vita di calcoli, sessioni e dati solari, poi cancellati |
+| `MCPLAN_MAX_TOTAL_PER_DAY` * | | calcoli al giorno di tutto il servizio |
+| `MCPLAN_MAX_ACTIVE` | 3 | calcoli in coda e in corso, di tutti |
+| `MCPLAN_MAX_ACTIVE_PER_USER`, `MCPLAN_MAX_PER_DAY` | 1, 10 | per utente |
+| `MCPLAN_MAX_IP_HOUR`, `MCPLAN_MAX_IP_DAY`, `MCPLAN_MAX_IP_SESSIONS` | 5, 20, 30 | per indirizzo IP: calcoli all'ora e al giorno, nuove sessioni al giorno |
+| `MCPLAN_MIN_FREE_GB` | 5 | sotto questo spazio libero non si accettano calcoli |
+
 Le variabili del servizio nel cloud (IAP, limiti, Cloud Run Job, cache nel bucket) sono in
 [infra/README.md](infra/README.md).
 

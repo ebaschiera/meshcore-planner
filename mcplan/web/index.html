@@ -229,6 +229,7 @@ details.more[open] > summary { border-bottom: 1px solid var(--line) }
         <input id="me-name" maxlength="40" placeholder="per esempio il tuo nominativo" autocomplete="off"></label>
       <button type="submit">Salva il nome</button>
       <span class="hint" id="me-msg" role="status"></span>
+      <button type="button" id="forget" hidden>Elimina tutti i miei dati</button>
       <a class="hint" href="/privacy">Informativa sulla privacy</a>
     </form>
     <p class="hint" style="margin:0">Grazie a <a href="https://meshcoreitalia.it" target="_blank" rel="noopener">MeshCore Italia</a>:
@@ -566,7 +567,9 @@ async function loadMe() {
   if (!ME.multi) return;
   $("#jobs-title").textContent = "I miei calcoli";
   $("#quota").hidden = false;
-  $("#quota").textContent = `Oggi: ${ME.used_today} di ${ME.max_per_day} calcoli. Li vedi solo tu, finché non li condividi.`;
+  $("#quota").textContent = `Oggi: ${ME.used_today} di ${ME.max_per_day} calcoli. Li vedi solo tu, finché non li condividi.`
+    + (ME.anonymous ? ` Li ritrovi solo da questo browser, per ${ME.days} giorni: se cancelli i cookie o cambi dispositivo non si recuperano. Scarica i report che vuoi tenere.` : "");
+  $("#forget").hidden = !(ME.anonymous && ME.known);
   $("#me").hidden = false;
   if (document.activeElement !== $("#me-name")) $("#me-name").value = ME.name;
 }
@@ -576,6 +579,11 @@ $("#me").addEventListener("submit", async ev => {
     ME.name = (await api("/api/me", {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name: $("#me-name").value})})).name;
     $("#me-name").value = ME.name; $("#me-msg").textContent = "Nome salvato.";
   } catch (e) { $("#me-msg").textContent = "Nome non salvato: " + e.message; }
+});
+$("#forget").addEventListener("click", async () => {
+  if (!confirm("Eliminare tutti i tuoi dati?\n\nSpariscono subito i calcoli, i report, i link che hai condiviso e il nome che hai scelto. Non si possono recuperare.")) return;
+  try { await api("/api/me", {method: "DELETE"}); location.reload(); }
+  catch (e) { $("#me-msg").textContent = "Dati non eliminati: " + e.message; }
 });
 async function loadJobs() {
   let list = [];
@@ -598,7 +606,7 @@ function jobCard(j) {
         + `<button type="button" data-del="${j.id}">Elimina</button>`;
     return `<div class="job"><div class="top"><b>${esc(jobTitle(j))}${j.discreet ? " · discreto" : ""}</b><span class="pill ${cls}">${lab}</span></div>
       <span class="muted" style="font-size:.78rem">${j.mine ? (j.shared ? `<b class="warn">condiviso</b> · ` : "") : `di ${esc(j.by)} · `}${esc((j.created || "").replace("T", " "))}${j.seconds ? ` · ${j.seconds} s` : ""}${engineNote(j)}${j.expires ? ` · si cancella il ${esc(j.expires)}` : ""}</span>${sum}
-      <div class="acts">${j.status === "done" ? `<a class="btn" href="/r/${j.id}" target="_blank" rel="noopener">Report</a>` : ""}
+      <div class="acts">${j.status === "done" ? `<a class="btn" href="/r/${j.id}" target="_blank" rel="noopener">Report</a><a class="btn" href="/r/${j.id}?scarica=1">Scarica</a>` : ""}
         <button type="button" data-load="${j.id}">Riusa parametri</button>
         ${own}</div></div>`;
 }
@@ -668,7 +676,9 @@ async function tryOwnPoint(id) {
   $("#formmsg").scrollIntoView({block: "center"});
 }
 const reuse = new URLSearchParams(location.search).get("riusa");
-if (reuse) history.replaceState(null, "", location.pathname);
+// "Rifai il calcolo" on an old report of the user (webapp._old_notice): the same parameters, arrival included
+const redo = new URLSearchParams(location.search).get("rifai");
+if (reuse || redo) history.replaceState(null, "", location.pathname);
 // a sharing link that reaches the page is a bad one: a good one goes straight to the report (webapp.index)
 if (new URLSearchParams(location.search).has("calcolo")) {
   history.replaceState(null, "", location.pathname);          // the key out of the address bar
@@ -681,6 +691,7 @@ loadJobs().then(async () => {
     const r = l.find(j => j.mine && ["queued", "running"].includes(j.status)); if (r) follow(r.id);
     // start where the user's last calculation was (or the last shared one), not on a fixed region
     if (reuse) await tryOwnPoint(reuse);
+    else if (redo) { await loadParams(redo); $("#formmsg").textContent = "Ho rimesso i dati del vecchio calcolo: controllali e avvialo."; $("#formmsg").scrollIntoView({block: "center"}); }
     else if (!target && l.length && Number.isFinite(l[0].lat)) map.setView([l[0].lat, l[0].lon], 9);
   } catch {}
 });

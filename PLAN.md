@@ -1576,3 +1576,14 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
   nello storico di casa è durato 214 s.
 - La pagina mostra quanti calcoli ci sono prima del proprio: prima contava anche quelli arrivati dopo.
 - Provato in un container separato: arresto normale, kill e tempo scaduto. 275 test passano. Il motore resta alla 5.7.
+
+### 2026-12-29: accesso senza account
+
+- Nuova modalità `MCPLAN_ACCESS=anonymous` (`mcplan/sessions.py`): l'utente è un cookie casuale, salvato solo come impronta. Nasce al
+  primo calcolo, nome o link aperto. Casa e GCP non cambiano modalità.
+- Limiti per IP (in memoria, con una chiave che cambia ogni giorno) e per tutto il servizio, cancellazione dopo 365 giorni,
+  pulsante «Elimina tutti i miei dati», informativa dedicata. Se manca una variabile necessaria il servizio non parte.
+- Per tutti: report salvati compressi (`report.html.gz`, i vecchi si aprono ancora), pulsante «Scarica», avviso sui report
+  con più di 60 giorni.
+- Provato in un container separato con due profili Chromium isolati: calcolo, download, link, eliminazione. Un IP falsificato
+  in `X-Forwarded-For` non aggira il limite. 298 test passano. Il motore resta alla 5.7.

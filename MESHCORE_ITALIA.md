@@ -296,7 +296,7 @@ anche per preparare i dati OSM. Il costo dipende molto dalla distanza residua tr
   ritiene impossibili e da distinguere quelli visti in un solo verso.
   Partire da numero di osservazioni ed età: il verso mancante è un indizio debole, perché il bot
   scarta i duplicati del flood. Verificare con test una singola ricezione, un verso mancante e un link storico.
-- [ ] **P0.4 · Identità anonima e proprietà.** [Progetto](ANONYMOUS_ACCESS_PLAN.md) approvato il 2026-12-29. Separare in [auth.py](mcplan/auth.py)
+- [ ] **P0.4 · Identità anonima e proprietà.** [Progetto](ANONYMOUS_ACCESS_PLAN.md) approvato il 2026-12-29; codice fatto, da collaudare sulla VPS. Separare in [auth.py](mcplan/auth.py)
   le modalità domestica, pubblica anonima e IAP. Impedire che un servizio
   pubblico assegni a tutti l'identità locale. Usare sessioni revocabili lato server, cookie Secure,
   HttpOnly e SameSite e protezione CSRF. Conservare le sessioni come i [profili](mcplan/webapp.py#L395)
@@ -314,7 +314,7 @@ lascia aperta la verifica di quel verso. Questi conteggi riguardano il campione 
   possa ottenere la raccomandazione indicando solo gli estremi. Provare anche partenza dalla
   rete verificata e vincoli espliciti. Rendere consultabili ipotesi e area esplorata nel report.
 
-- [ ] **P0.6 · Controllo degli abusi.** Attivare le [quote](mcplan/webapp.py#L444) anche
+- [ ] **P0.6 · Controllo degli abusi.** Codice fatto il 2026-12-29, da collaudare sulla VPS. Attivare le [quote](mcplan/webapp.py#L444) anche
   senza IAP. Cancellare i cookie azzera la quota personale: contano soprattutto il limite globale
   e quello per indirizzo IP. Limitare la frequenza delle
   richieste costose tenendo conto delle reti condivise. Imporre limiti globali a coda, CPU,
@@ -523,3 +523,4 @@ sono ipotesi di lavoro da rivedere dopo P0.1 sulla macchina di destinazione.
 | 2026-12-29 | P1.8 | Motore 5.7: verifica mirata con 6 relay. Tredici casi fissi, tutti gli altri costi invariati. | [Riferimento 5.7](data/bench_2026-12-29_5.7.json) |
 | 2026-12-29 | P0.4, P0.6, P1.3 | Scritto il progetto dell'accesso anonimo, con riaccodamento e durata massima dei calcoli. Approvato: dati tenuti 365 giorni. | [Progetto](ANONYMOUS_ACCESS_PLAN.md) |
 | 2026-12-29 | P1.3 | Riaccodamento al riavvio e durata massima di 30 minuti, provati in un container separato con arresto, kill e tempo scaduto. | [Progetto](ANONYMOUS_ACCESS_PLAN.md#calcoli-riavvio-e-durata-massima) |
+| 2026-12-29 | P0.4, P0.6 | Modalità anonima con cookie, limiti per IP e per servizio, cancellazione alla scadenza. Provata con due browser isolati; attiva solo con `MCPLAN_ACCESS=anonymous`. | [Progetto](ANONYMOUS_ACCESS_PLAN.md) |

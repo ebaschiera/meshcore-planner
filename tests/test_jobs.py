@@ -14,6 +14,10 @@ import pytest
 from mcplan import auth, jobs, launch, report, search, webapp
 from mcplan.webapp import JobParams
 
+from starlette.requests import Request
+
+REQUEST = Request({"type": "http", "method": "POST", "headers": [], "client": ("127.0.0.1", 1)})
+
 DATA = {"chains": [{"new": 1, "worst": 12.5, "worstVerdict": "reliable", "proven": True, "robust": True, "nodes": ["a", "b"]}],
         "coverage": {"covered": False, "solid": False}, "sites": {"a": "Uno", "b": "Due"}}
 JOB = "projects/p/locations/r/jobs/mcplan-report"
@@ -275,7 +279,7 @@ def test_a_failed_start_leaves_no_trace(cloud, monkeypatch):
     cloud.answer = urllib.error.URLError("down")
     ann = auth.User("ann", "ann@example.com")
     with pytest.raises(webapp.HTTPException) as e:
-        webapp.create_job(JobParams(lat=46.0, lon=12.0), ann)
+        webapp.create_job(REQUEST, JobParams(lat=46.0, lon=12.0), ann)
     assert e.value.status_code == 503 and not list(jobs.JOBS.iterdir())
     assert webapp.me(ann)["used_today"] == 0 and webapp.list_jobs(ann) == []
 

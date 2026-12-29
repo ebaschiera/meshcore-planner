@@ -48,6 +48,8 @@ storia e risultati in [PLAN.md](PLAN.md), lavoro aperto in [ROADMAP.md](ROADMAP.
   `cache/`: riscaricare i dati da Overpass costa molti minuti.
 - Dopo un riavvio i calcoli web tornano in coda; quello in corso riparte una volta sola (`launch.MAX_RESTARTS`). Allo
   spegnimento `launch.Local` usa SIGKILL e non SIGTERM: con SIGTERM il calcolo si segna fallito e non riparte.
+- Modalità anonima: un `GUEST` non ha sessione. Prima di salvare qualcosa per lui passare da `auth.remembered_user`, e solo
+  dopo i controlli: altrimenti visite e robot creano file. Mai scrivere un indirizzo IP su file o nei log.
 - Il container ha `mem_limit: 2g`. Un job web che finisce in "interrotto da un riavvio del servizio"
   senza traceback è quasi sempre un OOM: controllare `journalctl -k | grep -i oom`. Nelle zone di
   montagna la rete sentieri supera i 2 milioni di nodi: elaborare i dati OSM un riquadro alla volta

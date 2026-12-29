@@ -12,6 +12,10 @@ from fastapi import HTTPException
 from mcplan import candidates, dem, landcover, nodes, report, search, webapp
 from mcplan.files import Unavailable
 
+from starlette.requests import Request
+
+REQUEST = Request({"type": "http", "method": "GET", "headers": [], "client": ("127.0.0.1", 1)})
+
 HTML = b"<html>maintenance</html>"
 REP = {"public_key": "aa" * 32, "type": 2, "adv_name": "R", "adv_lat": 46.0, "adv_lon": 12.0,
        "updated_date": "2026-12-25T00:00:00Z"}
@@ -129,7 +133,7 @@ def test_new_area_without_terrain_says_what_is_ready(monkeypatch, tmp_path):
 
 
 def test_map_library_does_not_come_from_a_cdn(tmp_path):
-    page = webapp.index(user=webapp.auth.LOCAL)
+    page = webapp.index(REQUEST, user=webapp.auth.LOCAL)
     assert "cdnjs" not in page
     for ext, kind in (("js", "javascript"), ("css", "css")):
         assert f"/leaflet-1.9.4.{ext}" in page
