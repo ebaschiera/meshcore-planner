@@ -296,7 +296,7 @@ anche per preparare i dati OSM. Il costo dipende molto dalla distanza residua tr
   ritiene impossibili e da distinguere quelli visti in un solo verso.
   Partire da numero di osservazioni ed età: il verso mancante è un indizio debole, perché il bot
   scarta i duplicati del flood. Verificare con test una singola ricezione, un verso mancante e un link storico.
-- [ ] **P0.4 · Identità anonima e proprietà.** [Progetto](ANONYMOUS_ACCESS_PLAN.md) da approvare. Separare in [auth.py](mcplan/auth.py)
+- [ ] **P0.4 · Identità anonima e proprietà.** [Progetto](ANONYMOUS_ACCESS_PLAN.md) approvato il 2026-12-29. Separare in [auth.py](mcplan/auth.py)
   le modalità domestica, pubblica anonima e IAP. Impedire che un servizio
   pubblico assegni a tutti l'identità locale. Usare sessioni revocabili lato server, cookie Secure,
   HttpOnly e SameSite e protezione CSRF. Conservare le sessioni come i [profili](mcplan/webapp.py#L395)
@@ -339,7 +339,7 @@ lascia aperta la verifica di quel verso. Questi conteggi riguardano il campione 
   provvisoria e infine alternative, verifica solare e report. Approfondire automaticamente quando utile
   riusando i link già calcolati. Se il solare è indisponibile, mantenere consultabili le
   catene e segnalare quali siti attendono la verifica.
-- [ ] **P1.3 · Coda persistente.** Per l'apertura basta la versione minima: riaccodare al riavvio i
+- [ ] **P1.3 · Coda persistente.** Versione minima fatta il 2026-12-29 (passo A del [progetto](ANONYMOUS_ACCESS_PLAN.md)). Per l'apertura basta la versione minima: riaccodare al riavvio i
   calcoli in attesa, il cui stato è già su disco, e fermare quelli oltre un tempo massimo, oggi
   assente in locale. In seguito, se serve, separare FastAPI dal processo di calcolo e sostituire la
   [coda in memoria](mcplan/launch.py#L27) con job persistenti. Provare riavvio del web,
@@ -521,4 +521,5 @@ sono ipotesi di lavoro da rivedere dopo P0.1 sulla macchina di destinazione.
 | 2026-12-29 | P1.8 | Trovato un limite preesistente: poche tratte fra repeater esistenti ammesse quando servono pochi nodi nuovi. | [P1.8](#p1--riuso-dei-calcoli-servizio-e-affidabilità) |
 | 2026-12-29 | P1.6 | GCP aggiornato al motore 5.6 (PR #36), piano con sole 3 modifiche di immagine. | [GCP](#gcp-come-riserva) |
 | 2026-12-29 | P1.8 | Motore 5.7: verifica mirata con 6 relay. Tredici casi fissi, tutti gli altri costi invariati. | [Riferimento 5.7](data/bench_2026-12-29_5.7.json) |
-| 2026-12-29 | P0.4, P0.6, P1.3 | Scritto il progetto dell'accesso anonimo, con riaccodamento e durata massima dei calcoli. Da approvare. | [Progetto](ANONYMOUS_ACCESS_PLAN.md) |
+| 2026-12-29 | P0.4, P0.6, P1.3 | Scritto il progetto dell'accesso anonimo, con riaccodamento e durata massima dei calcoli. Approvato: dati tenuti 365 giorni. | [Progetto](ANONYMOUS_ACCESS_PLAN.md) |
+| 2026-12-29 | P1.3 | Riaccodamento al riavvio e durata massima di 30 minuti, provati in un container separato con arresto, kill e tempo scaduto. | [Progetto](ANONYMOUS_ACCESS_PLAN.md#calcoli-riavvio-e-durata-massima) |

@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 from datetime import datetime, timedelta, timezone
@@ -140,11 +141,74 @@ def test_local_runs_the_command_and_notices_a_process_that_dies(monkeypatch):
     assert st["status"] == "error" and "memoria" in st["error"]
 
 
-def test_local_restart_closes_what_was_in_progress(monkeypatch):
-    queued("a"), queued("b", status="running"), queued("c", status="done")
+def fake_process(monkeypatch, code):
+    real = subprocess.Popen
+    monkeypatch.setattr(launch.subprocess, "Popen", lambda cmd, **kw: real([sys.executable, "-c", code], **kw))
+
+
+def test_local_restart_queues_again_what_was_in_progress(monkeypatch):
+    queued("late", created="2026-01-01T10:02:00"), queued("early", created="2026-01-01T10:01:00")
+    queued("cut", status="running", created="2026-01-01T10:03:00"), queued("over", status="done")
+    queued("again", status="running", restarts=1)             # the second time it is not tried again
     monkeypatch.setattr(launch.Local, "_loop", lambda self: None)
-    launch.Local().startup()
-    assert [jobs.load(j)["status"] for j in "abc"] == ["error", "error", "done"]
+    local = launch.Local()
+    local.startup()
+    assert list(local.q.queue) == ["cut", "early", "late"]
+    assert [local.ahead(j) for j in ("cut", "early", "late", "over")] == [0, 1, 2, 0]
+    assert jobs.load("cut")["status"] == "queued" and jobs.load("cut")["restarts"] == 1
+    assert jobs.load("over")["status"] == "done" and "restarts" not in jobs.load("early")
+    assert jobs.load("again")["status"] == "error" and "riavvio" in jobs.load("again")["error"]
+
+
+def gone(pid):
+    """Whether a process ended. A zombie counts: nobody may be there to collect it."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[1].split()[0] == "Z"
+    except FileNotFoundError:
+        return True
+
+
+def wait_for(check, s=10):
+    end = time.monotonic() + s
+    while not check() and time.monotonic() < end:
+        time.sleep(0.05)
+    return check()
+
+
+STUCK = """
+import signal, subprocess, sys, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+open({path!r}, "w").write(str(child.pid) + ".")
+time.sleep(60)
+"""
+
+
+def test_local_stops_a_calculation_out_of_time_with_its_workers(monkeypatch, tmp_path):
+    queued(status="running")
+    pid = tmp_path / "pid"
+    fake_process(monkeypatch, STUCK.format(path=str(pid)))
+    monkeypatch.setattr(launch, "TIMEOUT_S", 2)
+    launch.Local().run("job1")
+    assert "tempo massimo" in jobs.load("job1")["error"] and jobs.load("job1")["status"] == "error"
+    worker = pid.read_text().rstrip(".")
+    assert wait_for(lambda: gone(worker))
+
+
+def test_local_shutdown_leaves_the_calculation_to_the_next_start(monkeypatch, tmp_path):
+    queued(status="running")
+    pid = tmp_path / "pid"
+    fake_process(monkeypatch, STUCK.format(path=str(pid)))
+    local = launch.Local()
+    thread = threading.Thread(target=local.run, args=("job1",))
+    thread.start()
+    assert wait_for(lambda: pid.exists() and pid.read_text().endswith("."))
+    local.shutdown()
+    thread.join(5)
+    assert not thread.is_alive() and jobs.load("job1")["status"] == "running"
+    local.run("job1")                                         # nothing starts any more
+    assert jobs.load("job1")["status"] == "running"
 
 
 # ---------- on Cloud Run ----------

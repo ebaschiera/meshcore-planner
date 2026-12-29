@@ -1,6 +1,6 @@
 # Accesso anonimo per la VPS — progetto
 
-Proposta del 2026-12-29, da approvare prima di scrivere codice. Copre P0.4, P0.6 e la versione minima di P1.3 di
+Approvato il 2026-12-29. Copre P0.4, P0.6 e la versione minima di P1.3 di
 [MESHCORE_ITALIA.md](MESHCORE_ITALIA.md). GCP resta con l'accesso Google e la web app di casa resta com'è.
 
 ## Cosa vede l'utente
@@ -46,7 +46,7 @@ Mappa, report e storico restano disponibili anche a limiti raggiunti.
 
 - Dopo un riavvio i calcoli in attesa tornano in coda nell'ordine originale. Quello interrotto riparte una volta sola, poi
   va in errore: un calcolo che blocca il servizio non può ripetersi all'infinito.
-- Dopo 30 minuti il calcolo viene fermato con tutti i suoi processi. Oggi in locale non c'è un limite.
+- Dopo 30 minuti il calcolo viene fermato con tutti i suoi processi. Si cambia con `MCPLAN_JOB_TIMEOUT_S`.
 - La pagina mostra la posizione in coda.
 
 ## Dati e privacy
@@ -60,17 +60,23 @@ Mappa, report e storico restano disponibili anche a limiti raggiunti.
 
 | Passo | Contenuto | Verifica |
 |---|---|---|
-| A | Riaccodamento e durata massima (utili anche in casa) | riavvio con calcoli in attesa e in corso, processo bloccato |
+| A (fatto il 2026-12-29) | Riaccodamento e durata massima (utili anche in casa) | riavvio con calcoli in attesa e in corso, processo bloccato |
 | B | Identità, CSRF, limiti, pulizia, informativa, eliminazione dei dati | due browser isolati su storico, log, parametri e report; link revocato; cookie cancellati; coda piena; scadenza |
 | C | Compose per la VPS e collaudo | lista della VPS in `MESHCORE_ITALIA.md` |
 
 Ogni passo è una PR. A e B si provano in casa su una porta separata, senza toccare il servizio attuale.
 
-## Decisioni da prendere
+## Decisioni (2026-12-29)
 
-1. **Durata dei dati**: proposta 90 giorni per i calcoli, e 90 giorni dall'ultimo uso per la sessione. Da concordare con
-   MeshCore Italia, insieme al responsabile dei dati e al contatto nell'informativa.
-2. **Limiti**: vanno bene i valori della tabella per l'apertura?
-3. **Nome pubblico**: resta facoltativo, come oggi, accanto ai calcoli condivisi.
+1. **Durata dei dati**: 365 giorni per i calcoli, e 365 giorni dall'ultimo uso per la sessione. Chi progetta in inverno
+   spesso va sul posto in estate. Vale per la VPS: GCP tiene la sua durata.
+2. **Limiti**: approvati i valori della tabella.
+3. **Nome pubblico**: facoltativo, accanto ai calcoli condivisi.
+
+Da definire con MeshCore Italia prima dell'apertura: responsabile dei dati, contatto e conferma dei 365 giorni.
+
+**Spazio su disco.** Un report occupa circa 0,7 MB. Al limite di 100 calcoli al giorno, un anno farebbe circa 25 GB,
+oltre ai 29 GB di cache, su un disco da 80 GB. Compressi con gzip i report si dimezzano. Nel passo B: report compressi e
+rifiuto di nuovi calcoli quando lo spazio libero scende sotto una soglia.
 
 Fuori da questo progetto: associazione dei dispositivi con QR, account, apertura anonima di GCP.

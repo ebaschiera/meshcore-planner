@@ -616,7 +616,7 @@ def job(jid: str, user: auth.User = Depends(auth.current_user)):
     st = _view(_readable(jid, user), user)
     lp = jobs.folder(jid) / "log.txt"
     st["log"] = lp.read_text().splitlines()[-40:] if st["mine"] and lp.exists() else []
-    st["queue_len"] = launcher.waiting()
+    st["ahead"] = launcher.ahead(jid)
     return st
 
 
