@@ -466,7 +466,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
             "predictedStrong": float(cfg.get("backbone", {}).get("predicted_hop_strong_db",
                                                                   search_mod.PREDICTED_HOP_STRONG_DB)),
             "coverage": {**{k: coverage[k] for k in ("covered", "solid", "searched", "network", "gap")},
-                         "networkB": len(bnet)},
+                         "networkB": len(bnet), "corridor": coverage.get("corridor")},
             "endpoints": {"source": search_mod.endpoint_kind(src_node),
                           "target": search_mod.endpoint_kind(target)},
             "chains": chains, "alternatives": _alternatives_json(best, alt), "sites": sites, "existing": existing, "solar": solar,
