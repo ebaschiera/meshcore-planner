@@ -194,7 +194,7 @@ fra i casi fissi, che diventano dodici. Fuori dal Nord-Est il bot non ascolta e 
 ### Come ripetere le misure
 
 ```bash
-.venv/bin/python -m mcplan.bench --radius 15,30 --save out/prova.json --compare data/bench_2026-12-29.json
+.venv/bin/python -m mcplan.bench --radius 15,30 --save out/prova.json --compare data/bench_2026-12-29_5.5.json
 ```
 
 I casi sono in [config/bench.toml](config/bench.toml). Il confronto avvisa se mappa, link osservati o dati
@@ -270,9 +270,10 @@ anche per preparare i dati OSM. Il costo dipende molto dalla distanza residua tr
   da [observed.edges](mcplan/observed.py#L66) fino a [search.observed_pairs](mcplan/search.py#L583)
   e al report. Distinguere osservazioni ripetute bidirezionali, unidirezionali, sporadiche o
   vecchie, sole previsioni e dati discordanti. Tenere separati margine fisico e valore usato
-  in graduatoria. Oggi una sola osservazione basta a portare il margine di un link ad almeno 10 dB.
-  Le soglie `[observed]` sono pronte e disattivate, [misure qui](#link-osservati-quante-osservazioni-servono):
-  resta da scegliere la regola (motore 5.5) e mostrare conteggi, versi e date nel report.
+  in graduatoria. Fino al motore 5.4 una sola osservazione bastava a portare il margine di un link ad almeno 10 dB.
+  Dal motore 5.5 servono almeno 3 osservazioni ([misure](#link-osservati-quante-osservazioni-servono)) e il
+  report mostra conteggi, versi e ultima ricezione. Restano da segnalare i link osservati che il modello
+  ritiene impossibili e da distinguere quelli visti in un solo verso.
   Partire da numero di osservazioni ed età: il verso mancante è un indizio debole, perché il bot
   scarta i duplicati del flood. Verificare con test una singola ricezione, un verso mancante e un link storico.
 - [ ] **P0.4 · Identità anonima e proprietà.** Separare in [auth.py](mcplan/auth.py)
@@ -483,3 +484,4 @@ sono ipotesi di lavoro da rivedere dopo P0.1 sulla macchina di destinazione.
 | 2026-12-29 | P0.2 | Un corridoio fisso di 15 km peggiora tre casi su otto. Default a 30 km, serve una regola di allargamento basata sulla qualità. | [Misure](#casi-fissi-15-km-non-bastano-in-pianura-e-sulle-tratte-lunghe) |
 | 2026-12-29 | P0.3 | Soglie `min_count` e `max_age_days` aggiunte senza cambiare il default. Sette regole provate su dieci casi: cambia solo un aggancio. Regola da scegliere. | [Misure](#link-osservati-quante-osservazioni-servono) |
 | 2026-12-29 | P0.3 | Regole ripetute su 24 collegamenti del Nord-Est. Almeno 3 osservazioni: stessi costi e margini, link più solidi in tre casi. Quattro casi aggiunti ai benchmark. Regola proposta, da approvare. | [Misure](#link-osservati-quante-osservazioni-servono) |
+| 2026-12-29 | P0.3 | Motore 5.5: almeno 3 osservazioni. Rilanciati dodici casi fissi, 24 collegamenti e scenari Santa Fosca. Nessun costo o margine cambiato. Brunico cambia un sito perché è cambiata la mappa: stesso risultato anche con la regola vecchia. | [Riferimento 5.5](data/bench_2026-12-29_5.5.json) |

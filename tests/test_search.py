@@ -1686,7 +1686,7 @@ def test_observed_pairs_can_ask_for_repeated_and_recent_sightings(monkeypatch):
     from mcplan import observed, search
 
     def edge(a, b, obs, last):
-        return {"a": {"public_key": a * 8}, "b": {"public_key": b * 8}, "obs": obs, "last": last}
+        return {"a": {"public_key": a * 8}, "b": {"public_key": b * 8}, "obs": obs, "last": last, "directions": {(a, b)}}
 
     # the newest sighting is weeks before today: ages count from it, not from now
     monkeypatch.setattr(observed, "edges", lambda *_: ([
@@ -1696,7 +1696,23 @@ def test_observed_pairs_can_ask_for_repeated_and_recent_sightings(monkeypatch):
     def seen(*rule):
         return {min(p - {"a" * 8})[0] for p in search.observed_pairs(None, *rule)}
 
-    assert seen() == {"b", "c", "d", "e"}
+    assert seen() == {"b", "d", "e"}                       # OBSERVED_MIN_COUNT: once is not enough
+    assert seen(1) == {"b", "c", "d", "e"}
     assert seen(2) == {"b", "d", "e"}
     assert seen(1, 14) == {"b", "c"}
     assert seen(2, 14) == {"b"}
+
+
+def test_sightings_tell_what_the_bot_saw_of_every_pair(monkeypatch):
+    from types import SimpleNamespace as NS
+
+    from mcplan import observed, search
+
+    monkeypatch.setattr(observed, "edges", lambda *_: ([
+        {"a": {"public_key": "a" * 64}, "b": {"public_key": "b" * 64}, "obs": 1, "directions": {("a", "b")},
+         "last": "2026-12-01 10:00:00"}], {}))
+    source = NS(key="source", info={"public_key": "a" * 64, "endpoint": "repeater"})
+    sightings = {}
+    assert search.observed_keys([source], sightings=sightings) == set()     # seen once: the model decides
+    assert sightings[frozenset(("source", "b" * 8))] == {"n": 1, "dirs": 1, "last": "2026-12-01"}
+    assert search.observed_keys([source], min_count=1) == {frozenset(("a" * 8, "b" * 8)), frozenset(("source", "b" * 8))}

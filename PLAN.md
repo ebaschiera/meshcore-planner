@@ -1535,3 +1535,14 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
   poggiano su link osservati. Con almeno 3 osservazioni costi e margini restano uguali e tre percorsi fragili passano a
   link più visti (Belluno → Sappada da 1 a 10, Rovigo → Bologna da 1 a 12, Chioggia → Ravenna da 2 a 7). Con almeno 5, o 2
   negli ultimi 14 giorni, Tarvisio perde 5 dB. Quattro casi aggiunti a `config/bench.toml`.
+
+### 2026-12-29: motore 5.5, almeno 3 osservazioni per un link del bot
+
+- Un link visto dal bot una o due volte non alza più il margine a 10 dB: vale la previsione. `OBSERVED_MIN_COUNT` in
+  `search.py`, modificabile con `[observed].min_count`. Il report mostra volte, versi e ultima ricezione di ogni tratta.
+- Scenari Santa Fosca (normale e discreto): testo e GeoJSON identici, a parte il numero di versione.
+- Dodici casi fissi (`data/bench_2026-12-29_5.5.json`): costi e margini invariati. Mirano → Santa Fosca (web) si aggancia a
+  GOLDRAKE One invece di Tambre, Chioggia → Ravenna passa da link visti almeno 7 volte invece di 2.
+- Brunico cambia un sito nuovo, ma per la mappa scaricata nel frattempo: con la regola vecchia il risultato è lo stesso. La
+  coppia di repeater più vicina ora arriva a IT-BZ-Versciaco-Mirko e sposta la fascia. È la fragilità di P2.4.
+- 24 collegamenti del Nord-Est: 23 catene identiche, cambia Chioggia → Ravenna. 267 test passano.
