@@ -1567,3 +1567,12 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
   tutte le ricerche costava molto di più, senza altri vantaggi.
 - Tredici casi fissi (`data/bench_2026-12-29_5.7.json`) e scenari Santa Fosca: nessun'altra catena cambia. 273 test passano.
 - GCP aggiornato alla 5.6 (PR #36).
+
+### 2026-12-29: i calcoli sopravvivono a un riavvio
+
+- All'avvio la web app rimette in coda i calcoli rimasti in attesa, nell'ordine originale. Quello che era in corso riparte
+  per primo, una volta sola; alla seconda interruzione va in errore.
+- Un calcolo viene fermato con tutti i suoi processi dopo 30 minuti (`MCPLAN_JOB_TIMEOUT_S`), come già su GCP. Il più lungo
+  nello storico di casa è durato 214 s.
+- La pagina mostra quanti calcoli ci sono prima del proprio: prima contava anche quelli arrivati dopo.
+- Provato in un container separato: arresto normale, kill e tempo scaduto. 275 test passano. Il motore resta alla 5.7.

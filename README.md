@@ -469,6 +469,7 @@ cache/, out/       dati scaricati e risultati (non versionati)
 - [PLAN.md](PLAN.md): piano originale, decisioni, diario delle fasi e risultati dettagliati.
 - [ROADMAP.md](ROADMAP.md): percorso verso una web application affidabile, con i gate di ogni fase.
 - [MESHCORE_ITALIA.md](MESHCORE_ITALIA.md): misure delle prestazioni, priorità e verifiche per il passaggio alla VPS.
+- [ANONYMOUS_ACCESS_PLAN.md](ANONYMOUS_ACCESS_PLAN.md): progetto dell'accesso senza account per la VPS.
 - [LONG_RANGE_PLAN.md](LONG_RANGE_PLAN.md): piano per i collegamenti a lunga distanza (motori 4.0-4.2).
 - [infra/README.md](infra/README.md): servizio su Google Cloud, tappa per tappa, e operazioni.
 - [FIELD_TEST_PROTOCOL.md](FIELD_TEST_PROTOCOL.md): protocollo di misura sul campo, positivi e negativi.

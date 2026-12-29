@@ -19,6 +19,9 @@ from . import jobs
 
 CLOUD_JOB = os.environ.get("MCPLAN_CLOUD_JOB", "")
 INTERRUPTED = "interrotto da un riavvio del servizio"
+# Longest a calculation may take on this machine, the same as the Cloud Run job (infra/modules/planner/job.tf)
+TIMEOUT_S = float(os.environ.get("MCPLAN_JOB_TIMEOUT_S", 1800))
+MAX_RESTARTS = 1            # a calculation that brings the service down must not do it for ever
 
 
 class LaunchError(RuntimeError):
@@ -34,25 +37,51 @@ class Local:
         self.stopping = False
 
     def startup(self) -> None:
-        # the queue was in memory: what was waiting or running when the service stopped is lost
+        # the queue was in memory: fill it again, what was running first
+        found = []
         for p in jobs.JOBS.glob("*/state.json"):
             try:
-                if jobs.load(p.parent.name).get("status") in jobs.ACTIVE:
-                    jobs.save(p.parent.name, status="error", error=INTERRUPTED)
+                st = jobs.load(p.parent.name)
+                if st.get("status") in jobs.ACTIVE:
+                    found.append((st["status"] != "running", st.get("created") or "", p.parent.name, st))
             except (OSError, ValueError, jobs.NotFound):
                 pass
+        for waiting, _, jid, st in sorted(found, key=lambda f: f[:3]):
+            try:
+                if not waiting:
+                    restarts = st.get("restarts", 0)
+                    if restarts >= MAX_RESTARTS:
+                        jobs.save(jid, status="error", error=INTERRUPTED)
+                        continue
+                    jobs.save(jid, status="queued", restarts=restarts + 1)
+                self.q.put(jid)
+            except OSError:
+                traceback.print_exc()
         threading.Thread(target=self._loop, daemon=True).start()
 
     def shutdown(self) -> None:
         self.stopping = True
         if self.proc and self.proc.poll() is None:
-            os.killpg(self.proc.pid, signal.SIGTERM)        # the calculation and its worker processes
+            self._kill()
 
     def start(self, jid: str) -> None:
         self.q.put(jid)
 
-    def waiting(self) -> int:
-        return self.q.qsize()
+    def _kill(self) -> None:
+        """Stop the calculation and its worker processes. Not SIGTERM: the calculation would write that it
+        failed, and startup() would not put it back in the queue."""
+        try:
+            os.killpg(self.proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    def ahead(self, jid: str) -> int:
+        """Calculations that end before this one starts."""
+        with self.q.mutex:
+            queued = list(self.q.queue)
+        if jid not in queued:
+            return 0
+        return queued.index(jid) + (self.proc is not None and self.proc.poll() is None)
 
     def refresh(self, st: dict) -> dict:
         return st                                           # _loop sees the process end
@@ -66,10 +95,25 @@ class Local:
                 traceback.print_exc()
 
     def run(self, jid: str) -> None:
+        if self.stopping:
+            return
         self.proc = subprocess.Popen([sys.executable, "-m", "mcplan.jobs", jid], cwd=jobs.ROOT,
                                      start_new_session=True)
-        code = self.proc.wait()
-        if jobs.load(jid).get("status") in jobs.ACTIVE:     # it died without a word
+        if self.stopping:                                   # shutdown() may have come before the process
+            self._kill()
+        try:
+            code, late = self.proc.wait(TIMEOUT_S), False
+        except subprocess.TimeoutExpired:
+            late = True
+        self._kill()                                        # also the workers a dead calculation leaves behind
+        self.proc.wait()
+        if self.stopping:
+            return                                          # startup() will find it unfinished
+        if jobs.load(jid).get("status") not in jobs.ACTIVE:
+            return
+        if late:
+            jobs.save(jid, status="error", error=f"calcolo fermato: ha superato il tempo massimo di {TIMEOUT_S / 60:.0f} minuti")
+        else:                                               # it died without a word
             why = "probabilmente per memoria insufficiente" if code == -signal.SIGKILL else f"codice {code}"
             jobs.save(jid, status="error", error=f"il calcolo si è interrotto ({why})")
 
@@ -115,7 +159,7 @@ class CloudRun:
         if "/executions/" in name:
             (jobs.folder(jid) / "execution.txt").write_text(name)
 
-    def waiting(self) -> int:
+    def ahead(self, jid: str) -> int:
         return 0
 
     def refresh(self, st: dict) -> dict:
