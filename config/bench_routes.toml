@@ -1,0 +1,122 @@
+# 24 routes in the area heard by the bot, to compare rules on more than the fixed cases of bench.toml.
+# Town centres only. Same format as bench.toml.
+
+[Mirano-Agordo]
+source = { lat = 45.489, lon = 12.117 }
+lat = 46.282
+lon = 12.034
+
+[Mirano-Asiago]
+source = { lat = 45.489, lon = 12.117 }
+lat = 45.876
+lon = 11.51
+
+[Mirano-Auronzo]
+source = { lat = 45.489, lon = 12.117 }
+lat = 46.552
+lon = 12.443
+
+[Belluno-Sappada]
+source = { lat = 46.14, lon = 12.216 }
+lat = 46.567
+lon = 12.684
+
+[Bologna-Rimini]
+source = { lat = 44.494, lon = 11.343 }
+lat = 44.06
+lon = 12.566
+
+[Mirano-Bologna]
+source = { lat = 45.489, lon = 12.117 }
+lat = 44.494
+lon = 11.343
+
+[Chioggia-Ravenna]
+source = { lat = 45.219, lon = 12.279 }
+lat = 44.416
+lon = 12.2
+
+[Feltre-Trento]
+source = { lat = 46.019, lon = 11.907 }
+lat = 46.067
+lon = 11.121
+
+[Gorizia-Tolmezzo]
+source = { lat = 45.941, lon = 13.622 }
+lat = 46.405
+lon = 13.015
+
+[Maniago-Longarone]
+source = { lat = 46.17, lon = 12.708 }
+lat = 46.267
+lon = 12.3
+
+[Padova-Asiago]
+source = { lat = 45.407, lon = 11.876 }
+lat = 45.876
+lon = 11.51
+
+[Mirano-Predazzo]
+source = { lat = 45.489, lon = 12.117 }
+lat = 46.312
+lon = 11.602
+
+[Mirano-Ravenna]
+source = { lat = 45.489, lon = 12.117 }
+lat = 44.416
+lon = 12.2
+
+[Rovigo-Bologna]
+source = { lat = 45.07, lon = 11.79 }
+lat = 44.494
+lon = 11.343
+
+[Mirano-Sappada]
+source = { lat = 45.489, lon = 12.117 }
+lat = 46.567
+lon = 12.684
+
+[Schio-Predazzo]
+source = { lat = 45.713, lon = 11.357 }
+lat = 46.312
+lon = 11.602
+
+[Mirano-Tarvisio]
+source = { lat = 45.489, lon = 12.117 }
+lat = 46.505
+lon = 13.578
+
+[Mirano-Tolmezzo]
+source = { lat = 45.489, lon = 12.117 }
+lat = 46.405
+lon = 13.015
+
+[Mirano-Trento]
+source = { lat = 45.489, lon = 12.117 }
+lat = 46.067
+lon = 11.121
+
+[Treviso-Auronzo]
+source = { lat = 45.666, lon = 12.243 }
+lat = 46.552
+lon = 12.443
+
+[Mirano-Trieste]
+source = { lat = 45.489, lon = 12.117 }
+lat = 45.65
+lon = 13.77
+
+[Udine-Tarvisio]
+source = { lat = 46.063, lon = 13.235 }
+lat = 46.505
+lon = 13.578
+
+[Verona-Trento]
+source = { lat = 45.438, lon = 10.992 }
+lat = 46.067
+lon = 11.121
+
+[Mirano-Verona]
+source = { lat = 45.489, lon = 12.117 }
+lat = 45.438
+lon = 10.992

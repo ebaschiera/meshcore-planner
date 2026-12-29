@@ -1599,3 +1599,13 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
   link con WPT-IRK Mestre a −38 dB, visto 10 volte in un solo verso. Chioggia → Ravenna passa per Mirano → Hathor a −26 dB, visto 7
   volte in un solo verso.
 - Aperto: nella graduatoria questi link contano ancora 10 dB. Cambiarlo richiede una nuova versione del motore.
+
+### 2026-12-29: misura di una regola più severa per i link osservati
+
+- Provate tre regole che tolgono la qualifica di "osservato" ai link in contrasto con il modello, su 24 collegamenti
+  (`config/bench_routes.toml`) e 13 casi fissi. Dati in `data/observed_rules_2026-12-29.json`. Nessuna è attiva: motore 5.7.
+- Oggi la prima catena usa link osservati sotto 0 dB in 9 collegamenti su 24.
+- Con le tre regole cambia la prima catena in 3 collegamenti su 24. Chioggia → Ravenna resta senza catena: il suo unico passaggio è
+  Mirano → Hathor, −26 dB, visto 7 volte in un solo verso. Mirano → Ravenna non risulta più collegata senza salti deboli.
+- Mirano → Santa Fosca cambia aggancio, con gli stessi siti nuovi, lo stesso costo e lo stesso margine (16,6 dB).
+- Alternativa da misurare: tenere questi link, ma contarli come salti deboli.
