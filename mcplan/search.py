@@ -628,6 +628,25 @@ def observed_keys(endpoints, problems: list | None = None, min_count: int = OBSE
     return set(pairs) | {k for p in pairs if (k := renamed(p))}
 
 
+# A link seen in one direction only does not count as observed when the model puts it below this. 30% of the
+# links seen one way are below 0 dB, 13% of those seen both ways: a rare long opening, or packets given
+# to the wrong repeater (Mirano - Hathor, 96 km at -26 dB: 3 of its 4 packets came in one night, and 3 traces
+# got no answer). How many different days a link was seen on does not tell them apart (PLAN.md, 2026-12-29)
+ONE_WAY_MIN_DB = -10.0
+
+
+def credible_pairs(obs: set, sightings: dict, nodes, min_db: float = ONE_WAY_MIN_DB, workers: int = 4) -> set:
+    """``obs`` without the pairs of ``nodes`` seen in one direction only and predicted below ``min_db``."""
+    by_key = {n.key: n for n in nodes}
+    check = []
+    for p in obs:
+        a, b = (by_key.get(k) for k in sorted(p))
+        if a and b and sightings.get(p, {}).get("dirs") == 1 and _km(a, b) > 0:
+            check.append((a, b))
+    margins = compute_links(check, workers, reject_below=min_db)
+    return obs - {frozenset((a.key, b.key)) for a, b in check if margins[(a.key, b.key)].margin < min_db}
+
+
 def _companion(n) -> bool:
     """A departure or arrival that is not a repeater: its links are the user's, not the network's."""
     return endpoint_kind(n) in ("companion", "point")
@@ -1488,6 +1507,10 @@ def _run(cfg_path, top: int, workers: int, log):
                         int(rule.get("min_count", OBSERVED_MIN_COUNT)), rule.get("max_age_days"), sightings)
     for text, reason in problems:
         print(f"ATTENZIONE: {text} [{reason}]")
+    seen_enough = obs
+    obs = credible_pairs(obs, sightings, alln, float(rule.get("one_way_min_db", ONE_WAY_MIN_DB)), workers)
+    if len(obs) < len(seen_enough):
+        print(f"link visti dal bot in un solo verso e molto sotto la previsione, non contati: {len(seen_enough) - len(obs)}")
     L: dict = {}
 
     def source_pair_ok(a, b):
@@ -1570,7 +1593,7 @@ def _run(cfg_path, top: int, workers: int, log):
         for reach in (n.info.get("reach"), n.info.get("reach_b")):
             if reach and (seen := sightings.get(frozenset((n.key, reach.get("via"))))):
                 reach["seen"] = seen
-    coverage = {"covered": covered, "solid": solid, "searched": search, "observed": obs, "sightings": sightings,
+    coverage = {"covered": covered, "solid": solid, "searched": search, "observed": obs, "seen_enough": seen_enough, "sightings": sightings,
                 "network": len(backbone) - explicit_source, "bnet": bnet,
                 "warnings": [text for text, _ in problems],
                 "gap": {"a": ga.name, "b": gb.name, "km": round(_km(ga, gb), 1)}}

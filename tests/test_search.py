@@ -1789,3 +1789,44 @@ def test_more_existing_repeaters_can_save_a_new_node(monkeypatch):
 def test_an_explicit_relay_limit_is_respected(monkeypatch):
     chains, short, long = _long_way_run(monkeypatch, max_relays=5)
     assert chains[0] == short and long not in chains
+
+
+def test_a_link_seen_one_way_and_far_below_the_model_is_not_observed(monkeypatch):
+    from types import SimpleNamespace
+    from mcplan import search
+
+    model = {"b": -26, "c": -9, "d": -30, "e": 12}
+    nodes = [search.Node(key=k, name=k, lat=45 + i / 10, lon=12, role="backbone", station=None, info={})
+             for i, k in enumerate("abcde")]
+    asked = []
+
+    def links(pairs, workers=4, reject_below=None):
+        asked.extend(pairs)
+        return {(a.key, b.key): SimpleNamespace(margin=model[b.key]) for a, b in pairs}
+
+    monkeypatch.setattr(search, "compute_links", links)
+    pair = lambda k: frozenset(("a", k))  # noqa: E731
+    obs = {pair(k) for k in "bcdez"}                            # z: not among the nodes, left alone
+    seen = {pair(k): {"n": 50, "dirs": 2 if k == "d" else 1, "last": ""} for k in "bcdez"}
+    assert search.credible_pairs(obs, seen, nodes) == obs - {pair("b")}
+    assert {b.key for _, b in asked} == {"b", "c", "e"}          # seen both ways: it worked, whatever the model says
+    assert search.credible_pairs(obs, seen, nodes, min_db=-999) == obs
+
+
+def test_the_search_does_not_cross_a_link_seen_one_way_that_the_model_excludes(monkeypatch):
+    from mcplan import search
+
+    reps = [_rep("e1e1e1e1", "e1e1e1e1", 12.15), _rep("e2e2e2e2", "e2e2e2e2", 12.4)]
+    links = {frozenset(("source", "e1e1e1e1")): 20, frozenset(("e1e1e1e1", "e2e2e2e2")): -26,
+             frozenset(("e2e2e2e2", "target")): 20}
+    _fake_network(monkeypatch, reps, links, sites=[])
+    cfg = _two_point_cfg()
+    cfg["target"].update(lon=12.48, hardware="companion")
+    pair = frozenset(("e1e1e1e1", "e2e2e2e2"))
+    for dirs, found in ((2, True), (1, False)):
+        def observed(problems=None, min_count=3, max_age_days=None, sightings=None):
+            if sightings is not None:
+                sightings[pair] = {"n": 7, "dirs": dirs, "last": "2026-12-26"}
+            return {pair}
+        monkeypatch.setattr(search, "observed_pairs", observed)
+        assert bool(search.run(cfg, log=lambda _: None)[0]) is found
