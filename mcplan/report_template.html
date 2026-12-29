@@ -113,6 +113,7 @@ table { border-collapse: collapse; font: 12px var(--f-mono); font-variant-numeri
 th, td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap }
 th:first-child, td:first-child { text-align: left; font-family: var(--f-body) }
 thead th { color: var(--muted); font-weight: 500 }
+.warnbox { border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 4px; padding: 10px 14px }
 td.z { color: var(--muted) } td.h1 { color: var(--warn) } td.h2 { color: var(--bad); font-weight: 600 }
 .ok-t { color: var(--ok); font-weight: 600 } .z-t { color: var(--muted) } .h1-t { color: var(--warn); font-weight: 600 } .h2-t { color: var(--bad); font-weight: 600 }
 .solar-sum { margin: 0; padding-left: 1.1em; display: grid; gap: 3px; font-size: .9rem }
@@ -319,13 +320,31 @@ function reachPath(n) {            // [n, via, via-of-via, ..., proven node]
 function seenText(s) {             // what the bot saw of a link between two repeaters
   return s ? `vista ${s.n} ${s.n === 1 ? "volta" : "volte"}, ${s.dirs === 2 ? "nei due versi" : "in un solo verso"}, l’ultima il ${s.last}` : "";
 }
+// a link seen by the bot that the model excludes: it worked, or it was given to the wrong repeater
+const impossible = m => m != null && m < 0;
+const doubtText = (m, s) => `<b class="h1-t">Da verificare</b>: secondo il modello non dovrebbe chiudersi (margine previsto ${num(m)} dB)${s?.dirs === 1 ? ", e il verso opposto non è mai stato visto" : ""}`;
+const seenDoubt = r => impossible(r.model) ? `. ${doubtText(r.model, r.seen)}` : r.model != null ? ` · margine previsto ${num(r.model)} dB` : "";
+function misplacedHTML(keys) {     // repeaters whose observed links are nearly all impossible for the model
+  return [...new Set(keys)].filter(k => D.misplaced?.[k]).map(k => {
+    const m = D.misplaced[k];
+    return `<p class="warnbox"><b>${esc(nm(k))}</b>: la posizione sulla mappa è dubbia. Secondo il modello ${m.bad} dei suoi ${m.of} collegamenti visti dal bot non dovrebbero funzionare da lì. Prima di contarci, chiedi al gestore dove si trova e a che altezza.</p>`;
+  }).join("");
+}
+function doubtsHTML(c, hook) {     // on top of the chain: its observed links that the model excludes
+  const out = c.hops.filter(h => h.observed && impossible(h.margin)).map(h => [nm(h.from), nm(h.to), h.margin]);
+  for (const n of reachPath(hook)) if (impossible(n.reach?.model)) out.push([short(n.reach.via_name), nm(n.key), n.reach.model]);
+  for (const k of c.nodes) if (D.sites[k].reachB) for (const n of reachPathB(D.sites[k]))
+    if (impossible(n.reachB?.model)) out.push([nm(n.key), short(n.reachB.via_name), n.reachB.model]);
+  const rows = [...new Set(out.map(([a, b, m]) => `<li>${esc(a)} → ${esc(b)}: margine previsto <span class="num">${num(m)} dB</span></li>`))];
+  return rows.length ? `<div class="warnbox"><b>Da verificare prima di installare.</b> Il bot ha visto funzionare ${rows.length === 1 ? "questa tratta fra repeater esistenti, ma secondo il modello non dovrebbe funzionare" : "queste tratte fra repeater esistenti, ma secondo il modello non dovrebbero funzionare"}. I pacchetti possono essere stati attribuiti al repeater sbagliato, o un repeater può trovarsi altrove. Prova un trace.<ul>${rows.join("")}</ul></div>` : "";
+}
 const fewSeen = s => s ? ` · dal bot ${seenText(s)}: troppo poco per contarci` : "";
 function reachStep(n) {            // one line: how n is tied to the previous node towards the network
   const r = n.reach;
   if (n.role === "existing") return D.source ? "repeater attivo non raggiunto dalla partenza: utilizzabile come relay" : "repeater attivo: collegamento da verificare";
   if (!r) return n.role === "dormant" ? "dormiente: usato solo come relay, collegamento da verificare" : "collegamento non registrato";
   if (r.how === "proven") return "verificato: " + (r.src?.length ? r.src.map(x => SRC[x] || x).join(" e ") : "nodo di partenza");
-  if (r.how === "observed") return `tratta con ${esc(r.via_name)} vista dal bot · <span class="num">${r.km} km</span>${r.seen ? ` · ${seenText(r.seen)}` : ""}`;
+  if (r.how === "observed") return `tratta con ${esc(r.via_name)} vista dal bot · <span class="num">${r.km} km</span>${r.seen ? ` · ${seenText(r.seen)}` : ""}${seenDoubt(r)}`;
   return `tratta ${r.endpoint ? "" : "solo "}prevista con ${esc(r.via_name)} · <span class="num">${r.km} km, margine ${num(r.margin)} dB</span> (${VERD[r.verdict]?.[1] ?? r.verdict})${fewSeen(r.seen)}`;
 }
 function reachSummary(n) {
@@ -349,7 +368,7 @@ function reachPathB(n) {           // [n, via, ..., arrival]
 function reachStepB(n) {
   const r = n.reachB;
   if (!r) return "arrivo";
-  if (r.how === "observed") return `tratta con ${esc(r.via_name)} vista dal bot · <span class="num">${r.km} km</span>${r.seen ? ` · ${seenText(r.seen)}` : ""}`;
+  if (r.how === "observed") return `tratta con ${esc(r.via_name)} vista dal bot · <span class="num">${r.km} km</span>${r.seen ? ` · ${seenText(r.seen)}` : ""}${seenDoubt(r)}`;
   return `tratta ${r.endpoint ? "" : "solo "}prevista verso ${esc(r.via_name)} · <span class="num">${r.km} km, margine ${num(r.margin)} dB</span> (${VERD[r.verdict]?.[1] ?? r.verdict})${fewSeen(r.seen)}`;
 }
 function reachBHTML(n) {
@@ -579,11 +598,13 @@ function renderDetail(c) {
       <tbody>${c.altHooks.map(a => `<tr><td>${esc(short(a.name))}</td><td class="num">${a.km} km</td><td class="num">${a.margin} dB</td><td class="num">${a.botPaths}</td></tr>`).join("")}</tbody></table></div>` : ""}
     ${predicted ? `<p class="muted" style="font-size:.82rem">Le tratte “solo previste” fra repeater esistenti non sono confermate dal bot. Prima di contarci, verificarle: vicini del repeater d’aggancio, oppure un trace ${NET_FROM}.</p>` : ""}
   </div>`;
-  $("#detail").innerHTML = reachBox + `<h2>Tratte della catena ${c.rank}</h2>` + c.hops.map(h => `
+  const path = [...reachPath(hook).map(n => n.key), ...c.nodes, ...c.nodes.flatMap(k => D.sites[k].reachB ? reachPathB(D.sites[k]).map(n => n.key) : [])];
+  $("#detail").innerHTML = misplacedHTML(path) + doubtsHTML(c, hook) + reachBox + `<h2>Tratte della catena ${c.rank}</h2>` + c.hops.map(h => `
     <div class="hop">
       <div class="hop-head"><h3>${esc(nm(h.from))} → ${esc(nm(h.to))}</h3>
-        <span>${h.observed ? '<span class="pill ok" title="Due repeater visti adiacenti nei percorsi reali dei pacchetti: la tratta ha funzionato, qualunque sia la previsione">osservata dal bot</span>' : pill(h.verdict)} <span class="mono">${h.km} km · margine ${h.observed ? "previsto " : ""}${num(h.margin)} dB · <span title="Spazio libero sopra il terreno nel punto più critico, rispetto al raggio della prima zona di Fresnel">Fresnel ${num(Math.round(h.f1 * 100))}%</span></span></span></div>
+        <span>${h.observed && impossible(h.margin) ? '<span class="pill warn" title="Vista dal bot, ma secondo il modello non dovrebbe funzionare">osservata, da verificare</span>' : h.observed ? '<span class="pill ok" title="Due repeater visti adiacenti nei percorsi reali dei pacchetti: la tratta ha funzionato, qualunque sia la previsione">osservata dal bot</span>' : pill(h.verdict)} <span class="mono">${h.km} km · margine ${h.observed ? "previsto " : ""}${num(h.margin)} dB · <span title="Spazio libero sopra il terreno nel punto più critico, rispetto al raggio della prima zona di Fresnel">Fresnel ${num(Math.round(h.f1 * 100))}%</span></span></span></div>
       ${h.seen ? `<p class="muted" style="font-size:.82rem">Dal bot ${seenText(h.seen)}${h.observed ? "" : ": troppo poco per considerarla osservata, vale la previsione"}.</p>` : ""}
+      ${h.observed && impossible(h.margin) ? `<p style="font-size:.88rem">${doubtText(h.margin, h.seen)}. Nella graduatoria conta ${num(D.minMargin)} dB, perché il bot l’ha vista funzionare.</p>` : ""}
       ${profileSVG(h.profile, nm(h.from), nm(h.to))}
       <details><summary class="muted">Dettagli radio e provenienza degli input</summary>
         <ul style="font-size:.82rem">

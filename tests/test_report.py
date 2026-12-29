@@ -122,3 +122,56 @@ def test_tree_share_reads_the_window_of_the_site_tile(monkeypatch):
                         lambda box, lat, lon, r: seen.append((box, r)) or (30, 0.4))
     assert candidates.tree_share(46.10125, 12.48016, 100) == 0.4
     assert seen == [(candidates._landcover_box((46.0, 12.25, 46.25, 12.5)), 100)]
+
+
+# ---------- observed links the model excludes ----------
+def _doubts_network(monkeypatch, margins):
+    """A hub with one observed link per margin, and what the model says of each."""
+    from types import SimpleNamespace
+    from mcplan import doubts, observed, search
+
+    hub = search.Node(key="aaaaaaaa", name="Hub", lat=45.0, lon=12.0, role="backbone", station=None, info={})
+    rows = [{"a": {"public_key": "aaaaaaaa" * 8, "adv_lat": 45.0, "adv_lon": 12.0},
+             "b": {"public_key": f"bbbbbb{i:02d}" * 8, "adv_name": f"N{i}", "adv_lat": 45.1, "adv_lon": 12.0 + i / 10},
+             "km": 10.0} for i in range(len(margins))]
+    monkeypatch.setattr(observed, "edges", lambda: (rows, {}))
+    monkeypatch.setattr(search, "_station", lambda *a, **k: None)
+    model = {f"bbbbbb{i:02d}": m for i, m in enumerate(margins)}
+    monkeypatch.setattr(search, "_analyze_pair", lambda p: (p[0].key, p[1].key, SimpleNamespace(
+        margin=model.get(p[0].key, model.get(p[1].key)))))
+    seen = {frozenset(("aaaaaaaa", k)) for k in model}
+    return doubts, hub, seen, search
+
+
+def test_a_repeater_whose_observed_links_are_impossible_is_likely_misplaced(monkeypatch):
+    doubts, hub, seen, _ = _doubts_network(monkeypatch, [-20, -5, -3, -1, 12])
+    margins, wrong = doubts.check([hub], seen, {})
+    assert wrong == {"aaaaaaaa": {"bad": 4, "of": 5}} and margins[frozenset(("aaaaaaaa", "bbbbbb00"))] == -20
+    seen.discard(frozenset(("aaaaaaaa", "bbbbbb00")))           # too few links left to say so
+    assert doubts.check([hub], seen, {})[1] == {}
+    doubts, hub, seen, _ = _doubts_network(monkeypatch, [-20, -5, -3, 11, 12])
+    assert doubts.check([hub], seen, {})[1] == {}
+
+
+def test_observed_links_of_a_path_get_the_model_margin(monkeypatch):
+    doubts, hub, seen, search = _doubts_network(monkeypatch, [-7.04])
+    n = search.Node(key="bbbbbb00", name="N0", lat=45.1, lon=12.0, role="backbone", station=None,
+                    info={"reach": {"how": "observed", "via": "aaaaaaaa"}})
+    by_key = {x.key: x for x in (hub, n)}
+    assert doubts.annotate([[n]], by_key, seen, {}) == {}
+    assert n.info["reach"]["model"] == -7.0 and n.info["reach"]["modelVerdict"] == "no"
+    n.info["reach"] = {"how": "predicted", "via": "aaaaaaaa"}      # only observed links are checked
+    doubts.annotate([[n]], by_key, seen, {})
+    assert "model" not in n.info["reach"]
+
+
+def test_a_failed_check_of_the_observed_links_keeps_the_report(monkeypatch):
+    doubts, hub, seen, _ = _doubts_network(monkeypatch, [5])
+    from mcplan import observed
+
+    def broken():
+        raise OSError("db")
+
+    monkeypatch.setattr(observed, "edges", broken)
+    log = []
+    assert doubts.annotate([[hub]], {hub.key: hub}, seen, {}, log.append) == {} and "OSError" in log[0]
