@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import ENGINE_VERSION, candidates, dem, landcover
+from . import ENGINE_VERSION, candidates, dem, doubts, landcover
 from . import nodes as nodes_mod
 from . import search as search_mod
 from . import solar as solar_mod
@@ -403,6 +403,8 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
                        "antennaScenarios": _antenna_scenarios(ch, hops, new_hw["ant_dbi"], observed=seen,
                                                               observed_floor=min_margin_db),
                        "uncertaintyScenarios": uncertainty})
+    shown = [best[i][2] for i in search_mod.shown_indices(best, top, alt)]
+    misplaced = doubts.annotate(shown, by_key, observed, cfg["hardware"]["existing"], log) if observed else {}
     # solar for new sites: the first chain, then the alternatives, then the others; + target
     order = []
     for c in sorted(chains, key=lambda c: (c["rank"] > 1 and not c["tags"], c["rank"])):
@@ -470,7 +472,7 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
             "endpoints": {"source": search_mod.endpoint_kind(src_node),
                           "target": search_mod.endpoint_kind(target)},
             "chains": chains, "alternatives": _alternatives_json(best, alt), "sites": sites, "existing": existing, "solar": solar,
-            "solarMissing": solar_missing, "radio": radio,
+            "misplaced": misplaced, "solarMissing": solar_missing, "radio": radio,
             "isolated": [_node_json(n) for n in dropped],
             "img": img, "bounds": bounds,
             "stats": {"new_candidates": len(new), "backbone": coverage["network"],

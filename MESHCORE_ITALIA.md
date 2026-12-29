@@ -286,14 +286,14 @@ anche per preparare i dati OSM. Il costo dipende molto dalla distanza residua tr
   catene con meno nodi. Confrontare con la ricerca a 30 km e con casi fino a 45 km.
   Misurare risparmio, vincitrici perse e alternative escluse prima di scegliere la regola
   di arresto. Mostrare sulla mappa la fascia realmente esplorata oltre al cerchio iniziale.
-- [ ] **P0.3 · Qualità dei link osservati.** Portare conteggi, direzioni e ultima ricezione
+- [x] **P0.3 · Qualità dei link osservati.** Portare conteggi, direzioni e ultima ricezione
   da [observed.edges](mcplan/observed.py#L66) fino a [search.observed_pairs](mcplan/search.py#L583)
   e al report. Distinguere osservazioni ripetute bidirezionali, unidirezionali, sporadiche o
   vecchie, sole previsioni e dati discordanti. Tenere separati margine fisico e valore usato
   in graduatoria. Fino al motore 5.4 una sola osservazione bastava a portare il margine di un link ad almeno 10 dB.
   Dal motore 5.5 servono almeno 3 osservazioni ([misure](#link-osservati-quante-osservazioni-servono)) e il
-  report mostra conteggi, versi e ultima ricezione. Restano da segnalare i link osservati che il modello
-  ritiene impossibili e da distinguere quelli visti in un solo verso.
+  report mostra conteggi, versi e ultima ricezione. Dal 2026-12-29 il report segnala i link osservati
+  che il modello mette sotto 0 dB, il verso mai visto e i repeater con posizione dubbia sulla mappa.
   Partire da numero di osservazioni ed età: il verso mancante è un indizio debole, perché il bot
   scarta i duplicati del flood. Verificare con test una singola ricezione, un verso mancante e un link storico.
 - [ ] **P0.4 · Identità anonima e proprietà.** [Progetto](ANONYMOUS_ACCESS_PLAN.md) approvato il 2026-12-29; codice fatto, da collaudare sulla VPS. Separare in [auth.py](mcplan/auth.py)
@@ -524,3 +524,4 @@ sono ipotesi di lavoro da rivedere dopo P0.1 sulla macchina di destinazione.
 | 2026-12-29 | P0.4, P0.6, P1.3 | Scritto il progetto dell'accesso anonimo, con riaccodamento e durata massima dei calcoli. Approvato: dati tenuti 365 giorni. | [Progetto](ANONYMOUS_ACCESS_PLAN.md) |
 | 2026-12-29 | P1.3 | Riaccodamento al riavvio e durata massima di 30 minuti, provati in un container separato con arresto, kill e tempo scaduto. | [Progetto](ANONYMOUS_ACCESS_PLAN.md#calcoli-riavvio-e-durata-massima) |
 | 2026-12-29 | P0.4, P0.6 | Modalità anonima con cookie, limiti per IP e per servizio, cancellazione alla scadenza. Provata con due browser isolati; attiva solo con `MCPLAN_ACCESS=anonymous`. | [Progetto](ANONYMOUS_ACCESS_PLAN.md) |
+| 2026-12-29 | P0.3 | Avvisi nel report sui link osservati sotto 0 dB e sui repeater forse fuori posto. Le catene non cambiano. | [Diario](PLAN.md) |

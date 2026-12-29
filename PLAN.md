@@ -1587,3 +1587,15 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
   con più di 60 giorni.
 - Provato in un container separato con due profili Chromium isolati: calcolo, download, link, eliminazione. Un IP falsificato
   in `X-Forwarded-For` non aggira il limite. 298 test passano. Il motore resta alla 5.7.
+
+### 2026-12-29: avvisi sui link osservati che il modello esclude
+
+- Il report segnala in cima alla catena i link visti dal bot con margine previsto sotto 0 dB (`mcplan/doubts.py`), e i repeater
+  con almeno 5 link osservati di cui il 70% sotto 0 dB: probabilmente non sono dove dice la mappa. Solo avvisi: motore 5.7,
+  stesse catene, 0,1-0,3 s in più per report.
+- Fra i 556 link visti almeno 3 volte sono sotto 0 dB il 30% di quelli in un solo verso (99 su 326) e il 13% di quelli nei due
+  versi (30 su 230). Il verso mancante è quindi un indizio più forte di quanto si pensasse.
+- Casi trovati: QDP RPT 2 S.Gallo ha 19 link su 21 sotto 0 dB. Mirano → Santa Fosca (calcolo web) si aggancia a GOLDRAKE One tramite un
+  link con WPT-IRK Mestre a −38 dB, visto 10 volte in un solo verso. Chioggia → Ravenna passa per Mirano → Hathor a −26 dB, visto 7
+  volte in un solo verso.
+- Aperto: nella graduatoria questi link contano ancora 10 dB. Cambiarlo richiede una nuova versione del motore.
