@@ -1510,3 +1510,16 @@ cinque link visti da Mirano, compreso QDP RPT 1 Cesen a 46,7 km, e lo contava co
 - Scenari Santa Fosca (normale e discreto): identici, a parte il numero di versione. 260 test passano.
 - Da fare con il repeater sul tetto (circa 6 m): confronto dei vicini e degli SNR prima e dopo. A 1,5 m i link visti sono
   validi, quelli non visti non dimostrano nulla.
+
+### 2026-12-29: misure ripetibili della ricerca (P0.1 ridotto)
+
+Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
+
+- `python -m mcplan.bench`: otto casi fissi (`config/bench.toml`), ognuno in un processo suo. Misura coppie, siti, tempo,
+  memoria di picco e catena, e confronta con una misura salvata avvisando se mappa o link osservati sono cambiati.
+- Riferimento in `data/bench_2026-12-29.json`, corridoio di 15 e 30 km, 4 processi radio. A 30 km: Santa Fosca 21,1 s,
+  Brunico 29,9 s, Innsbruck 75,5 s. Memoria al massimo 0,77 GB a dati pronti.
+- Con 15 km Santa Fosca, Brunico e Ferrara mantengono costo e margine. Mantova → Cremona passa da costo 5 a 7, Cremona →
+  Alessandria da 2 a 5 e Sospirolo → Innsbruck non trova più nulla (a 30 km 4 nodi nuovi, 15,5 dB). Il raggio
+  iniziale resta 30 km: per restringerlo serve una regola che allarghi anche quando la catena trovata è costosa.
+- 265 test passano.

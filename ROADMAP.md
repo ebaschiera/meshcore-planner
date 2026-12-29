@@ -1,5 +1,7 @@
 # MeshCore Planner — roadmap verso una web application affidabile
 
+Per le attività verso MeshCore Italia, vedi il [registro delle prestazioni e della migrazione VPS](MESHCORE_ITALIA.md).
+
 Questa roadmap separa tre livelli che non vanno confusi:
 
 1. **preselezione**: ridurre molti siti possibili a poche alternative sensate;

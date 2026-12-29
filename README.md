@@ -445,6 +445,7 @@ mcplan/
   launch.py        avvio di un calcolo: processo locale o Cloud Run Job
   auth.py          utente della web app: uno solo in casa, account Google dietro IAP
   watch.py         job giornaliero nel cloud: legge l'analyzer, controlla che i dati di casa siano recenti
+  bench.py         misure ripetibili della ricerca su casi fissi (config/bench.toml)
   calibrate.py     taratura su SNR e link osservati
   negatives.py     negativi deboli dal bot, capacità discriminante
   measurements.py  validazione delle misure sul campo
@@ -452,7 +453,8 @@ mcplan/
 scripts/           aggiornamento mensile dei dati locali e invio dei dati al cloud (cron), servizio della raccolta
 infra/             Terraform di Google Cloud: moduli in modules/, ambienti in envs/prod e envs/dev
 .github/workflows/ test e plan di Terraform su ogni pull request, immagine dopo il merge
-config/            scenari TOML e trasmettitori verificati (transmitters.toml), repeater spostati (moved_repeaters.toml)
+config/            scenari TOML e trasmettitori verificati (transmitters.toml), repeater spostati (moved_repeaters.toml),
+                   casi fissi delle misure (bench.toml)
 data/              misure e risultati di taratura versionati
 tests/             pytest (senza rete: le sorgenti esterne sono simulate)
 cache/, out/       dati scaricati e risultati (non versionati)
@@ -462,6 +464,7 @@ cache/, out/       dati scaricati e risultati (non versionati)
 
 - [PLAN.md](PLAN.md): piano originale, decisioni, diario delle fasi e risultati dettagliati.
 - [ROADMAP.md](ROADMAP.md): percorso verso una web application affidabile, con i gate di ogni fase.
+- [MESHCORE_ITALIA.md](MESHCORE_ITALIA.md): misure delle prestazioni, priorità e verifiche per il passaggio alla VPS.
 - [LONG_RANGE_PLAN.md](LONG_RANGE_PLAN.md): piano per i collegamenti a lunga distanza (motori 4.0-4.2).
 - [infra/README.md](infra/README.md): servizio su Google Cloud, tappa per tappa, e operazioni.
 - [FIELD_TEST_PROTOCOL.md](FIELD_TEST_PROTOCOL.md): protocollo di misura sul campo, positivi e negativi.

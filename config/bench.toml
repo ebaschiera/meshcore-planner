@@ -1,0 +1,51 @@
+# Fixed cases for `python -m mcplan.bench`: the parameters of a web calculation (webapp.JobParams).
+# Only public places: town centres, repeaters of the public map, the Santa Fosca scenario.
+
+[montagna]
+note = "Mirano → Santa Fosca, il caso di riferimento"
+source = { lat = 45.48926, lon = 12.11748 }
+lat = 46.44574
+lon = 12.06120
+
+[montagna_brunico]
+note = "Sospirolo → zona di Brunico: a 15 km cambia un sito"
+source = { lat = 46.14, lon = 12.07 }
+lat = 46.796
+lon = 11.936
+
+[collegata]
+note = "Sospirolo → Mestre: la rete esistente arriva già"
+source = { repeater = "221d7cc4", name = "IT-VEN-Sospirolo-L", lat = 46.1365, lon = 12.0851 }
+lat = 45.4935
+lon = 12.2430
+
+[pianura_ferrara]
+note = "Bassa padovana → Ferrara"
+source = { lat = 45.0706, lon = 11.7900 }
+lat = 44.838
+lon = 11.620
+
+[pianura_cremona]
+note = "Mantova → Cremona: servono molti nodi nuovi"
+source = { lat = 45.156, lon = 10.791 }
+lat = 45.133
+lon = 10.025
+
+[pianura_alessandria]
+note = "Cremona → Alessandria: relay esistenti e salti deboli"
+source = { lat = 45.133, lon = 10.025 }
+lat = 44.913
+lon = 8.615
+
+[nessuna]
+note = "Mantova → Cremona con un solo nodo nuovo: nessuna catena"
+source = { lat = 45.156, lon = 10.791 }
+lat = 45.133
+lon = 10.025
+max_new_nodes = 1
+
+[lunga_innsbruck]
+note = "Sospirolo → Innsbruck, 136 km"
+source = { repeater = "221d7cc4", name = "IT-VEN-Sospirolo-L", lat = 46.1365, lon = 12.0851 }
+lat = 47.2692
+lon = 11.4041
