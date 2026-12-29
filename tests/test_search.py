@@ -1716,3 +1716,50 @@ def test_sightings_tell_what_the_bot_saw_of_every_pair(monkeypatch):
     assert search.observed_keys([source], sightings=sightings) == set()     # seen once: the model decides
     assert sightings[frozenset(("source", "b" * 8))] == {"n": 1, "dirs": 1, "last": "2026-12-01"}
     assert search.observed_keys([source], min_count=1) == {frozenset(("a" * 8, "b" * 8)), frozenset(("source", "b" * 8))}
+
+
+def _corridor_run(monkeypatch, sites, links, **auto):
+    from mcplan import search
+
+    calls = _fake_network(monkeypatch, [_rep("a1a1a1a1", "A1", 12.05)],
+                          {frozenset(("source", "a1a1a1a1")): 25, **{frozenset(k): 20 for k in links}}, sites=sites)
+    seen = []
+    ribbon = search.ribbon
+    monkeypatch.setattr(search, "ribbon", lambda a, b, pad: seen.append(pad) or ribbon(a, b, pad))
+    cfg = _two_point_cfg()
+    cfg["target"].update(lon=12.48, hardware="companion")
+    cfg["gap"] = {"bbox": [45.9, 11.9, 46.1, 12.6], "auto": {"pad_km": 30, **auto}}
+    best, *_, (*_, coverage), _ = search.run(cfg, log=lambda _: None)
+    return best, seen, calls["sites"], coverage["corridor"]
+
+
+def test_narrow_corridor_is_kept_when_cheap_and_redundant(monkeypatch):
+    sites = [_site("n1", 46.0, 12.2), _site("n2", 46.02, 12.25)]
+    links = [("a1a1a1a1", "n1"), ("n1", "target"), ("a1a1a1a1", "n2"), ("n2", "target")]
+    best, pads, builds, corridor = _corridor_run(monkeypatch, sites, links, start_km=15)
+    assert best[0][0].new == 1 and pads == [15] and builds == 1 and corridor == {"km": 15, "max_km": 30}
+
+
+def test_corridor_widens_without_a_second_chain_or_any_chain(monkeypatch):
+    site = [_site("n1", 46.0, 12.2)]
+    best, pads, _, corridor = _corridor_run(monkeypatch, site, [("a1a1a1a1", "n1"), ("n1", "target")], start_km=15)
+    assert best and pads == [15, 30] and corridor == {"km": 30, "max_km": 30}
+    best, pads, _, _ = _corridor_run(monkeypatch, site, [], start_km=15)
+    assert not best and pads == [15, 30]
+
+
+def test_corridor_is_searched_once_without_a_narrower_start(monkeypatch):
+    for auto in ({}, {"start_km": 30}, {"start_km": 45}):
+        assert _corridor_run(monkeypatch, [], [], **auto)[1] == [30]
+
+
+def test_narrow_is_enough_only_up_to_two_nodes():
+    from types import SimpleNamespace as NS
+
+    from mcplan import search
+
+    pair, alone = NS(redundant=(0, 1)), NS(redundant=None)
+    assert search.narrow_is_enough(NS(cost=2.0), pair)
+    assert not search.narrow_is_enough(NS(cost=3.0), pair)
+    assert not search.narrow_is_enough(NS(cost=1.0), alone)
+    assert not search.narrow_is_enough(None, alone)

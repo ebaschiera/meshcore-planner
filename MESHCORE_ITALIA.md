@@ -147,6 +147,26 @@ Il costo somma i nodi nuovi e le penalità per i salti deboli solo previsti.
 - Innsbruck a 30 km, con parte dei dati da scaricare, ha richiesto 478 s: fuori dall'archivio OSM
   locale pesa più la preparazione della ricerca.
 
+### Corridoio adattivo: quando basta la fascia stretta
+
+Confronto a 10, 15, 20 e 30 km su 32 collegamenti (casi fissi e campione del Nord-Est) a rete fissata.
+In 26 servono siti nuovi.
+
+| Migliore catena entro 15 km | Collegamenti | Costo più basso entro 30 km |
+|---|---:|---:|
+| Costo 1 o 2 | 14 | 0 |
+| Costo 3 o più, o nessuna catena | 12 | 6 |
+
+Regola del motore 5.6: ci si ferma a 15 km se la migliore costa al massimo 2 **ed** esiste una coppia di catene
+senza relay in comune. Altrimenti si passa al raggio scelto, riusando i link già calcolati.
+
+- Sui 24 collegamenti del Nord-Est 10 si fermano a 15 km, con il 70% di coppie in meno. Sull'intero campione il
+  risparmio è del 28%. Quando si allarga, il lavoro in più arriva al 9%.
+- Tempi: Santa Fosca da 21,9 a 6,8 s, Tarvisio da 15,6 a 6,5 s. Brunico, che allarga, passa da 25 a 29 s.
+- Costi invariati ovunque. Bologna → Rimini perde 0,9 dB (11,3 invece di 12,2). Alcune alternative Pareto non compaiono.
+- 10 km sono troppo pochi: Tarvisio costa 3 invece di 2 e Auronzo resta senza catena.
+- I collegamenti difficili e lunghi non migliorano: per quelli serve P2.1 o P1.1.
+
 ### Link osservati: quante osservazioni servono
 
 Margine previsto dal modello per le 787 coppie viste dal bot (29 dicembre, antenne e altezze standard).
@@ -194,7 +214,7 @@ fra i casi fissi, che diventano dodici. Fuori dal Nord-Est il bot non ascolta e 
 ### Come ripetere le misure
 
 ```bash
-.venv/bin/python -m mcplan.bench --radius 15,30 --save out/prova.json --compare data/bench_2026-12-29_5.5.json
+.venv/bin/python -m mcplan.bench --radius 30 --save out/prova.json --compare data/bench_2026-12-29_5.6.json
 ```
 
 I casi sono in [config/bench.toml](config/bench.toml). Il confronto avvisa se mappa, link osservati o dati
@@ -344,6 +364,10 @@ lascia aperta la verifica di quel verso. Questi conteggi riguardano il campione 
   Prima del rilascio centralizzare la soglia nel backend, comunicarla al browser, aggiornare
   [test](tests/test_webapp.py) e README e provare entrambi i tipi di partenza ai confini del limite.
 
+- [ ] **P1.8 · Limite ai relay esistenti.** Il numero massimo di relay è legato ai nodi nuovi provati (uno in più).
+  Maniago → Longarone costa 3 a 30 km, ma 2 con `max_relays = 6`: la catena più economica usa più repeater
+  esistenti e resta esclusa. Provare un limite indipendente e misurare tempi e catene su tutti i casi.
+
 ## P2 — Migliorie da validare con esperimenti
 
 - [ ] **P2.1 · Ridurre le coppie.** Provare l'espansione dal lato più isolato prima di
@@ -485,3 +509,5 @@ sono ipotesi di lavoro da rivedere dopo P0.1 sulla macchina di destinazione.
 | 2026-12-29 | P0.3 | Soglie `min_count` e `max_age_days` aggiunte senza cambiare il default. Sette regole provate su dieci casi: cambia solo un aggancio. Regola da scegliere. | [Misure](#link-osservati-quante-osservazioni-servono) |
 | 2026-12-29 | P0.3 | Regole ripetute su 24 collegamenti del Nord-Est. Almeno 3 osservazioni: stessi costi e margini, link più solidi in tre casi. Quattro casi aggiunti ai benchmark. Regola proposta, da approvare. | [Misure](#link-osservati-quante-osservazioni-servono) |
 | 2026-12-29 | P0.3 | Motore 5.5: almeno 3 osservazioni. Rilanciati dodici casi fissi, 24 collegamenti e scenari Santa Fosca. Nessun costo o margine cambiato. Brunico cambia un sito perché è cambiata la mappa: stesso risultato anche con la regola vecchia. | [Riferimento 5.5](data/bench_2026-12-29_5.5.json) |
+| 2026-12-29 | P0.2 | Motore 5.6: corridoio adattivo da 15 km al raggio scelto. Costi invariati su tutti i casi, 10 collegamenti su 24 con il 70% di coppie in meno. Restano da provare raggi oltre 30 km e l'allargamento per autonomia invernale. | [Misure](#corridoio-adattivo-quando-basta-la-fascia-stretta) |
+| 2026-12-29 | P1.8 | Trovato un limite preesistente: poche tratte fra repeater esistenti ammesse quando servono pochi nodi nuovi. | [P1.8](#p1--riuso-dei-calcoli-servizio-e-affidabilità) |

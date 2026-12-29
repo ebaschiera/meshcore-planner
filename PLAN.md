@@ -1546,3 +1546,15 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
 - Brunico cambia un sito nuovo, ma per la mappa scaricata nel frattempo: con la regola vecchia il risultato è lo stesso. La
   coppia di repeater più vicina ora arriva a IT-BZ-Versciaco-Mirko e sposta la fascia. È la fragilità di P2.4.
 - 24 collegamenti del Nord-Est: 23 catene identiche, cambia Chioggia → Ravenna. 267 test passano.
+
+### 2026-12-29: motore 5.6, corridoio adattivo nella web app
+
+- `[gap].auto.start_km` (web app: 15 km): prima la fascia stretta, poi `pad_km` se la catena migliore costa più di 2 o manca
+  una coppia senza relay in comune (`search.narrow_is_enough`). I link già calcolati si riusano.
+- Scelta della regola: 32 collegamenti a 10, 15, 20 e 30 km. Dei 14 con costo 1 o 2 a 15 km nessuno migliora a 30, degli altri 12
+  migliorano 6.
+- Dodici casi fissi (`data/bench_2026-12-29_5.6.json`): stesse catene, Santa Fosca da 21,9 a 6,8 s, Brunico da 25 a 29 s. 24
+  collegamenti: costi invariati, 28% di coppie in meno, cambia Bologna → Rimini (11,3 dB invece di 12,2).
+- Scenari Santa Fosca identici (non usano `start_km`). 271 test passano.
+- Trovato un limite preesistente, non corretto: `max_relays` cresce con i nodi nuovi e a Maniago → Longarone esclude la catena da 2
+  nodi nuovi con 6 relay (P1.8 in `MESHCORE_ITALIA.md`).

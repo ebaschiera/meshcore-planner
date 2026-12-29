@@ -136,8 +136,8 @@ details.more[open] > summary { border-bottom: 1px solid var(--line) }
         <div class="more-body">
         <label>Altezza antenna nuovi repeater (m)<input id="repeater_h_agl" name="repeater_h_agl" type="number" step="0.5" min="0.5" max="30" value="1.5"></label>
         <span class="hint">Conta quella che si riesce a montare davvero: in quota la neve può coprire un’antenna a 1 m.</span>
-        <label>Raggio di ricerca (km)<input id="radius_km" name="radius_km" type="number" min="10" max="45" value="30"></label>
-        <span class="hint">I siti per repeater nuovi si cercano nel tratto fra i repeater più vicini della rete di partenza e di quella che raggiunge l’arrivo, allargato di questo raggio. Il cerchio sulla mappa mostra il raggio attorno all’arrivo.</span>
+        <label>Raggio massimo di ricerca (km)<input id="radius_km" name="radius_km" type="number" min="10" max="45" value="30"></label>
+        <span class="hint">I siti per repeater nuovi si cercano nel tratto fra i repeater più vicini della rete di partenza e di quella che raggiunge l’arrivo, allargato al massimo di questo raggio. Il calcolo parte da 15 km e allarga da solo quando serve. Il cerchio sulla mappa mostra il raggio attorno all’arrivo.</span>
         <div class="row">
           <label>A piedi al massimo (min)<input id="max_walk_min" name="max_walk_min" type="number" min="15" max="300" value="120"></label>
           <label>Difficoltà sentieri<select id="max_sac" name="max_sac">

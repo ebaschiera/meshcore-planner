@@ -232,6 +232,10 @@ const NET_FROM = D.source ? "dalla partenza" : "dalla rete verificata";
 const ad = s => (/^[aàAÀ]/.test(s) ? "ad " : "a ") + s;
 // numbers with a typographic minus
 const num = v => String(v).replace(/^-/, "−");
+function corridorText() {          // how far from the line between the two networks new sites were searched
+  const c = D.coverage?.corridor;
+  return !c ? "" : `Siti nuovi cercati entro ${c.km} km dal tratto fra le due reti${c.km < c.max_km ? `: bastano per una catena economica e una di riserva, senza arrivare a ${c.max_km} km` : ""}. `;
+}
 function coverageLine() {
   const C = D.coverage;
   if (!C) return "";
@@ -241,10 +245,10 @@ function coverageLine() {
     const close = !g ? ""
       : nb ? `l’arrivo è raggiunto da ${nb} repeater esistent${nb === 1 ? "e" : "i"} e le due reti sono più vicine fra ${short(g.a)} e ${short(g.b)}, a ${g.km} km. `
       : `il repeater raggiungibile più vicino all’arrivo è ${short(g.a)}, a ${g.km} km. `;
-    return `${from}${D.source ? ", con i repeater che raggiunge," : ""} non arriva ancora ${ad(short(D.target.name))}${close ? ": " + close : ". "}`;
+    return `${from}${D.source ? ", con i repeater che raggiunge," : ""} non arriva ancora ${ad(short(D.target.name))}${close ? ": " + close : ". "}${corridorText()}`;
   }
   if (C.solid) return `${D.source ? `${from} e ${short(D.target.name)} sono` : `${short(D.target.name)} è`} già collegat${D.source ? "i" : "o"} dalla rete esistente, senza tratte deboli solo previste${C.searched ? "" : ": i siti per repeater nuovi non sono stati cercati"}. `;
-  return `${short(D.target.name)} è raggiungibile dalla rete esistente solo con tratte deboli non confermate dal bot: le catene con repeater nuovi sono un’alternativa più sicura. `;
+  return `${short(D.target.name)} è raggiungibile dalla rete esistente solo con tratte deboli non confermate dal bot: le catene con repeater nuovi sono un’alternativa più sicura. ${corridorText()}`;
 }
 function lede(c) {
   const news = c.nodes.filter(k => D.sites[k].role === "new").map(k => nm(k));

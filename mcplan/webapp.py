@@ -72,6 +72,9 @@ MAX_ENDPOINT_KM = 300.0
 # looks for alternatives EXTRA_NEW nodes beyond it ([search].extra_new), up to MAX_NEW_NODES
 MAX_NEW_NODES = 6
 EXTRA_NEW = 1
+# the corridor for new sites is searched this narrow (km on each side) first, and up to the radius of the
+# form when the chains found are not cheap or have no alternative (search.narrow_is_enough)
+CORRIDOR_START_KM = 15.0
 # margin around departure and arrival for the existing network (~30 km; 1.4x in longitude at 45 N)
 NETWORK_PAD_DEG = 0.3
 WEB = Path(__file__).with_name("web")
@@ -192,7 +195,7 @@ def make_cfg(p: JobParams) -> dict:
         # new sites: the corridor between the closest repeaters of the two networks, widened by the
         # radius (search.ribbon, a band along the segment); the circle around the arrival is only
         # the fallback
-        "gap": {"bbox": gap, "auto": {"pad_km": p.radius_km}},
+        "gap": {"bbox": gap, "auto": {"pad_km": p.radius_km, "start_km": CORRIDOR_START_KM}},
         "constraints": {"max_walk_min": p.max_walk_min, "max_offtrail_m": 150, "max_sac": p.max_sac,
                         "max_link_km": 60, "max_new_nodes": p.max_new_nodes or MAX_NEW_NODES,
                         "min_margin_db": p.min_link_margin_db, "max_tree_frac": 0.3},
