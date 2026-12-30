@@ -108,12 +108,12 @@ def read_report(jid: str) -> str | None:
         return None
 
 
-def _summary(data: dict, place_label) -> dict:
+def _summary(data: dict) -> dict:
     c1 = data["chains"][0]
     return {"new": c1["new"], "worst": c1["worst"], "verdict": c1["worstVerdict"],
             "covered": data["coverage"]["covered"], "solid": data["coverage"]["solid"],
             "proven": c1["proven"], "robust": c1.get("robust", False),
-            "route": " → ".join(place_label(data["sites"][k]) for k in c1["nodes"])}
+            "route": " → ".join(c1["route"])}
 
 
 def run(jid: str) -> str:
@@ -145,7 +145,7 @@ def run(jid: str) -> str:
             page = folder(jid) / "report.html"
             report.render(data, page)
             compress(page)
-            return finish("done", summary=_summary(data, report.place_label))
+            return finish("done", summary=_summary(data))
         except report.NoChain as e:
             log(e)
             return finish("nochain", error=str(e))

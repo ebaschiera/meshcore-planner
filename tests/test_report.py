@@ -175,3 +175,14 @@ def test_a_failed_check_of_the_observed_links_keeps_the_report(monkeypatch):
     monkeypatch.setattr(observed, "edges", broken)
     log = []
     assert doubts.annotate([[hub]], {hub.key: hub}, seen, {}, log.append) == {} and "OSError" in log[0]
+
+
+def test_full_path_starts_from_the_departure():
+    sites = {"source": {}, "relay": {"reach": {"via": "source"}}, "hook": {"reach": {"via": "relay"}},
+             "new": {}, "target": {}}
+    assert report.full_path(["hook", "new", "target"], sites) == ["source", "relay", "hook", "new", "target"]
+    assert report.full_path(["source", "new", "target"], sites) == ["source", "new", "target"]
+    # a repeater of the verified network, and a loop in the data: neither goes on
+    assert report.full_path(["h", "target"], {"h": {"reach": None}}) == ["h", "target"]
+    loop = {"a": {"reach": {"via": "b"}}, "b": {"reach": {"via": "a"}}}
+    assert report.full_path(["a", "target"], loop) == ["b", "a", "target"]

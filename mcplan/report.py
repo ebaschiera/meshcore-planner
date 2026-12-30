@@ -111,6 +111,17 @@ def place_label(site: dict) -> str:
     return name
 
 
+def full_path(nodes: list[str], sites: dict[str, dict]) -> list[str]:
+    """Keys of a chain from the departure (or the verified network) to the arrival: the chain itself
+    starts from the repeater it hooks onto, ``reach`` tells how that one is tied to the departure."""
+    path = [nodes[0]]
+    while True:
+        via = (sites[path[0]].get("reach") or {}).get("via")
+        if not via or via in path or via not in sites:
+            return path + nodes[1:]
+        path.insert(0, via)
+
+
 # The search drops sites under the canopy (max_tree_frac within 30 m); a clearing passes, yet woods
 # close by can still shade the panel and cut low links: the report says so.
 WOODS_RADIUS_M = 100
@@ -422,6 +433,10 @@ def build(cfg_path, top: int = 8, solar_top_sites: int = 10, log=print) -> dict:
         sites.setdefault("source", _node_json(src_node))
     source = sites.get("source")
     existing = [_node_json(n) for n in backbone + reusable + bnet if n.role != "source"]
+    by_site = {n["key"]: n for n in existing} | sites
+    for c in chains:
+        c["path"] = full_path(c["nodes"], by_site)
+        c["route"] = [place_label(by_site[k]) for k in c["path"]]
     pts = [(n["lat"], n["lon"]) for n in list(sites.values()) + existing]
     home = cfg.get("home") if source is None else None
     if home:

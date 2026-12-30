@@ -1620,3 +1620,14 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
   visti in 5-9 giorni. Hathor ne conta 3. Aggiungere almeno 2 giorni non cambia nessuno dei 24 collegamenti; con 3 giorni cambiano 7
   catene e Mirano → Agordo richiede un nodo in più; con 5 ne cambiano 10. Dati in `data/observed_rules_days_2026-12-29.json`.
 - Effetti: riga 5.8 della tabella "Versioni del motore" nel README. Tredici casi fissi in `data/bench_2026-12-29_5.8.json`. 303 test passano.
+
+### 2026-12-30: il report mostra la catena completa, dalla partenza
+
+- Segnalazione su Mirano → Dalla Teresa: l'avviso diceva "Mirano → 567a1959" e la catena cominciava dall'aggancio (Bepo Gobo),
+  senza Mirano. Il codice era l'inizio della chiave di SPV_RipeVal: il nome si cercava solo fra i siti delle catene.
+- Ora ogni catena si legge dalla partenza (`report.full_path`): sotto il titolo, nelle schede, nell'elenco dei calcoli della web app e
+  in un riquadro con distanza, margine e stato di ogni tratta. La mappa inquadra tutto il percorso.
+- I margini riassuntivi valgono dall'aggancio in poi, e ora il testo lo dice: qui 20,2 dB, ma Mirano → SPV_RipeVal è a −1,5 dB.
+- "Prossimi passi" chiedeva sempre due nodi portatili. Ne basta uno se all'altro capo c'è un repeater già in funzione, due solo
+  se non ce n'è nessuno. Se la catena usa tratte osservate ma escluse dal modello, consiglia un trace.
+- Solo presentazione: motore 5.8, stesse catene. 304 test passano.

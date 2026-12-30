@@ -18,7 +18,7 @@ from starlette.requests import Request
 
 REQUEST = Request({"type": "http", "method": "POST", "headers": [], "client": ("127.0.0.1", 1)})
 
-DATA = {"chains": [{"new": 1, "worst": 12.5, "worstVerdict": "reliable", "proven": True, "robust": True, "nodes": ["a", "b"]}],
+DATA = {"chains": [{"new": 1, "worst": 12.5, "worstVerdict": "reliable", "proven": True, "robust": True, "nodes": ["a", "b"], "route": ["Uno", "Due"]}],
         "coverage": {"covered": False, "solid": False}, "sites": {"a": "Uno", "b": "Due"}}
 JOB = "projects/p/locations/r/jobs/mcplan-report"
 EXE = f"{JOB}/executions/mcplan-report-x1"
@@ -53,7 +53,6 @@ def test_a_calculation_saves_report_log_and_summary(monkeypatch):
 
     monkeypatch.setattr(report, "build", build)
     monkeypatch.setattr(report, "render", lambda data, out: out.write_text("report"))
-    monkeypatch.setattr(report, "place_label", lambda s: s)
     assert jobs.run("job1") == "done"
     st = jobs.load("job1")
     assert seen == {"cfg": {"x": 1}, "status": "running"}
