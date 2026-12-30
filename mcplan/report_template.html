@@ -85,6 +85,8 @@ header { display: grid; gap: 12px }
 .chain:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 .chain[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent) }
 .chain .route { font-weight: 600; font-size: .92rem }
+.route .net { font-weight: 400; color: var(--muted) }
+#route { max-width: 72ch; margin: 4px 0 6px }
 .chain .meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: .78rem }
 .alt-box { font-size: .85rem; display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); margin-bottom: 4px }
 a.osm { color: var(--accent); text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent); text-underline-offset: 2px }
@@ -133,6 +135,7 @@ table.solar { font-size: .8rem } table.solar td:first-child { white-space: nowra
     <div class="eyebrow">Pianificazione repeater MeshCore · <span id="gen"></span></div>
     <h1></h1>
     <p id="lede"></p>
+    <p id="route" class="route"></p>
     <p id="warnings" class="h1-t" role="note" hidden></p>
     <div class="facts" id="facts"></div>
     <p id="mhelp" class="muted" hidden></p>
@@ -198,7 +201,6 @@ const VERD = {reliable: ["ok", "promettente"], marginal: ["warn", "marginale"], 
 const KIND = {aerialway: "stazione impianto", comm_tower: "traliccio telecom", mast: "palo/antenna", alpine_hut: "rifugio",
   wilderness_hut: "bivacco", shelter: "riparo", hut: "baita", peak: "cima", observation_tower: "torre panoramica",
   dem_point: "dosso senza nome"};
-const name = k => D.sites[k]?.name ?? k;
 const short = s => s.replace(/\s*\[[^\]]*\]$/, "").replace(/^\(senza nome\)$/, "senza nome");
 // display name of a site: unnamed ones get their kind and, unless coords is false, rounded coordinates
 // so that two "senza nome" in the same chain can be told apart and found on a map
@@ -207,7 +209,9 @@ function label(s, coords = true) {
   const what = `${KIND[s.kind] || "sito"} senza nome`;
   return coords ? `${what} (${(+s.lat).toFixed(3)}, ${(+s.lon).toFixed(3)})` : what;
 }
-const nm = k => D.sites[k] ? label(D.sites[k]) : short(name(k));
+const BYKEY = {};
+for (const n of [...D.existing, ...Object.values(D.sites)]) BYKEY[n.key] ??= n;
+const nm = k => BYKEY[k] ? label(BYKEY[k]) : k;
 // links to OpenStreetMap: a marker on the coordinates, and the OSM object a candidate site comes from
 const OSM = "https://www.openstreetmap.org";
 const where = s => `<a class="osm mono" href="${OSM}/?mlat=${s.lat}&amp;mlon=${s.lon}#map=16/${s.lat}/${s.lon}&amp;layers=P" target="_blank" rel="noopener" title="Apri il punto su OpenStreetMap, mappa topografica con curve di livello e difficoltà dei sentieri">${s.lat}, ${s.lon}</a>`;
@@ -259,14 +263,23 @@ function lede(c) {
   const via = c.nodes[0] === "source" ? `, dalla partenza`
     : `, collegat${news.length === 1 ? "o" : "i"} ${NET_TO} tramite ${hook}${c.proven ? "" : ` (collegamento ${NET_TO} solo previsto)`}`;
   const longest = c.hops.reduce((a, h) => h.km > a.km ? h : a);
+  // margins and lengths here are those of the chain: the links up to the hook are listed below
+  const all = c.path.length > c.nodes.length ? `Da ${hook} in poi tutte le tratte` : "Tutte le tratte";
   const quality = c.worstVerdict === "reliable"
-    ? "Tutte le tratte hanno margine sufficiente secondo il modello"
-    : `La tratta più debole è ${VERD[c.worstVerdict][1]} (${num(c.worst.toFixed(1))} dB)`;
+    ? `${all} hanno margine sufficiente secondo il modello`
+    : `La tratta più debole${c.path.length > c.nodes.length ? ` da ${hook} in poi` : ""} è ${VERD[c.worstVerdict][1]} (${num(c.worst.toFixed(1))} dB)`;
   const covered = D.coverage?.solid && !news.length;     // coverageLine already says it
   const exit = c.exit ? `; da ${nm(c.exit)} la rete esistente arriva fino ${ad(short(D.target.name))}` : "";
   return `${coverageLine()}${covered ? "" : need + (news.length ? via : "") + exit + ". "}`.trimEnd() + ` ${quality}; la tratta più lunga (${nm(longest.from)} → ${nm(longest.to)}, ${longest.km} km) va provata sul posto.`;
 }
 $("#lede").textContent = lede(c1);
+// the whole path, from the departure: the part up to the hook, already there, is lighter
+function routeHTML(c) {
+  const lead = c.path.length - c.nodes.length;
+  const part = ks => ks.map(k => esc(nm(k))).join(" → ");
+  return (lead ? `<span class="net">${part(c.path.slice(0, lead))} → </span>` : "") + part(c.nodes);
+}
+$("#route").innerHTML = `Catena consigliata: ${routeHTML(c1)}`;
 if (D.warnings?.length) {
   $("#warnings").textContent = "Attenzione: " + D.warnings.join("; ") + ". Le catene consigliate possono essere diverse da quelle calcolate con tutti i dati.";
   $("#warnings").hidden = false;
@@ -286,7 +299,7 @@ const walks = c1.nodes.filter(k => D.sites[k].role === "new").map(k => D.sites[k
 $("#facts").innerHTML = [
   ...(D.coverage ? [[D.coverage.covered ? (D.coverage.solid ? "già collegati" : "collegati, deboli") : "non collegati", "con la sola rete esistente"]] : []),
   [c1.new, c1.new === 1 ? "repeater nuovo" : "repeater nuovi"],
-  [num(c1.worst.toFixed(1)) + " dB", `margine della tratta più debole (soglia ${D.minMargin} dB)<button class="q" aria-controls="mhelp" aria-expanded="false" title="Che cos’è il margine?">?</button>`],
+  [num(c1.worst.toFixed(1)) + " dB", `margine della tratta più debole${c1.path.length > c1.nodes.length ? " dall’aggancio in poi" : ""} (soglia ${D.minMargin} dB)<button class="q" aria-controls="mhelp" aria-expanded="false" title="Che cos’è il margine?">?</button>`],
   ...(walks.length ? [[Math.max(...walks) + " min", "a piedi per il sito più scomodo"]] : []),
 ].map(([b, s]) => `<div class="fact"><b class="num">${b}</b><span>${s}</span></div>`).join("");
 $("#facts .q")?.addEventListener("click", e => {
@@ -305,8 +318,6 @@ function existStyle(n) {
           fillOpacity: n.role !== "backbone" || n.proven ? .6 : 0};
 }
 // ---------- reach: how each existing repeater is tied to the proven network ----------
-const BYKEY = {};
-for (const n of [...D.existing, ...Object.values(D.sites)]) BYKEY[n.key] ??= n;
 const SRC = {lista: "nella catena verificata a mano", bot: "visto nei percorsi reali dei pacchetti (meshcore-bot)",
              analyzer: "sentito con regolarità dall’analyzer MeshCore Italia, lontano dalla rete del bot",
              partenza: "punto di partenza", utente: "repeater di partenza, raggiunto dal tuo nodo"};
@@ -332,7 +343,7 @@ function misplacedHTML(keys) {     // repeaters whose observed links are nearly 
 }
 function doubtsHTML(c, hook) {     // on top of the chain: its observed links that the model excludes
   const out = c.hops.filter(h => h.observed && impossible(h.margin)).map(h => [nm(h.from), nm(h.to), h.margin]);
-  for (const n of reachPath(hook)) if (impossible(n.reach?.model)) out.push([short(n.reach.via_name), nm(n.key), n.reach.model]);
+  for (const n of reachPath(hook)) if (impossible(n.reach?.model)) out.push([nm(n.reach.via), nm(n.key), n.reach.model]);
   for (const k of c.nodes) if (D.sites[k].reachB) for (const n of reachPathB(D.sites[k]))
     if (impossible(n.reachB?.model)) out.push([nm(n.key), short(n.reachB.via_name), n.reachB.model]);
   const rows = [...new Set(out.map(([a, b, m]) => `<li>${esc(a)} → ${esc(b)}: margine previsto <span class="num">${num(m)} dB</span></li>`))];
@@ -425,7 +436,7 @@ function drawOthers(sel) {
 function drawChain(c) {
   layer.clearLayers();
   tgt.unbindTooltip().bindTooltip(esc(D.target.name), side(c, c.nodes.length - 1));
-  const pts = c.nodes.map(k => [D.sites[k].lat, D.sites[k].lon]);
+  const pts = c.path.map(k => [BYKEY[k].lat, BYKEY[k].lon]);
   const padX = Math.min(120, map.getSize().x * .25);        // room for the side labels
   map.fitBounds(L.latLngBounds(pts), {paddingTopLeft: [padX, 72], paddingBottomRight: [padX, 30], maxZoom: 12});
   drawReach(D.sites[c.nodes[0]], layer);
@@ -543,10 +554,9 @@ function renderList(sel) {
       <ol>${RANK_CRITERIA.map(x => `<li>${x}</li>`).join("")}</ol></details>` + alternativesHTML() +
     (allWeak ? `<p class="pill bad" style="justify-self:start">Nel caso peggiore nessuna catena chiude: vedi “Quanto è solida”</p>` : "") +
     D.chains.map((c, i) => {
-      const route = c.nodes.map(k => nm(k)).join(" → ");
       return `<button class="chain" data-i="${i}" aria-pressed="${c === sel}">
         <span class="eyebrow">Catena ${c.rank}</span>
-        <span class="route">${esc(route)}</span>
+        <span class="route">${routeHTML(c)}</span>
         <span class="meta"><span class="pill ${VERD[c.worstVerdict][0]} num" title="tratta più debole: ${VERD[c.worstVerdict][1]}">tratta più debole ${num(c.worst.toFixed(1))} dB</span>
           ${c.proven ? "" : `<span class="pill warn">${hookLabel(c)}</span>`}
           ${c.exitPredicted ? `<span class="pill warn">uscita presunta · ${c.exitPredicted} ${c.exitPredicted === 1 ? "tratta prevista" : "tratte previste"} verso l’arrivo</span>` : ""}
@@ -580,6 +590,21 @@ function heardLine(n) {
   const silent = n.botSilentSince ? `<br><b>Il bot non lo sente dal ${esc(n.botSilentSince)}</b>: forse spento, non conta come verificato.` : "";
   return `<span class="muted">ultima ricezione ${by} ${esc(n.last)}</span>${silent}`;
 }
+function pathHTML(c) {             // every link from the departure to the arrival, in order
+  const status = (a, b) => {
+    const h = c.hops.find(h => h.from === a && h.to === b);
+    if (h) return [h.km, h.margin, h.observed, h.verdict];
+    const r = BYKEY[b].reach;
+    return [r.km, r.how === "observed" ? r.model : r.margin, r.how === "observed", r.verdict];
+  };
+  const role = k => k === "source" ? "partenza" : k === "target" ? "arrivo" : BYKEY[k].role === "new" ? "repeater nuovo" : "repeater esistente";
+  const rows = c.path.slice(1).map((b, i) => {
+    const a = c.path[i], [km, m, seen, v] = status(a, b);
+    const badge = !seen ? pill(v) : impossible(m) ? '<span class="pill warn">osservata, da verificare</span>' : '<span class="pill ok">osservata dal bot</span>';
+    return `<li>${esc(nm(a))} → <b>${esc(nm(b))}</b> <span class="muted">(${role(b)})</span> · <span class="num">${km} km${m != null ? ` · margine ${num(m)} dB` : ""}</span> ${badge}</li>`;
+  });
+  return `<div class="reach"><h2>Catena ${c.rank} completa, ${NET_FROM} all’arrivo</h2><ol>${rows.join("")}</ol></div>`;
+}
 function renderDetail(c) {
   const hook = D.sites[c.nodes[0]];
   const predicted = hook.reach && reachPath(hook).some(x => x.reach?.how === "predicted" && !x.reach.endpoint);
@@ -599,7 +624,7 @@ function renderDetail(c) {
     ${predicted ? `<p class="muted" style="font-size:.82rem">Le tratte “solo previste” fra repeater esistenti non sono confermate dal bot. Prima di contarci, verificarle: vicini del repeater d’aggancio, oppure un trace ${NET_FROM}.</p>` : ""}
   </div>`;
   const path = [...reachPath(hook).map(n => n.key), ...c.nodes, ...c.nodes.flatMap(k => D.sites[k].reachB ? reachPathB(D.sites[k]).map(n => n.key) : [])];
-  $("#detail").innerHTML = misplacedHTML(path) + doubtsHTML(c, hook) + reachBox + `<h2>Tratte della catena ${c.rank}</h2>` + c.hops.map(h => `
+  $("#detail").innerHTML = pathHTML(c) + misplacedHTML(path) + doubtsHTML(c, hook) + reachBox + `<h2>Tratte della catena ${c.rank}</h2>` + c.hops.map(h => `
     <div class="hop">
       <div class="hop-head"><h3>${esc(nm(h.from))} → ${esc(nm(h.to))}</h3>
         <span>${h.observed && impossible(h.margin) ? '<span class="pill warn" title="Vista dal bot, ma secondo il modello non dovrebbe funzionare">osservata, da verificare</span>' : h.observed ? '<span class="pill ok" title="Due repeater visti adiacenti nei percorsi reali dei pacchetti: la tratta ha funzionato, qualunque sia la previsione">osservata dal bot</span>' : pill(h.verdict)} <span class="mono">${h.km} km · margine ${h.observed ? "previsto " : ""}${num(h.margin)} dB · <span title="Spazio libero sopra il terreno nel punto più critico, rispetto al raggio della prima zona di Fresnel">Fresnel ${num(Math.round(h.f1 * 100))}%</span></span></span></div>
@@ -725,14 +750,25 @@ function renderSites(c) {
     return `<article class="site">${head}${solarHTML(sol)}</article>`;
   }).join("");
 }
+// a repeater already on the air answers a trace: a portable node is needed only at the other end
+function testText(h) {
+  const onAir = k => ["source", "target"].includes(k) ? D.endpoints?.[k] === "repeater" : BYKEY[k].role !== "new";
+  const free = [h.from, h.to].filter(k => !onAir(k));
+  if (!free.length) return "con un trace fra i due repeater, che sono già in funzione,";
+  if (free.length === 2) return "con due nodi portatili, uno per capo (nessuno dei due è un repeater già in funzione),";
+  const on = free[0] === h.from ? h.to : h.from;
+  return `con un nodo portatile su ${esc(nm(free[0]))}: all’altro capo c’è già ${esc(nm(on))}, che risponde a un trace. Farlo`;
+}
 function renderNext(c) {
   const longest = c.hops.reduce((a, h) => h.km > a.km ? h : a);
   const news = c.nodes.filter(k => D.sites[k].role === "new");
   const hook = D.sites[c.nodes[0]];
   const presumed = c.nodes[0] !== "source" && hook.reach
     && reachPath(hook).some(x => x.reach?.how === "predicted" && !x.reach.endpoint);
+  const doubtful = doubtsHTML(c, hook) !== "";
   const steps = [
-    `Provare la tratta più lunga (${esc(nm(longest.from))} → ${esc(nm(longest.to))}, ${longest.km} km) con due nodi portatili prima di comprare tutto.`,
+    `Provare la tratta più lunga (${esc(nm(longest.from))} → ${esc(nm(longest.to))}, ${longest.km} km) ${testText(longest)} prima di comprare tutto.`,
+    doubtful && "Provare con un trace le tratte osservate dal bot ma escluse dal modello, segnalate in cima alla catena.",
     presumed && `Verificare le tratte solo previste verso ${NET}: vicini del repeater d’aggancio o un trace.`,
     c.exitPredicted && "Verificare le tratte solo previste fra l’uscita della catena e l’arrivo.",
     news.length && "Controllare a mano accesso e permessi dei siti: strade davvero percorribili, aree protette, accordo con chi gestisce eventuali strutture.",
