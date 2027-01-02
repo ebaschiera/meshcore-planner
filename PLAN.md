@@ -1631,3 +1631,25 @@ Primo passo di `MESHCORE_ITALIA.md`. Motore invariato (5.4).
 - "Prossimi passi" chiedeva sempre due nodi portatili. Ne basta uno se all'altro capo c'è un repeater già in funzione, due solo
   se non ce n'è nessuno. Se la catena usa tratte osservate ma escluse dal modello, consiglia un trace.
 - Solo presentazione: motore 5.8, stesse catene. 304 test passano.
+
+### 2027-01-02: due settimane di archi dall'analyzer, primo confronto con il bot
+
+Comando `scripts/compare_edges.py` (circa 30 s, sola lettura), riepilogo in `data/analyzer_edges_vs_bot_2027-01-02.txt`. Hash di almeno
+2 byte univoci fra i repeater della mappa nel riquadro 35–48,5 N, 6–19,5 E. "Robusto" = visto in almeno 3 giorni e da almeno 2 osservatori.
+
+- **Raccolta**: 13 giorni, 2,4 ore perse. 12 998 archi senza direzione entro 150 km, 7 935 robusti, 5 228 robusti nei due versi.
+  Dei robusti dei primi 6 giorni interi l'87% lo è anche nei 6 successivi.
+- **Accordo con il bot** (riquadro del bot): ritrovati 368 dei 380 archi con almeno 3 osservazioni visti l'ultima volta durante la
+  raccolta (97%). Degli 11 mancanti più osservati, i 10 elencati partono tutti da Mirano o da Salzano: l'ultimo tratto verso il bot.
+- **Archi in più** (riquadro del bot): 1 096 robusti, di cui 529 (48%) mai visti dal bot. Fuori dal Nord-Est il bot non vede quasi
+  nulla: 5 433 archi robusti a Nord-Ovest, 524 al Centro, 548 fra Sud e isole.
+- **Qualità**: previsti sotto 0 dB il 31% dei robusti nel riquadro, contro il 25% degli archi del bot con almeno 3 osservazioni (soglia
+  attuale del motore). Chiedendo anche i due versi si scende al 26%, con 7 giorni al 23%. Collisioni casuali stimate al 2% al massimo.
+- I 427 archi robusti oltre 150 km partono soprattutto da siti in quota (Slavnik, Beigua, Generoso, Tomatico), mediana 180 km: in parte
+  possono essere collegamenti reali. Restano esclusi dalla pianificazione.
+- **Rete**: gli archi robusti nei due versi collegano 1 245 repeater in una componente che contiene 115 dei 119 verificati dal bot; 956
+  degli altri stanno oltre 100 km. Nel Sud e nelle isole restano due reti separate, di 88 e 25 repeater.
+- Limiti: gli hash sono risolti con la mappa di oggi; il 26% delle coppie di hash non trova un repeater sulla mappa; il margine del
+  modello usa antenne a 3 m ed è un confronto fra gruppi, non una prova sul singolo link.
+- Proposta, da decidere a metà gennaio: usare gli archi visti in almeno 3 giorni, da almeno 2 osservatori e nei due versi, in aggiunta
+  al bot e non al suo posto. Motore invariato (5.8). 304 test passano.

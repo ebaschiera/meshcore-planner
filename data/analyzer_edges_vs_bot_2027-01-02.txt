@@ -1,0 +1,64 @@
+Archi dell'analyzer dal 2026-12-20T20:33:47Z al 2027-01-02T21:07:17Z; 4844 repeater nel riquadro (35.0, 6.0, 48.5, 19.5)
+Coppie di hash scartate: {'hash non sulla mappa': 13782, 'hash ambiguo': 3524, 'repeater spostato': 4}
+Archi senza direzione fra repeater univoci: 12998 entro 150 km, 957 oltre
+
+Affidabilità. Collisioni casuali entro 150 km stimate dagli archi oltre (una coppia casuale cade entro nel 18% dei casi)
+gruppo                      entro  oltre  casuali  km med.  con DEM  <0 dB  >=10 dB
+tutti                       12998    957       2%       25    11711    37%      47%
+1 osservazione               1335     77       1%       21     1128    46%      40%
+2-9 osservazioni             2329    146       1%       21     2077    39%      44%
+>=10 osservazioni            9334    734       2%       27     8506    35%      49%
+1 giorno                     3103    392       3%       24     2669    46%      38%
+2 giorni                     1580    133       2%       23     1372    43%      43%
+3-6 giorni                   3088    181       1%       25     2708    37%      47%
+>=7 giorni                   5227    251       1%       28     4962    30%      53%
+1 osservatore                2465    150       1%       21     2145    44%      41%
+>=2 osservatori             10533    807       2%       27     9566    35%      49%
+2 direzioni                  5824    397       1%       24     5444    29%      55%
+ROBUSTI >=3 g e >=2 oss.     7935    427       1%       27     7315    32%      51%
+robusti in 2 direzioni       5228    287       1%       25     4907    28%      55%
+
+Archi robusti già visti almeno una volta entro il giorno: 12-20:2513 12-21:4290 12-22:4988 12-23:5700 12-24:6099 12-25:6900 12-26:7235 12-27:7482 12-28:7630 12-29:7792 12-30:7875 12-31:7935 01-01:7935 01-02:7935
+Stabilità: robusti nei primi 6 giorni interi 5224, nei successivi 6 6207, in entrambi 4536/5224 (87%) dei primi
+
+Confronto con il bot nel suo riquadro (43.5, 10.5, 47.2, 14.2), entro 150 km
+Archi del bot: 793 in tutto, 456 visti l'ultima volta durante la raccolta
+  tutti: ritrovati dall'analyzer 441/456 (97%), robusti 423/456 (93%)
+  >=3 oss. (soglia del motore): ritrovati dall'analyzer 368/380 (97%), robusti 357/380 (94%)
+  >=10 oss.: ritrovati dall'analyzer 273/284 (96%), robusti 267/284 (94%)
+Archi robusti dell'analyzer nel riquadro: 1096; già visti dal bot 567/1096 (52%), almeno 3 volte 432/1096 (39%)
+  di quelli mai visti dal bot, previsti sotto 0 dB: 187/527 (35%)
+Archi del bot con >=10 osservazioni mai visti dall'analyzer: 11
+  GIAN MARGHERA RPT -- Salzano In Test 11 km, 1237 oss.
+  3QFH 📻 -- Mirano 50 km, 396 oss.
+  GMU MESTRE RPT -- Mirano 11 km, 314 oss.
+  RUDE-VE02 -- Mirano 9 km, 308 oss.
+  Dioniso -- Mirano 73 km, 303 oss.
+  GIAN MARGHERA RPT -- Mirano 8 km, 264 oss.
+  IT-EMR-BO Corazzata P. -- Mirano 130 km, 190 oss.
+  IT-VEN-VE-Vignole-R -- Mirano 21 km, 150 oss.
+  IU3POA Dual Node -- Mirano 3 km, 115 oss.
+  gian pontest -- Mirano 8 km, 91 oss.
+
+Archi robusti per zona (entrambi i capi nella stessa zona)
+  Nord-Est      1246 archi,  310 repeater,  425 già usati dal motore
+  Nord-Ovest    5433 archi, 1080 repeater,    0 già usati dal motore
+  Centro         524 archi,  140 repeater,    6 già usati dal motore
+  Sud e isole    548 archi,  192 repeater,    0 già usati dal motore
+  fra zone       184 archi
+
+Rete degli archi robusti: 7935 archi, 1730 repeater, 12 componenti; le maggiori [1564, 102, 29, 11, 5, 5]
+  1564 repeater: {'Nord-Ovest': 1075, 'Nord-Est': 305, 'Centro': 133, 'Sud e isole': 51}, verificati dal bot 116
+  102 repeater: {'Sud e isole': 102}, verificati dal bot 0
+  29 repeater: {'Sud e isole': 29}, verificati dal bot 0
+  11 repeater: {'Centro': 7, 'Nord-Est': 4}, verificati dal bot 0
+  collegati ai 119 verificati dal bot: 1564 repeater
+  di cui non verificati dal bot: {'oltre 100 km': 1248, 'entro 100 km': 200}
+
+Rete degli archi robusti in 2 direzioni: 5228 archi, 1414 repeater, 22 componenti; le maggiori [1245, 88, 25, 9, 5, 5]
+  1245 repeater: {'Nord-Ovest': 845, 'Nord-Est': 240, 'Centro': 119, 'Sud e isole': 41}, verificati dal bot 115
+  88 repeater: {'Sud e isole': 88}, verificati dal bot 0
+  25 repeater: {'Sud e isole': 25}, verificati dal bot 0
+  9 repeater: {'Centro': 7, 'Nord-Est': 2}, verificati dal bot 0
+  collegati ai 119 verificati dal bot: 1245 repeater
+  di cui non verificati dal bot: {'oltre 100 km': 956, 'entro 100 km': 174}

@@ -191,6 +191,8 @@ corrispondono a prestazioni misurate.
   all'interrogazione regolare dell'API. Solo aggregati in SQLite, servizio utente sull'host.
 - [ ] Dopo qualche settimana di raccolta: confronto con il bot su dati continui, poi uso degli archi dell'analyzer nel
   motore (nuova `ENGINE_VERSION`; la regola dei 100 km dal bot va ripensata). Da decidere se il bot resta una fonte.
+  Primo confronto il 2027-01-02 (`scripts/compare_edges.py`): ritrovato il 97% degli archi del bot, proposta di usarli in
+  aggiunta al bot. Da ripetere a metà gennaio prima di toccare il motore.
 - [ ] Usare come nodi anche i repeater presenti solo sull'analyzer (112 il 2026-12-10, 74 al Sud).
 - [x] Tempi di calcolo senza cambiare i risultati (2026-12-15): mappa dei nodi letta una volta, verifica solare
   con i dati di un sito letti una volta per le quattro varianti, processi dei link avviati una volta per calcolo.
